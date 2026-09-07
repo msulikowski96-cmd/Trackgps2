@@ -1,0 +1,297 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.screens.DayDetailScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.viewmodel.TrackerViewModel
+
+enum class MainTab {
+    HOME,
+    HISTORY
+}
+
+class MainActivity : ComponentActivity() {
+
+    private val trackerViewModel: TrackerViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            MyApplicationTheme {
+                MainAppContent(
+                    viewModel = trackerViewModel,
+                    onRequestBackgroundPermission = {
+                        requestBackgroundLocationExplicitly()
+                    }
+                )
+            }
+        }
+    }
+
+    private fun requestBackgroundLocationExplicitly() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasBg = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasBg) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // Direct user to app details settings to select "Allow all the time"
+                    try {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                        startActivity(intent)
+                        Toast.makeText(
+                            this,
+                            "Wybierz Uprawnienia -> Lokalizacja -> Zezwalaj zawsze",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (e: Exception) {
+                        // Fallback
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MainAppContent(
+    viewModel: TrackerViewModel,
+    onRequestBackgroundPermission: () -> Unit
+) {
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var showBgLocationDialog by remember { mutableStateOf(false) }
+
+    val liveState by viewModel.liveState.collectAsStateWithLifecycle()
+    val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
+    val sessions by viewModel.allSessions.collectAsStateWithLifecycle()
+
+    val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
+    val selectedPoints by viewModel.selectedPoints.collectAsStateWithLifecycle()
+    val selectedTrips by viewModel.selectedTrips.collectAsStateWithLifecycle()
+    val selectedPlaces by viewModel.selectedPlaces.collectAsStateWithLifecycle()
+    val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
+
+    // Permissions launcher
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val fineGranted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarseGranted = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+
+        if (fineGranted || coarseGranted) {
+            viewModel.startTracking()
+            // Check if background location might be requested
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                showBgLocationDialog = true
+            }
+        }
+    }
+
+    val backgroundPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        // Background permission result
+    }
+
+    if (showBgLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showBgLocationDialog = false },
+            title = { Text("Lokalizacja w tle") },
+            text = {
+                Text(
+                    "Aby aplikacja mogła rejestrować Twoją trasę przez cały dzień przy wygaszonym ekranie lub podczas korzystania z innych aplikacji, Android wymaga ustawienia uprawnienia do lokalizacji na „Zezwalaj zawsze”."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBgLocationDialog = false
+                        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                            backgroundPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        } else {
+                            onRequestBackgroundPermission()
+                        }
+                    }
+                ) {
+                    Text("Ustaw „Zezwalaj zawsze”")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBgLocationDialog = false }) {
+                    Text("Pomiń")
+                }
+            }
+        )
+    }
+
+    val context = LocalContext.current
+    val onStartTrackingClick = {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFine || hasCoarse) {
+            viewModel.startTracking()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val hasBg = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasBg) {
+                    showBgLocationDialog = true
+                }
+            }
+        } else {
+            val permissions = mutableListOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            permissionsLauncher.launch(permissions.toTypedArray())
+        }
+    }
+
+    // Detail Screen takes over if a session is selected
+    if (selectedSession != null) {
+        DayDetailScreen(
+            session = selectedSession!!,
+            points = selectedPoints,
+            trips = selectedTrips,
+            places = selectedPlaces,
+            timelineEvents = timelineEvents,
+            onBackClick = { viewModel.selectSession(null) },
+            onAddWaypoint = { sessionId, name, category, note, lat, lon ->
+                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon)
+            }
+        )
+    } else {
+        Scaffold(
+            bottomBar = {
+                NavigationBar(
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                ) {
+                    NavigationBarItem(
+                        selected = currentTab == MainTab.HOME,
+                        onClick = { currentTab = MainTab.HOME },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.HOME) Icons.Filled.MyLocation else Icons.Outlined.MyLocation,
+                                contentDescription = "Śledzenie"
+                            )
+                        },
+                        label = { Text("Śledzenie") },
+                        modifier = Modifier.testTag("nav_home")
+                    )
+
+                    NavigationBarItem(
+                        selected = currentTab == MainTab.HISTORY,
+                        onClick = { currentTab = MainTab.HISTORY },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.HISTORY) Icons.Filled.History else Icons.Outlined.History,
+                                contentDescription = "Historia"
+                            )
+                        },
+                        label = { Text("Historia") },
+                        modifier = Modifier.testTag("nav_history")
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (currentTab) {
+                    MainTab.HOME -> {
+                        HomeScreen(
+                            liveState = liveState,
+                            recentPoints = recentPoints,
+                            onStartClick = onStartTrackingClick,
+                            onStopClick = { viewModel.stopTracking() },
+                            onSimulateClick = { viewModel.simulateMovementStep() },
+                            onToggleAutoSimulate = { viewModel.toggleAutoSimulation() },
+                            onAddWaypoint = { name, category, note ->
+                                viewModel.addLiveWaypoint(name, category, note)
+                            }
+                        )
+                    }
+                    MainTab.HISTORY -> {
+                        HistoryScreen(
+                            sessions = sessions,
+                            onSessionClick = { sessionId ->
+                                viewModel.selectSession(sessionId)
+                            },
+                            onDeleteSession = { sessionId ->
+                                viewModel.deleteSession(sessionId)
+                            },
+                            onSeedSampleDay = {
+                                viewModel.seedSampleDay()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

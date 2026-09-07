@@ -1,0 +1,86 @@
+package com.example.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.example.data.model.DaySessionEntity
+import com.example.data.model.LocationPointEntity
+import com.example.data.model.PlaceEntity
+import com.example.data.model.TripEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TrackingDao {
+
+    // Day Sessions
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSession(session: DaySessionEntity): Long
+
+    @Update
+    suspend fun updateSession(session: DaySessionEntity)
+
+    @Query("SELECT * FROM day_sessions WHERE isActive = 1 ORDER BY id DESC LIMIT 1")
+    suspend fun getActiveSession(): DaySessionEntity?
+
+    @Query("SELECT * FROM day_sessions ORDER BY startTime DESC")
+    fun getAllSessions(): Flow<List<DaySessionEntity>>
+
+    @Query("SELECT * FROM day_sessions WHERE id = :id")
+    suspend fun getSessionById(id: Long): DaySessionEntity?
+
+    @Query("DELETE FROM day_sessions WHERE id = :id")
+    suspend fun deleteSessionById(id: Long)
+
+    // Location Points
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPoint(point: LocationPointEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPoints(points: List<LocationPointEntity>)
+
+    @Query("SELECT * FROM location_points WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    fun getPointsForSession(sessionId: Long): Flow<List<LocationPointEntity>>
+
+    @Query("SELECT * FROM location_points WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    suspend fun getPointsForSessionSync(sessionId: Long): List<LocationPointEntity>
+
+    @Query("SELECT * FROM location_points WHERE sessionId = :sessionId ORDER BY timestamp DESC LIMIT 1")
+    suspend fun getLatestPointForSession(sessionId: Long): LocationPointEntity?
+
+    @Query("SELECT COUNT(*) FROM location_points WHERE sessionId = :sessionId")
+    suspend fun getPointCountForSession(sessionId: Long): Int
+
+    // Trips
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrip(trip: TripEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrips(trips: List<TripEntity>)
+
+    @Query("SELECT * FROM trips WHERE sessionId = :sessionId ORDER BY startTime ASC")
+    fun getTripsForSession(sessionId: Long): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips WHERE sessionId = :sessionId ORDER BY startTime ASC")
+    suspend fun getTripsForSessionSync(sessionId: Long): List<TripEntity>
+
+    @Query("DELETE FROM trips WHERE sessionId = :sessionId")
+    suspend fun deleteTripsForSession(sessionId: Long)
+
+    // Places
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlace(place: PlaceEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlaces(places: List<PlaceEntity>)
+
+    @Query("SELECT * FROM places WHERE sessionId = :sessionId ORDER BY arrivalTimestamp ASC")
+    fun getPlacesForSession(sessionId: Long): Flow<List<PlaceEntity>>
+
+    @Query("SELECT * FROM places WHERE sessionId = :sessionId ORDER BY arrivalTimestamp ASC")
+    suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity>
+
+    @Query("DELETE FROM places WHERE sessionId = :sessionId")
+    suspend fun deletePlacesForSession(sessionId: Long)
+}

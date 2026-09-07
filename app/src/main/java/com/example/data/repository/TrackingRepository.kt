@@ -1,0 +1,437 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.data.db.AppDatabase
+import com.example.data.db.TrackingDao
+import com.example.data.location.ReverseGeocoder
+import com.example.data.location.TripAndPlaceDetector
+import com.example.data.model.DaySessionEntity
+import com.example.data.model.LocationPointEntity
+import com.example.data.model.PlaceEntity
+import com.example.data.model.TripEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class TrackingRepository(private val context: Context) {
+
+    private val db = AppDatabase.getDatabase(context)
+    private val dao: TrackingDao = db.trackingDao()
+    val geocoder = ReverseGeocoder(context)
+
+    val allSessions: Flow<List<DaySessionEntity>> = dao.getAllSessions()
+
+    suspend fun getActiveSession(): DaySessionEntity? = withContext(Dispatchers.IO) {
+        dao.getActiveSession()
+    }
+
+    suspend fun getSessionById(id: Long): DaySessionEntity? = withContext(Dispatchers.IO) {
+        dao.getSessionById(id)
+    }
+
+    suspend fun startNewDaySession(): DaySessionEntity = withContext(Dispatchers.IO) {
+        // Stop any active session first
+        val currentActive = dao.getActiveSession()
+        if (currentActive != null) {
+            stopDaySession(currentActive.id)
+        }
+
+        val now = System.currentTimeMillis()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
+        val date = Date(now)
+
+        val newSession = DaySessionEntity(
+            dateString = dateFormat.format(date),
+            formattedDate = displayDateFormat.format(date),
+            startTime = now,
+            endTime = null,
+            totalDistanceMeters = 0.0,
+            isActive = true,
+            tripCount = 0,
+            placeCount = 0
+        )
+        val id = dao.insertSession(newSession)
+        newSession.copy(id = id)
+    }
+
+    suspend fun stopDaySession(sessionId: Long): DaySessionEntity? = withContext(Dispatchers.IO) {
+        val session = dao.getSessionById(sessionId) ?: return@withContext null
+        val now = System.currentTimeMillis()
+
+        // Process trips and places from all points recorded in this session
+        val points = dao.getPointsForSessionSync(sessionId)
+        var totalDist = 0.0
+        for (i in 0 until points.size - 1) {
+            totalDist += TripAndPlaceDetector.calculateDistance(
+                points[i].latitude, points[i].longitude,
+                points[i + 1].latitude, points[i + 1].longitude
+            )
+        }
+
+        val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
+        dao.deleteTripsForSession(sessionId)
+        dao.deletePlacesForSession(sessionId)
+        dao.insertTrips(detection.trips)
+        dao.insertPlaces(detection.places)
+
+        val updated = session.copy(
+            endTime = now,
+            isActive = false,
+            totalDistanceMeters = totalDist,
+            tripCount = detection.trips.size,
+            placeCount = detection.places.size
+        )
+        dao.updateSession(updated)
+        updated
+    }
+
+    suspend fun addCustomWaypoint(
+        sessionId: Long,
+        name: String,
+        category: String,
+        note: String,
+        latitude: Double,
+        longitude: Double
+    ): PlaceEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val details = if (note.isNotBlank()) "[$category] $note" else "[$category]"
+        val place = PlaceEntity(
+            sessionId = sessionId,
+            latitude = latitude,
+            longitude = longitude,
+            arrivalTimestamp = now,
+            departureTimestamp = now,
+            durationMinutes = 0,
+            placeName = name,
+            addressDetails = details
+        )
+        val id = dao.insertPlace(place)
+        val session = dao.getSessionById(sessionId)
+        if (session != null) {
+            dao.updateSession(session.copy(placeCount = session.placeCount + 1))
+        }
+        place.copy(id = id)
+    }
+
+    suspend fun recordLocationPoint(
+        sessionId: Long,
+        latitude: Double,
+        longitude: Double,
+        accuracy: Float,
+        speed: Float,
+        bearing: Float,
+        altitude: Double?
+    ): LocationPointEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val latest = dao.getLatestPointForSession(sessionId)
+
+        var addedDistance = 0.0
+        if (latest != null) {
+            addedDistance = TripAndPlaceDetector.calculateDistance(
+                latest.latitude, latest.longitude,
+                latitude, longitude
+            )
+        }
+
+        val point = LocationPointEntity(
+            sessionId = sessionId,
+            latitude = latitude,
+            longitude = longitude,
+            timestamp = now,
+            accuracy = accuracy,
+            speed = speed,
+            bearing = bearing,
+            altitude = altitude
+        )
+        dao.insertPoint(point)
+
+        // Update session distance
+        val session = dao.getSessionById(sessionId)
+        if (session != null && addedDistance > 0) {
+            dao.updateSession(
+                session.copy(totalDistanceMeters = session.totalDistanceMeters + addedDistance)
+            )
+        }
+
+        point
+    }
+
+    fun getPointsForSession(sessionId: Long): Flow<List<LocationPointEntity>> {
+        return dao.getPointsForSession(sessionId)
+    }
+
+    suspend fun getPointsForSessionSync(sessionId: Long): List<LocationPointEntity> = withContext(Dispatchers.IO) {
+        dao.getPointsForSessionSync(sessionId)
+    }
+
+    fun getTripsForSession(sessionId: Long): Flow<List<TripEntity>> {
+        return dao.getTripsForSession(sessionId)
+    }
+
+    fun getPlacesForSession(sessionId: Long): Flow<List<PlaceEntity>> {
+        return dao.getPlacesForSession(sessionId)
+    }
+
+    suspend fun recalculateSession(sessionId: Long) = withContext(Dispatchers.IO) {
+        val session = dao.getSessionById(sessionId) ?: return@withContext
+        val points = dao.getPointsForSessionSync(sessionId)
+        if (points.isNotEmpty()) {
+            val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
+            dao.deleteTripsForSession(sessionId)
+            dao.deletePlacesForSession(sessionId)
+            dao.insertTrips(detection.trips)
+            dao.insertPlaces(detection.places)
+
+            var totalDist = 0.0
+            for (i in 0 until points.size - 1) {
+                totalDist += TripAndPlaceDetector.calculateDistance(
+                    points[i].latitude, points[i].longitude,
+                    points[i + 1].latitude, points[i + 1].longitude
+                )
+            }
+
+            dao.updateSession(
+                session.copy(
+                    totalDistanceMeters = totalDist,
+                    tripCount = detection.trips.size,
+                    placeCount = detection.places.size
+                )
+            )
+        }
+    }
+
+    suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {
+        dao.deleteTripsForSession(sessionId)
+        dao.deletePlacesForSession(sessionId)
+        dao.deleteSessionById(sessionId)
+    }
+
+    /**
+     * Seeds a realistic historical day matching the user's prompt specification
+     * (e.g. 7 września 2026, 86.4 km, 5 podróży, 4 miejsca: spacer, samochód, pobyt w miejscu...).
+     */
+    suspend fun seedSampleDay(): Long = withContext(Dispatchers.IO) {
+        val baseTime = 1788768300000L // 2026-09-07 08:05:00
+        val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val date = Date(baseTime)
+
+        val session = DaySessionEntity(
+            dateString = dateFormat.format(date),
+            formattedDate = displayDateFormat.format(date),
+            startTime = baseTime,
+            endTime = baseTime + (12 * 3600 + 34 * 60) * 1000L,
+            totalDistanceMeters = 86400.0,
+            isActive = false,
+            tripCount = 5,
+            placeCount = 4
+        )
+        val sessionId = dao.insertSession(session)
+
+        // Seed realistic route points in Warsaw / Poland
+        val startLat = 52.2297
+        val startLon = 21.0122
+
+        val points = mutableListOf<LocationPointEntity>()
+        var t = baseTime
+        var currentLat = startLat
+        var currentLon = startLon
+
+        // 1. Initial Stay: Dom (08:00 - 08:05)
+        for (i in 0..5) {
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat + (i * 0.00001), longitude = currentLon, timestamp = t, accuracy = 8f, speed = 0f))
+            t += 60000L
+        }
+
+        // 2. Trip 1: Spacer (08:05 - 08:15) ~ 800m
+        for (i in 1..10) {
+            currentLat += 0.0007
+            currentLon += 0.0004
+            t += 60000L
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 6f, speed = 1.4f)) // ~5 km/h
+        }
+
+        // 3. Trip 2: Samochód do pracy (08:15 - 08:40) ~ 18 km
+        for (i in 1..25) {
+            currentLat += 0.0045
+            currentLon += 0.0030
+            t += 60000L
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 5f, speed = 12.5f)) // ~45 km/h
+        }
+
+        // 4. Stay 1: Biurowiec / Praca (08:40 - 10:30)
+        val workLat = currentLat
+        val workLon = currentLon
+        for (i in 1..10) {
+            t += (11 * 60000L)
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = workLat + (i % 3) * 0.00002, longitude = workLon, timestamp = t, accuracy = 9f, speed = 0f))
+        }
+
+        // 5. Trip 3: Samochód na spotkanie (10:30 - 10:45) ~ 9 km
+        for (i in 1..15) {
+            currentLat -= 0.0025
+            currentLon += 0.0040
+            t += 60000L
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 6f, speed = 10.0f))
+        }
+
+        // 6. Stay 2: Kawiarnia / Spotkanie biznesowe (10:45 - 11:20)
+        val cafeLat = currentLat
+        val cafeLon = currentLon
+        for (i in 1..5) {
+            t += (7 * 60000L)
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = cafeLat, longitude = cafeLon, timestamp = t, accuracy = 8f, speed = 0f))
+        }
+
+        // 7. Trip 4: Rower / Przejazd (11:20 - 11:45) ~ 6 km
+        for (i in 1..15) {
+            currentLat -= 0.0015
+            currentLon -= 0.0010
+            t += 100000L
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 5f, speed = 4.2f)) // ~15 km/h
+        }
+
+        // 8. Stay 3: Restauracja / Lunch (11:45 - 12:45)
+        for (i in 1..6) {
+            t += (10 * 60000L)
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 8f, speed = 0f))
+        }
+
+        // 9. Trip 5: Samochód - Powrót (18:30 - 19:15) ~ 52 km
+        for (i in 1..30) {
+            currentLat += 0.0010
+            currentLon -= 0.0020
+            t += 90000L
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 5f, speed = 19.0f)) // ~68 km/h
+        }
+
+        // 10. Final Stay: Dom (19:15 - 20:39)
+        for (i in 1..6) {
+            t += (14 * 60000L)
+            points.add(LocationPointEntity(sessionId = sessionId, latitude = currentLat, longitude = currentLon, timestamp = t, accuracy = 8f, speed = 0f))
+        }
+
+        dao.insertPoints(points)
+
+        // Seed explicit trips & places matching the prompt
+        val trips = listOf(
+            TripEntity(
+                sessionId = sessionId,
+                startTime = baseTime,
+                endTime = baseTime + 10 * 60 * 1000L,
+                distanceMeters = 820.0,
+                avgSpeedKmh = 4.9,
+                maxSpeedKmh = 5.8,
+                transportMode = "WALK",
+                startLatitude = startLat,
+                startLongitude = startLon,
+                endLatitude = startLat + 0.007,
+                endLongitude = startLon + 0.004
+            ),
+            TripEntity(
+                sessionId = sessionId,
+                startTime = baseTime + 10 * 60 * 1000L,
+                endTime = baseTime + 35 * 60 * 1000L,
+                distanceMeters = 18400.0,
+                avgSpeedKmh = 44.2,
+                maxSpeedKmh = 72.5,
+                transportMode = "CAR",
+                startLatitude = startLat + 0.007,
+                startLongitude = startLon + 0.004,
+                endLatitude = workLat,
+                endLongitude = workLon
+            ),
+            TripEntity(
+                sessionId = sessionId,
+                startTime = baseTime + 145 * 60 * 1000L,
+                endTime = baseTime + 160 * 60 * 1000L,
+                distanceMeters = 9100.0,
+                avgSpeedKmh = 36.4,
+                maxSpeedKmh = 58.0,
+                transportMode = "CAR",
+                startLatitude = workLat,
+                startLongitude = workLon,
+                endLatitude = cafeLat,
+                endLongitude = cafeLon
+            ),
+            TripEntity(
+                sessionId = sessionId,
+                startTime = baseTime + 195 * 60 * 1000L,
+                endTime = baseTime + 220 * 60 * 1000L,
+                distanceMeters = 6100.0,
+                avgSpeedKmh = 14.6,
+                maxSpeedKmh = 21.0,
+                transportMode = "BICYCLE",
+                startLatitude = cafeLat,
+                startLongitude = cafeLon,
+                endLatitude = cafeLat - 0.02,
+                endLongitude = cafeLon - 0.015
+            ),
+            TripEntity(
+                sessionId = sessionId,
+                startTime = baseTime + 625 * 60 * 1000L,
+                endTime = baseTime + 670 * 60 * 1000L,
+                distanceMeters = 51980.0,
+                avgSpeedKmh = 69.3,
+                maxSpeedKmh = 98.4,
+                transportMode = "CAR",
+                startLatitude = cafeLat - 0.02,
+                startLongitude = cafeLon - 0.015,
+                endLatitude = currentLat,
+                endLongitude = currentLon
+            )
+        )
+
+        val places = listOf(
+            PlaceEntity(
+                sessionId = sessionId,
+                latitude = startLat,
+                longitude = startLon,
+                arrivalTimestamp = baseTime - 30 * 60 * 1000L,
+                departureTimestamp = baseTime,
+                durationMinutes = 30,
+                placeName = "Miejsce zamieszkania (Start)",
+                addressDetails = "ul. Marszałkowska, Warszawa"
+            ),
+            PlaceEntity(
+                sessionId = sessionId,
+                latitude = workLat,
+                longitude = workLon,
+                arrivalTimestamp = baseTime + 35 * 60 * 1000L,
+                departureTimestamp = baseTime + 145 * 60 * 1000L,
+                durationMinutes = 110,
+                placeName = "Warsaw Spire / Biurowiec",
+                addressDetails = "Plac Europejski 1, Warszawa"
+            ),
+            PlaceEntity(
+                sessionId = sessionId,
+                latitude = cafeLat,
+                longitude = cafeLon,
+                arrivalTimestamp = baseTime + 160 * 60 * 1000L,
+                departureTimestamp = baseTime + 195 * 60 * 1000L,
+                durationMinutes = 35,
+                placeName = "Green Caffe Nero",
+                addressDetails = "ul. Chłodna 25, Warszawa"
+            ),
+            PlaceEntity(
+                sessionId = sessionId,
+                latitude = currentLat,
+                longitude = currentLon,
+                arrivalTimestamp = baseTime + 670 * 60 * 1000L,
+                departureTimestamp = baseTime + 754 * 60 * 1000L,
+                durationMinutes = 84,
+                placeName = "Rezydencja / Dom",
+                addressDetails = "Warszawa"
+            )
+        )
+
+        dao.insertTrips(trips)
+        dao.insertPlaces(places)
+
+        sessionId
+    }
+}

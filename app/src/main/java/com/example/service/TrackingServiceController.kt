@@ -1,0 +1,40 @@
+package com.example.service
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+
+object TrackingServiceController {
+
+    fun startService(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_START
+        }
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (_: Exception) {
+            context.startService(intent)
+        }
+    }
+
+    fun stopService(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_STOP
+        }
+        context.startService(intent)
+    }
+
+    fun simulateStep(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_SIMULATE_STEP
+        }
+        context.startService(intent)
+    }
+
+    fun toggleAutoSimulation(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_TOGGLE_AUTO_SIMULATION
+        }
+        context.startService(intent)
+    }
+}
