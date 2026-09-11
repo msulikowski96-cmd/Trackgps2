@@ -15,8 +15,15 @@ data class DaySessionEntity(
     val totalDistanceMeters: Double = 0.0,
     val isActive: Boolean = false,
     val tripCount: Int = 0,
-    val placeCount: Int = 0
-)
+    val placeCount: Int = 0,
+    val startOdometerKm: Double? = null,
+    val endOdometerKm: Double? = null
+) {
+    val odometerDistanceKm: Double?
+        get() = if (startOdometerKm != null && endOdometerKm != null && endOdometerKm >= startOdometerKm) {
+            endOdometerKm - startOdometerKm
+        } else null
+}
 
 @Entity(
     tableName = "location_points",

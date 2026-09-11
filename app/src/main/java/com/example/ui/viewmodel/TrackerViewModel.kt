@@ -39,6 +39,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             initialValue = emptyList()
         )
 
+    val activeSession: StateFlow<DaySessionEntity?> = repository.activeSessionFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    val latestSession: StateFlow<DaySessionEntity?> = repository.latestSessionFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
     // Selected Session for Detail Screen
     private val _selectedSession = MutableStateFlow<DaySessionEntity?>(null)
     val selectedSession: StateFlow<DaySessionEntity?> = _selectedSession.asStateFlow()
@@ -114,6 +128,26 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.addCustomWaypoint(sessionId, name, category, note, lat, lon)
             selectSession(sessionId)
+        }
+    }
+
+    fun updateSessionOdometers(sessionId: Long, startKm: Double?, endKm: Double?) {
+        viewModelScope.launch {
+            repository.updateSessionOdometers(sessionId, startKm, endKm)
+            val updated = repository.getSessionById(sessionId)
+            if (_selectedSession.value?.id == sessionId) {
+                _selectedSession.value = updated
+            }
+        }
+    }
+
+    fun updateTodayOdometers(startKm: Double?, endKm: Double?) {
+        viewModelScope.launch {
+            val session = repository.getOrCreateTodaySession(startOdometerKm = startKm)
+            repository.updateSessionOdometers(session.id, startKm, endKm)
+            if (_selectedSession.value?.id == session.id) {
+                _selectedSession.value = repository.getSessionById(session.id)
+            }
         }
     }
 

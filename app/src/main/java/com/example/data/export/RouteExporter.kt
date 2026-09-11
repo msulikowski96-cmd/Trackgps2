@@ -154,6 +154,14 @@ object RouteExporter {
         val sb = StringBuilder()
         sb.append("🗺️ *Dziennik Tras – ${session.formattedDate}*\n\n")
         sb.append("📏 Dystans: ${String.format(Locale.getDefault(), "%.2f km", session.totalDistanceMeters / 1000.0)}\n")
+        if (session.startOdometerKm != null || session.endOdometerKm != null) {
+            val startStr = session.startOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "brak"
+            val endStr = session.endOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "brak"
+            sb.append("🔢 Licznik: $startStr ➔ $endStr\n")
+            session.odometerDistanceKm?.let {
+                sb.append("🚙 Dystans z licznika: ${String.format(Locale.getDefault(), "%.1f km", it)}\n")
+            }
+        }
         sb.append("⏱️ Czas trwania: $durationFormatted\n")
         sb.append("⚡ Prędkość maks: ${String.format(Locale.getDefault(), "%.1f km/h", maxSpeed)}\n")
         sb.append("🚀 Średnia prędkość: ${String.format(Locale.getDefault(), "%.1f km/h", avgSpeed)}\n")

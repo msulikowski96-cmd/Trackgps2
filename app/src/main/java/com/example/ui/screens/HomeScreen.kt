@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.HourglassTop
@@ -45,6 +47,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -67,6 +70,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.example.data.model.DaySessionEntity
+import com.example.ui.components.OdometerDialog
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
 import com.example.ui.components.AddWaypointDialog
@@ -80,14 +91,20 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     liveState: LiveTrackingState,
     recentPoints: List<LocationPointEntity>,
+    activeSession: DaySessionEntity? = null,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
     onSimulateClick: () -> Unit,
     onToggleAutoSimulate: () -> Unit = {},
-    onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> }
+    onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> },
+    onUpdateOdometers: (startKm: Double?, endKm: Double?) -> Unit = { _, _ -> }
 ) {
     val scrollState = rememberScrollState()
     var showAddWaypointDialog by remember { mutableStateOf(false) }
+    var showOdometerDialog by remember { mutableStateOf(false) }
+    var showStartPromptDialog by remember { mutableStateOf(false) }
+    var showStopPromptDialog by remember { mutableStateOf(false) }
+    var isMapExpanded by remember { mutableStateOf(false) }
 
     val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     val startTimeFormatted = liveState.startTimeMillis?.let { timeFormat.format(Date(it)) } ?: "--:--:--"
@@ -177,9 +194,17 @@ fun HomeScreen(
             Button(
                 onClick = {
                     if (liveState.isTrackingActive) {
-                        onStopClick()
+                        if (activeSession?.endOdometerKm == null) {
+                            showStopPromptDialog = true
+                        } else {
+                            onStopClick()
+                        }
                     } else {
-                        onStartClick()
+                        if (activeSession?.startOdometerKm == null) {
+                            showStartPromptDialog = true
+                        } else {
+                            onStartClick()
+                        }
                     }
                 },
                 modifier = Modifier
@@ -261,6 +286,161 @@ fun HomeScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+
+        // Karta Licznika Kilometrów (Odometer)
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showOdometerDialog = true }
+                .testTag("odometer_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.DirectionsCar,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "Licznik kilometrów",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Stan początkowy i końcowy pojazdu",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showOdometerDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("edit_odometer_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "Wpisz", fontSize = 12.sp)
+                    }
+                }
+
+                // Kafelek Start i Koniec
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Start Box
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "START LICZNIKA",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = activeSession?.startOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (activeSession?.startOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
+                                color = if (activeSession?.startOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+
+                    // End Box
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "KONIEC LICZNIKA",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = activeSession?.endOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (activeSession?.endOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
+                                color = if (activeSession?.endOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+
+                // Dystans wg licznika oraz porównanie z GPS
+                val odoDiff = activeSession?.odometerDistanceKm
+                if (odoDiff != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF10B981).copy(alpha = 0.12f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Przejechano wg licznika:",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF047857)
+                            )
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1f km", odoDiff),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -434,23 +614,52 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Mapa na żywo",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "${recentPoints.size} punktów",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Mapa na żywo",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = "${recentPoints.size} punktów",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+            ) {
+                IconButton(
+                    onClick = { isMapExpanded = !isMapExpanded },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isMapExpanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = if (isMapExpanded) "Zmniejsz mapę" else "Powiększ mapę",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
 
         // Interactive Map
         TrackingMap(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(280.dp),
+                .height(if (isMapExpanded) 460.dp else 290.dp),
             points = recentPoints,
             currentLatitude = liveState.currentLatitude,
             currentLongitude = liveState.currentLongitude,
@@ -458,6 +667,87 @@ fun HomeScreen(
             isTrackingActive = liveState.isTrackingActive,
             autoCenterOnCurrent = true
         )
+
+        // Super Feature: HUD Cockpit Dashboard & Drive Telemetry Bar
+        AnimatedVisibility(visible = liveState.isTrackingActive) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF0F172A)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = "KOKPIT TRASY NA ŻYWO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.0f", liveState.currentSpeedKmh),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "km/h",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF94A3B8),
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "DYSTANS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = distanceFormatted,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4ADE80)
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "CZAS JAZDY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = durationFormatted,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -468,6 +758,76 @@ fun HomeScreen(
             onConfirm = { name, category, note ->
                 onAddWaypoint(name, category, note)
                 showAddWaypointDialog = false
+            }
+        )
+    }
+
+    if (showStartPromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showStartPromptDialog = false },
+            title = { Text("Rozpoczęcie trasy") },
+            text = { Text("Czy chcesz wpisać początkowy stan licznika kilometrów przed startem?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showStartPromptDialog = false
+                        showOdometerDialog = true
+                        onStartClick()
+                    }
+                ) {
+                    Text("Wpisz licznik i start")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showStartPromptDialog = false
+                        onStartClick()
+                    }
+                ) {
+                    Text("Start bez wpisywania")
+                }
+            }
+        )
+    }
+
+    if (showStopPromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showStopPromptDialog = false },
+            title = { Text("Zakończenie trasy") },
+            text = { Text("Czy chcesz wpisać końcowy stan licznika kilometrów przed zatrzymaniem?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showStopPromptDialog = false
+                        showOdometerDialog = true
+                        onStopClick()
+                    }
+                ) {
+                    Text("Wpisz licznik i zakończ")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showStopPromptDialog = false
+                        onStopClick()
+                    }
+                ) {
+                    Text("Zakończ bez wpisywania")
+                }
+            }
+        )
+    }
+
+    if (showOdometerDialog) {
+        OdometerDialog(
+            initialStartKm = activeSession?.startOdometerKm,
+            initialEndKm = activeSession?.endOdometerKm,
+            dayLabel = activeSession?.formattedDate ?: "Trasa dzisiejsza",
+            onDismiss = { showOdometerDialog = false },
+            onSave = { startKm, endKm ->
+                onUpdateOdometers(startKm, endKm)
             }
         )
     }

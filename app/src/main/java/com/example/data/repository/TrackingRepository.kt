@@ -23,16 +23,76 @@ class TrackingRepository(private val context: Context) {
     val geocoder = ReverseGeocoder(context)
 
     val allSessions: Flow<List<DaySessionEntity>> = dao.getAllSessions()
+    val activeSessionFlow: Flow<DaySessionEntity?> = dao.getActiveSessionFlow()
+    val latestSessionFlow: Flow<DaySessionEntity?> = dao.getLatestSessionFlow()
 
     suspend fun getActiveSession(): DaySessionEntity? = withContext(Dispatchers.IO) {
         dao.getActiveSession()
+    }
+
+    suspend fun getLatestSessionSync(): DaySessionEntity? = withContext(Dispatchers.IO) {
+        dao.getLatestSessionSync()
     }
 
     suspend fun getSessionById(id: Long): DaySessionEntity? = withContext(Dispatchers.IO) {
         dao.getSessionById(id)
     }
 
-    suspend fun startNewDaySession(): DaySessionEntity = withContext(Dispatchers.IO) {
+    suspend fun getOrCreateTodaySession(startOdometerKm: Double? = null): DaySessionEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val todayString = dateFormat.format(Date(now))
+
+        val existingToday = dao.getSessionByDate(todayString)
+        if (existingToday != null) {
+            if (startOdometerKm != null && existingToday.startOdometerKm == null) {
+                dao.updateStartOdometer(existingToday.id, startOdometerKm)
+                return@withContext existingToday.copy(startOdometerKm = startOdometerKm)
+            }
+            return@withContext existingToday
+        }
+
+        val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
+        val date = Date(now)
+        val newSession = DaySessionEntity(
+            dateString = todayString,
+            formattedDate = displayDateFormat.format(date),
+            startTime = now,
+            endTime = null,
+            totalDistanceMeters = 0.0,
+            isActive = false,
+            tripCount = 0,
+            placeCount = 0,
+            startOdometerKm = startOdometerKm,
+            endOdometerKm = null
+        )
+        val id = dao.insertSession(newSession)
+        newSession.copy(id = id)
+    }
+
+    suspend fun updateSessionOdometers(
+        sessionId: Long,
+        startKm: Double?,
+        endKm: Double?
+    ) = withContext(Dispatchers.IO) {
+        dao.updateSessionOdometers(sessionId, startKm, endKm)
+    }
+
+    suspend fun updateStartOdometer(
+        sessionId: Long,
+        startKm: Double?
+    ) = withContext(Dispatchers.IO) {
+        dao.updateStartOdometer(sessionId, startKm)
+    }
+
+    suspend fun updateEndOdometer(
+        sessionId: Long,
+        endKm: Double?
+    ) = withContext(Dispatchers.IO) {
+        dao.updateEndOdometer(sessionId, endKm)
+    }
+
+    suspend fun startNewDaySession(startOdometerKm: Double? = null): DaySessionEntity = withContext(Dispatchers.IO) {
         // Stop any active session first
         val currentActive = dao.getActiveSession()
         if (currentActive != null) {
@@ -52,13 +112,15 @@ class TrackingRepository(private val context: Context) {
             totalDistanceMeters = 0.0,
             isActive = true,
             tripCount = 0,
-            placeCount = 0
+            placeCount = 0,
+            startOdometerKm = startOdometerKm,
+            endOdometerKm = null
         )
         val id = dao.insertSession(newSession)
         newSession.copy(id = id)
     }
 
-    suspend fun stopDaySession(sessionId: Long): DaySessionEntity? = withContext(Dispatchers.IO) {
+    suspend fun stopDaySession(sessionId: Long, endOdometerKm: Double? = null): DaySessionEntity? = withContext(Dispatchers.IO) {
         val session = dao.getSessionById(sessionId) ?: return@withContext null
         val now = System.currentTimeMillis()
 
@@ -83,7 +145,8 @@ class TrackingRepository(private val context: Context) {
             isActive = false,
             totalDistanceMeters = totalDist,
             tripCount = detection.trips.size,
-            placeCount = detection.places.size
+            placeCount = detection.places.size,
+            endOdometerKm = endOdometerKm ?: session.endOdometerKm
         )
         dao.updateSession(updated)
         updated
@@ -228,7 +291,9 @@ class TrackingRepository(private val context: Context) {
             totalDistanceMeters = 86400.0,
             isActive = false,
             tripCount = 5,
-            placeCount = 4
+            placeCount = 4,
+            startOdometerKm = 145200.0,
+            endOdometerKm = 145287.5
         )
         val sessionId = dao.insertSession(session)
 

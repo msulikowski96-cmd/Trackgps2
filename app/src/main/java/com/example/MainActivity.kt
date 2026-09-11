@@ -116,6 +116,9 @@ fun MainAppContent(
     val liveState by viewModel.liveState.collectAsStateWithLifecycle()
     val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
     val sessions by viewModel.allSessions.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val latestSession by viewModel.latestSession.collectAsStateWithLifecycle()
+    val currentTodaySession = activeSession ?: latestSession
 
     val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
     val selectedPoints by viewModel.selectedPoints.collectAsStateWithLifecycle()
@@ -221,6 +224,9 @@ fun MainAppContent(
             onBackClick = { viewModel.selectSession(null) },
             onAddWaypoint = { sessionId, name, category, note, lat, lon ->
                 viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon)
+            },
+            onUpdateOdometers = { sessionId, startKm, endKm ->
+                viewModel.updateSessionOdometers(sessionId, startKm, endKm)
             }
         )
     } else {
@@ -267,12 +273,16 @@ fun MainAppContent(
                         HomeScreen(
                             liveState = liveState,
                             recentPoints = recentPoints,
+                            activeSession = currentTodaySession,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
                             onSimulateClick = { viewModel.simulateMovementStep() },
                             onToggleAutoSimulate = { viewModel.toggleAutoSimulation() },
                             onAddWaypoint = { name, category, note ->
                                 viewModel.addLiveWaypoint(name, category, note)
+                            },
+                            onUpdateOdometers = { startKm, endKm ->
+                                viewModel.updateTodayOdometers(startKm, endKm)
                             }
                         )
                     }

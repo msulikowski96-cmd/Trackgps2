@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.LocationOn
@@ -83,6 +84,7 @@ import com.example.data.model.TimelineEvent
 import com.example.data.model.TransportMode
 import com.example.data.model.TripEntity
 import com.example.ui.components.AddWaypointDialog
+import com.example.ui.components.OdometerDialog
 import com.example.ui.components.RouteElevationAndSpeedChart
 import com.example.ui.components.TrackingMap
 import java.text.SimpleDateFormat
@@ -98,11 +100,13 @@ fun DayDetailScreen(
     places: List<PlaceEntity>,
     timelineEvents: List<TimelineEvent>,
     onBackClick: () -> Unit,
-    onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> }
+    onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> },
+    onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> }
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showAddWaypointDialog by remember { mutableStateOf(false) }
+    var showOdometerDialog by remember { mutableStateOf(false) }
 
     val tabs = listOf("Oś czasu", "Wykres i Profil", "Podróże (${trips.size})", "Miejsca (${places.size})")
 
@@ -180,6 +184,161 @@ fun DayDetailScreen(
                         isTrackingActive = session.isActive,
                         autoCenterOnCurrent = true
                     )
+                }
+            }
+
+            // Odometer Section (Start / Koniec licznika km)
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    ElevatedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showOdometerDialog = true }
+                            .testTag("detail_odometer_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.DirectionsCar,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Licznik kilometrów",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Stan licznika pojazdu z tego dnia",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showOdometerDialog = true },
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.testTag("detail_edit_odometer_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(text = "Edytuj", fontSize = 12.sp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = "START LICZNIKA",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = session.startOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (session.startOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (session.startOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = "KONIEC LICZNIKA",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = session.endOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (session.endOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (session.endOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                }
+                            }
+
+                            val odoDiff = session.odometerDistanceKm
+                            if (odoDiff != null) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF10B981).copy(alpha = 0.12f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Przejechano wg licznika:",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF047857)
+                                        )
+                                        Text(
+                                            text = String.format(Locale.getDefault(), "%.1f km", odoDiff),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF047857)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -476,6 +635,19 @@ fun DayDetailScreen(
             onConfirm = { name, category, note ->
                 onAddWaypoint(session.id, name, category, note, lat, lon)
                 showAddWaypointDialog = false
+            }
+        )
+    }
+
+    // Odometer Edit Dialog
+    if (showOdometerDialog) {
+        OdometerDialog(
+            initialStartKm = session.startOdometerKm,
+            initialEndKm = session.endOdometerKm,
+            dayLabel = session.formattedDate,
+            onDismiss = { showOdometerDialog = false },
+            onSave = { startKm, endKm ->
+                onUpdateOdometers(session.id, startKm, endKm)
             }
         )
     }

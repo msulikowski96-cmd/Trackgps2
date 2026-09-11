@@ -24,6 +24,27 @@ interface TrackingDao {
     @Query("SELECT * FROM day_sessions WHERE isActive = 1 ORDER BY id DESC LIMIT 1")
     suspend fun getActiveSession(): DaySessionEntity?
 
+    @Query("SELECT * FROM day_sessions WHERE isActive = 1 ORDER BY id DESC LIMIT 1")
+    fun getActiveSessionFlow(): Flow<DaySessionEntity?>
+
+    @Query("SELECT * FROM day_sessions ORDER BY startTime DESC LIMIT 1")
+    fun getLatestSessionFlow(): Flow<DaySessionEntity?>
+
+    @Query("SELECT * FROM day_sessions ORDER BY startTime DESC LIMIT 1")
+    suspend fun getLatestSessionSync(): DaySessionEntity?
+
+    @Query("SELECT * FROM day_sessions WHERE dateString = :dateString ORDER BY id DESC LIMIT 1")
+    suspend fun getSessionByDate(dateString: String): DaySessionEntity?
+
+    @Query("UPDATE day_sessions SET startOdometerKm = :startKm, endOdometerKm = :endKm WHERE id = :sessionId")
+    suspend fun updateSessionOdometers(sessionId: Long, startKm: Double?, endKm: Double?)
+
+    @Query("UPDATE day_sessions SET startOdometerKm = :startKm WHERE id = :sessionId")
+    suspend fun updateStartOdometer(sessionId: Long, startKm: Double?)
+
+    @Query("UPDATE day_sessions SET endOdometerKm = :endKm WHERE id = :sessionId")
+    suspend fun updateEndOdometer(sessionId: Long, endKm: Double?)
+
     @Query("SELECT * FROM day_sessions ORDER BY startTime DESC")
     fun getAllSessions(): Flow<List<DaySessionEntity>>
 

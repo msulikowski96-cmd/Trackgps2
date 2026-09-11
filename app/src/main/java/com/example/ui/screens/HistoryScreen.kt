@@ -327,6 +327,49 @@ fun DaySessionCard(
                 }
             }
 
+            // Odometer info badge if present
+            if (session.startOdometerKm != null || session.endOdometerKm != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DirectionsCar,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            val startStr = session.startOdometerKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "?"
+                            val endStr = session.endOdometerKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "?"
+                            Text(
+                                text = "Licznik: $startStr → $endStr km",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        session.odometerDistanceKm?.let { diff ->
+                            Text(
+                                text = String.format(Locale.getDefault(), "+%.1f km", diff),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Bottom prompt to view map & timeline
             Row(
                 modifier = Modifier.fillMaxWidth(),
