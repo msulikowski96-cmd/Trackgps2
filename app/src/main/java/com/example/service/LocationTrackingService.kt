@@ -355,31 +355,57 @@ class LocationTrackingService : Service() {
         }
     }
 
+    // Warsaw street nodes for realistic driving simulation along actual streets
+    private val streetNodes = listOf(
+        Pair(52.2297, 21.0122), // Al. Jerozolimskie / Marszałkowska (Rotunda)
+        Pair(52.2315, 21.0115), // Marszałkowska / Widok
+        Pair(52.2352, 21.0084), // Marszałkowska / Świętokrzyska
+        Pair(52.2398, 21.0041), // Marszałkowska / Królewska
+        Pair(52.2435, 21.0006), // Plac Bankowy
+        Pair(52.2415, 20.9950), // Al. Solidarności / Al. Jana Pawła II (Kino Femina)
+        Pair(52.2370, 20.9965), // Al. Jana Pawła II / Grzybowska
+        Pair(52.2325, 20.9982), // Al. Jana Pawła II / Rondo ONZ
+        Pair(52.2320, 20.9850), // Prosta / Rondo Daszyńskiego
+        Pair(52.2280, 20.9870), // Towarowa / Plac Zawiszy
+        Pair(52.2275, 20.9990), // Al. Jerozolimskie / Dworzec Centralny
+        Pair(52.2297, 21.0122)  // Powrót do Rotundy
+    )
+    private var currentStreetNodeIndex = 0
+    private var streetSegmentProgress = 0.0
+
     private fun simulateStep() {
         val sessionId = currentSessionId
         if (sessionId == null) {
-            // If session not started, start it
             startTracking()
             return
         }
 
-        val currentLat = _liveState.value.currentLatitude ?: 52.2297
-        val currentLon = _liveState.value.currentLongitude ?: 21.0122
+        val fromNode = streetNodes[currentStreetNodeIndex]
+        val nextIndex = (currentStreetNodeIndex + 1) % streetNodes.size
+        val toNode = streetNodes[nextIndex]
 
-        // Realistic heading trajectory with subtle direction changes
-        simBearing += (Math.random() - 0.5) * 15.0
-        val rad = Math.toRadians(simBearing)
-        val stepDistance = 0.00035 // ~35 meters
-        val newLat = currentLat + stepDistance * Math.cos(rad)
-        val newLon = currentLon + stepDistance * Math.sin(rad) * 1.6
+        // Progress along the street segment (~30-40m per step)
+        streetSegmentProgress += 0.12
+        if (streetSegmentProgress >= 1.0) {
+            streetSegmentProgress = 0.0
+            currentStreetNodeIndex = nextIndex
+        }
+
+        val curLat = fromNode.first + (toNode.first - fromNode.first) * streetSegmentProgress
+        val curLon = fromNode.second + (toNode.second - fromNode.second) * streetSegmentProgress
+
+        val dLat = toNode.first - fromNode.first
+        val dLon = (toNode.second - fromNode.second) * Math.cos(Math.toRadians(curLat))
+        val targetBearing = Math.toDegrees(Math.atan2(dLon, dLat)).toFloat()
+        val bearingNorm = if (targetBearing < 0) targetBearing + 360f else targetBearing
 
         val loc = Location("simulation").apply {
-            latitude = newLat
-            longitude = newLon
-            accuracy = 3.5f
-            speed = (5.0f + (Math.random() * 3.5f).toFloat()) // ~18-30 km/h
-            bearing = simBearing.toFloat()
-            altitude = 110.0 + Math.sin(System.currentTimeMillis() / 15000.0) * 12.0
+            latitude = curLat
+            longitude = curLon
+            accuracy = 3.0f
+            speed = 11.5f + (Math.random() * 2.0f).toFloat() // ~45 km/h driving speed
+            bearing = bearingNorm
+            altitude = 112.0
             time = System.currentTimeMillis()
         }
         handleNewLocation(loc)

@@ -13,32 +13,32 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -69,10 +70,18 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.location.RoadCoordinate
+import com.example.data.location.RoadSnappingEngine
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
 import java.text.SimpleDateFormat
@@ -80,20 +89,21 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 enum class MapVisualTheme(val label: String) {
     LIGHT("Jasna"),
     DARK("Ciemna"),
-    TERRAIN("Satelitarna / Terenowa")
+    TERRAIN("Terenowa / Topo")
 }
 
 /**
- * 100% Native Jetpack Compose High-Performance Vector Map Engine.
- * Fluid 60fps rendering, gesture panning, pinch-to-zoom, POI markers, dynamic scale and realistic GPS road path.
+ * Komponent Mapy z podkładem kafelkowym OpenStreetMap / CartoDB oraz inteligentnym dopasowywaniem
+ * trasy wzdłuż ulic (Snap-to-Roads & Map Matching) oraz wygładzaniem łuków drogi.
  */
 @Composable
 fun TrackingMap(
@@ -106,19 +116,100 @@ fun TrackingMap(
     isTrackingActive: Boolean = false,
     autoCenterOnCurrent: Boolean = true
 ) {
-    // Map view state
-    var zoomScale by remember { mutableFloatStateOf(1.0f) }
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
+    val defaultLat = 52.2297
+    val defaultLon = 21.0122
+
+    var centerLat by remember {
+        mutableDoubleStateOf(currentLatitude ?: points.lastOrNull()?.latitude ?: defaultLat)
+    }
+    var centerLon by remember {
+        mutableDoubleStateOf(currentLongitude ?: points.lastOrNull()?.longitude ?: defaultLon)
+    }
+    var zoomLevel by remember {
+        mutableFloatStateOf(if (points.size > 1) 14.5f else 15.0f)
+    }
+
     var selectedPlace by remember { mutableStateOf<PlaceEntity?>(null) }
     var mapTheme by remember { mutableStateOf(MapVisualTheme.LIGHT) }
+    var userInteracted by remember { mutableStateOf(false) }
 
-    // Pulsing animation for active location dot
+    // Tryb dopasowywania trasy do geometrii ulic (Snap to Roads)
+    var snapToRoads by remember { mutableStateOf(true) }
+    var roadCoordinates by remember { mutableStateOf<List<RoadCoordinate>>(emptyList()) }
+    var isSnappingLoading by remember { mutableStateOf(false) }
+
+    // Asynchroniczne dopasowanie punktów do geometrii ulic przez OSRM / Catmull-Rom Spline
+    LaunchedEffect(points, snapToRoads) {
+        if (points.isEmpty()) {
+            roadCoordinates = emptyList()
+        } else if (points.size == 1) {
+            roadCoordinates = listOf(RoadCoordinate(points[0].latitude, points[0].longitude))
+        } else {
+            isSnappingLoading = true
+            val matched = RoadSnappingEngine.snapPointsToRoads(
+                points = points,
+                enableNetworkRoadMatching = snapToRoads
+            )
+            roadCoordinates = matched
+            isSnappingLoading = false
+        }
+    }
+
+    // Automatyczne dopasowanie do trasy lub bieżącej pozycji przy starcie / nowych danych
+    LaunchedEffect(points.size, currentLatitude, currentLongitude) {
+        if (!userInteracted && autoCenterOnCurrent) {
+            if (currentLatitude != null && currentLongitude != null) {
+                centerLat = currentLatitude
+                centerLon = currentLongitude
+            } else if (points.isNotEmpty()) {
+                if (points.size == 1) {
+                    centerLat = points[0].latitude
+                    centerLon = points[0].longitude
+                } else {
+                    val minLat = points.minOf { it.latitude }
+                    val maxLat = points.maxOf { it.latitude }
+                    val minLon = points.minOf { it.longitude }
+                    val maxLon = points.maxOf { it.longitude }
+                    centerLat = (minLat + maxLat) / 2.0
+                    centerLon = (minLon + maxLon) / 2.0
+                }
+            }
+        }
+    }
+
+    // Funkcja wyśrodkowania na trasie lub bieżącej pozycji
+    fun centerOnRouteOrCurrent() {
+        userInteracted = false
+        if (currentLatitude != null && currentLongitude != null) {
+            centerLat = currentLatitude
+            centerLon = currentLongitude
+            zoomLevel = 16.0f
+        } else if (points.isNotEmpty()) {
+            val minLat = points.minOf { it.latitude }
+            val maxLat = points.maxOf { it.latitude }
+            val minLon = points.minOf { it.longitude }
+            val maxLon = points.maxOf { it.longitude }
+            centerLat = (minLat + maxLat) / 2.0
+            centerLon = (minLon + maxLon) / 2.0
+            val latDiff = max(maxLat - minLat, 0.002)
+            val lonDiff = max(maxLon - minLon, 0.002)
+            val maxDiff = max(latDiff, lonDiff)
+            zoomLevel = (15.5f - (ln(maxDiff / 0.005) / ln(2.0)).toFloat()).coerceIn(4.0f, 18.0f)
+        } else {
+            centerLat = defaultLat
+            centerLon = defaultLon
+            zoomLevel = 14.0f
+        }
+    }
+
+    // Animacja pulsowania dla bieżącej pozycji
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_map")
     val pulseRingRadius by infiniteTransition.animateFloat(
         initialValue = 10f,
-        targetValue = 28f,
+        targetValue = 30f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
+            animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "pulse_radius"
@@ -127,175 +218,147 @@ fun TrackingMap(
         initialValue = 0.7f,
         targetValue = 0.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
+            animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "pulse_alpha"
     )
 
-    // Reset pan and zoom
-    fun resetView() {
-        zoomScale = 1.0f
-        panOffset = Offset.Zero
-    }
-
-    // Color palette based on selected theme
-    val bgColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0xFFF8FAFC) // Slate 50
-        MapVisualTheme.DARK -> Color(0xFF0F172A)  // Slate 900
-        MapVisualTheme.TERRAIN -> Color(0xFF1C2826) // Deep Forest Night
-    }
-
-    val gridColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0xFFE2E8F0)
-        MapVisualTheme.DARK -> Color(0xFF1E293B)
-        MapVisualTheme.TERRAIN -> Color(0xFF2D3E3A)
-    }
-
+    // Kolory trasy zależnie od wybranego motywu
     val routeColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0xFF2563EB) // Royal Blue
-        MapVisualTheme.DARK -> Color(0xFF38BDF8)  // Bright Sky Cyan
-        MapVisualTheme.TERRAIN -> Color(0xFF10B981) // Emerald Neon
+        MapVisualTheme.LIGHT -> Color(0xFF1D4ED8) // Głęboki niebieski (Royal Cobalt)
+        MapVisualTheme.DARK -> Color(0xFF38BDF8)  // Jasny błękit neonowy
+        MapVisualTheme.TERRAIN -> Color(0xFF047857) // Szmaragd leśny
     }
-
     val routeGlowColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0x402563EB)
-        MapVisualTheme.DARK -> Color(0x5538BDF8)
-        MapVisualTheme.TERRAIN -> Color(0x4410B981)
+        MapVisualTheme.LIGHT -> Color(0x662563EB)
+        MapVisualTheme.DARK -> Color(0x6638BDF8)
+        MapVisualTheme.TERRAIN -> Color(0x66059669)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(bgColor)
-            .testTag("native_tracking_map")
+            .background(
+                when (mapTheme) {
+                    MapVisualTheme.LIGHT -> Color(0xFFE2E8F0)
+                    MapVisualTheme.DARK -> Color(0xFF0F172A)
+                    MapVisualTheme.TERRAIN -> Color(0xFFE6E2D3)
+                }
+            )
+            .testTag("tracking_map_view")
+            .clipToBounds()
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    zoomScale = (zoomScale * zoom).coerceIn(0.4f, 8.0f)
-                    panOffset += pan
+                    userInteracted = true
+                    val newZoom = (zoomLevel * zoom).coerceIn(3.0f, 18.5f)
+
+                    // Przeliczenie przesunięcia na współrzędne geograficzne
+                    val centerPxX = lonToWorldPixelX(centerLon, zoomLevel.toDouble()) - pan.x
+                    val centerPxY = latToWorldPixelY(centerLat, zoomLevel.toDouble()) - pan.y
+
+                    centerLon = worldPixelXToLon(centerPxX, zoomLevel.toDouble()).coerceIn(-180.0, 180.0)
+                    centerLat = worldPixelYToLat(centerPxY, zoomLevel.toDouble()).coerceIn(-85.0, 85.0)
+                    zoomLevel = newZoom
                 }
             }
     ) {
-        // Main Map Canvas
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+
+        // 1. Podkład kafelkowy mapy (OSM / Carto / Topo)
+        MapTilesLayer(
+            centerLat = centerLat,
+            centerLon = centerLon,
+            zoom = zoomLevel.toDouble(),
+            widthPx = widthPx,
+            heightPx = heightPx,
+            mapTheme = mapTheme
+        )
+
+        // 2. Warstwa wektorowa trasy wzdłuż ulic, punktów A/B, POI i pozycji GPS
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(points.size, places.size, zoomScale, panOffset) {
+                .pointerInput(points.size, places.size, zoomLevel, centerLat, centerLon) {
                     detectTapGestures { tapOffset ->
-                        val tappedPlace = findTappedPlace(
+                        val hit = findTappedPlace(
                             tapOffset = tapOffset,
                             places = places,
-                            points = points,
-                            currentLat = currentLatitude,
-                            currentLon = currentLongitude,
-                            width = size.width.toFloat(),
-                            height = size.height.toFloat(),
-                            zoomScale = zoomScale,
-                            panOffset = panOffset
+                            centerLat = centerLat,
+                            centerLon = centerLon,
+                            zoom = zoomLevel.toDouble(),
+                            width = widthPx,
+                            height = heightPx
                         )
-                        selectedPlace = tappedPlace
+                        selectedPlace = hit
                     }
                 }
         ) {
-            val w = size.width
-            val h = size.height
-            val pad = 40.dp.toPx()
-
-            // 1. Draw Map Base Grid Lines & Topography details
-            drawGrid(w, h, gridColor, mapTheme)
-
-            // Gather bounding box
-            val allLats = mutableListOf<Double>()
-            val allLons = mutableListOf<Double>()
-
-            points.forEach {
-                allLats.add(it.latitude)
-                allLons.add(it.longitude)
-            }
-            if (currentLatitude != null && currentLongitude != null) {
-                allLats.add(currentLatitude)
-                allLons.add(currentLongitude)
-            }
-            places.forEach {
-                allLats.add(it.latitude)
-                allLons.add(it.longitude)
-            }
-
-            // If empty, draw interactive radar preview
-            if (allLats.isEmpty()) {
-                drawEmptyStateRadar(w, h, routeColor, isTrackingActive)
-                return@Canvas
-            }
-
-            val minLat = allLats.minOrNull() ?: 52.0
-            val maxLat = allLats.maxOrNull() ?: 52.1
-            val minLon = allLons.minOrNull() ?: 21.0
-            val maxLon = allLons.maxOrNull() ?: 21.1
-
-            val latSpan = max((maxLat - minLat) / zoomScale, 0.0006)
-            val lonSpan = max((maxLon - minLon) / zoomScale, 0.0006)
-
-            val centerLat = (maxLat + minLat) / 2.0
-            val centerLon = (maxLon + minLon) / 2.0
-
-            val viewMinLat = centerLat - latSpan / 2.0
-            val viewMinLon = centerLon - lonSpan / 2.0
+            val z = zoomLevel.toDouble()
+            val centerWorldX = lonToWorldPixelX(centerLon, z)
+            val centerWorldY = latToWorldPixelY(centerLat, z)
 
             fun project(lat: Double, lon: Double): Offset {
-                val px = pad + ((lon - viewMinLon) / lonSpan).toFloat() * (w - 2 * pad) + panOffset.x
-                val py = h - (pad + ((lat - viewMinLat) / latSpan).toFloat() * (h - 2 * pad)) + panOffset.y
-                return Offset(px, py)
+                val px = (lonToWorldPixelX(lon, z) - centerWorldX) + widthPx / 2f
+                val py = (latToWorldPixelY(lat, z) - centerWorldY) + heightPx / 2f
+                return Offset(px.toFloat(), py.toFloat())
             }
 
-            // 2. Draw Route Polyline
-            if (points.size >= 2) {
-                val path = Path()
-                val start = project(points[0].latitude, points[0].longitude)
-                path.moveTo(start.x, start.y)
+            // Używamy dopasowanych współrzędnych ulic jeśli są dostępne, w przeciwnym razie surowych punktów
+            val activeRoute = if (roadCoordinates.size >= 2) {
+                roadCoordinates
+            } else {
+                points.map { RoadCoordinate(it.latitude, it.longitude) }
+            }
 
-                for (i in 1 until points.size) {
-                    val pt = project(points[i].latitude, points[i].longitude)
+            // Rysowanie precyzyjnej trasy wzdłuż geometrii ulic
+            if (activeRoute.size >= 2) {
+                val path = Path()
+                val firstPt = project(activeRoute[0].latitude, activeRoute[0].longitude)
+                path.moveTo(firstPt.x, firstPt.y)
+
+                for (i in 1 until activeRoute.size) {
+                    val pt = project(activeRoute[i].latitude, activeRoute[i].longitude)
                     path.lineTo(pt.x, pt.y)
                 }
 
-                // Road underlay (casing)
+                // 1. Obwódka drogi (casing podkładu w kolorze białym/kontrastowym)
                 drawPath(
                     path = path,
-                    color = Color.White.copy(alpha = if (mapTheme == MapVisualTheme.DARK) 0.15f else 0.8f),
-                    style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    color = Color.White.copy(alpha = 0.9f),
+                    style = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Route glow underlay
+                // 2. Poświata neonowa drogi
                 drawPath(
                     path = path,
                     color = routeGlowColor,
-                    style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 8.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Route primary line
+                // 3. Główna linia trasy wzdłuż ulicy
                 drawPath(
                     path = path,
                     color = routeColor,
                     style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Start Marker (Green Pin with 'A')
-                val startPos = project(points.first().latitude, points.first().longitude)
+                // Znacznik startowy A (zielona pinezka)
+                val startPos = project(activeRoute.first().latitude, activeRoute.first().longitude)
                 drawPinMarker(
                     center = startPos,
                     outerColor = Color.White,
-                    innerColor = Color(0xFF10B981),
-                    label = "A"
+                    innerColor = Color(0xFF10B981)
                 )
 
-                // End Marker (Red Pin with 'B') if tracking stopped or has distinct finish
-                if (!isTrackingActive && points.size > 1) {
-                    val endPos = project(points.last().latitude, points.last().longitude)
+                // Znacznik końcowy B (czerwona pinezka)
+                if (!isTrackingActive && activeRoute.size > 1) {
+                    val endPos = project(activeRoute.last().latitude, activeRoute.last().longitude)
                     drawPinMarker(
                         center = endPos,
                         outerColor = Color.White,
-                        innerColor = Color(0xFFEF4444),
-                        label = "B"
+                        innerColor = Color(0xFFEF4444)
                     )
                 }
             } else if (points.size == 1) {
@@ -303,28 +366,29 @@ fun TrackingMap(
                 drawPinMarker(
                     center = singlePos,
                     outerColor = Color.White,
-                    innerColor = Color(0xFF10B981),
-                    label = "A"
+                    innerColor = Color(0xFF10B981)
                 )
             }
 
-            // 3. Draw Places / POIs (Purple pins with dot)
+            // Znaczniki miejsc i punktów POI (fioletowe pinezki)
             places.forEach { pl ->
                 val plPos = project(pl.latitude, pl.longitude)
                 val isSelected = selectedPlace?.id == pl.id
-                val pinRadius = if (isSelected) 10.dp.toPx() else 8.dp.toPx()
+                val pinRadius = if (isSelected) 10.dp.toPx() else 7.5f.dp.toPx()
 
                 drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = plPos)
                 drawCircle(Color(0xFF8B5CF6), radius = pinRadius, center = plPos)
-                drawCircle(Color.White, radius = pinRadius * 0.45f, center = plPos)
+                drawCircle(Color.White, radius = pinRadius * 0.4f, center = plPos)
             }
 
-            // 4. Draw Current Position Marker (Pulsing blue/green indicator with direction arrow)
-            if (currentLatitude != null && currentLongitude != null) {
-                val curPos = project(currentLatitude, currentLongitude)
+            // Znacznik bieżącej pozycji GPS użytkownika
+            val curLat = currentLatitude ?: points.lastOrNull()?.latitude
+            val curLon = currentLongitude ?: points.lastOrNull()?.longitude
+            if (curLat != null && curLon != null) {
+                val curPos = project(curLat, curLon)
 
                 if (isTrackingActive) {
-                    // Pulsing wave
+                    // Pulsująca fala radaru
                     drawCircle(
                         color = routeColor.copy(alpha = pulseRingAlpha),
                         radius = pulseRingRadius.dp.toPx(),
@@ -332,32 +396,32 @@ fun TrackingMap(
                     )
                 }
 
-                // Base beacon halo
+                // Otoczka
                 drawCircle(
                     color = Color(0x330284C7),
                     radius = 16.dp.toPx(),
                     center = curPos
                 )
-                // White outer ring
+                // Biała obwódka
                 drawCircle(
                     color = Color.White,
                     radius = 9.dp.toPx(),
                     center = curPos
                 )
-                // Solid center
+                // Kropka GPS
                 drawCircle(
-                    color = if (isTrackingActive) Color(0xFF0284C7) else Color(0xFF64748B),
-                    radius = 7.dp.toPx(),
+                    color = if (isTrackingActive) Color(0xFF0284C7) else Color(0xFF059669),
+                    radius = 6.5f.dp.toPx(),
                     center = curPos
                 )
 
-                // Heading arrow / cone
+                // Strzałka kierunku (bearing)
                 if (currentBearing != 0f) {
                     rotate(degrees = currentBearing, pivot = curPos) {
                         val arrowPath = Path().apply {
-                            moveTo(curPos.x, curPos.y - 15.dp.toPx())
-                            lineTo(curPos.x - 5.dp.toPx(), curPos.y - 7.dp.toPx())
-                            lineTo(curPos.x + 5.dp.toPx(), curPos.y - 7.dp.toPx())
+                            moveTo(curPos.x, curPos.y - 14.dp.toPx())
+                            lineTo(curPos.x - 4.5f.dp.toPx(), curPos.y - 6.dp.toPx())
+                            lineTo(curPos.x + 4.5f.dp.toPx(), curPos.y - 6.dp.toPx())
                             close()
                         }
                         drawPath(arrowPath, color = Color(0xFF0284C7), style = Fill)
@@ -365,11 +429,11 @@ fun TrackingMap(
                 }
             }
 
-            // 5. Draw Dynamic Scale Bar in bottom-left
-            drawScaleBar(w, h, lonSpan, minLat)
+            // Podziałka skali odległości
+            drawDynamicScaleBar(widthPx, heightPx, zoomLevel.toDouble(), centerLat)
         }
 
-        // Top Controls: Theme Switcher & Status Pill
+        // Górny pasek kontrolny: Styl mapy, Wzdłuż ulic (Snap to Roads) & Kompas
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -377,10 +441,29 @@ fun TrackingMap(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Theme toggle button
+            // Przełącznik dopasowywania do siatki ulic (Snap to Roads)
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = if (snapToRoads) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                shadowElevation = 3.dp
+            ) {
+                IconButton(
+                    onClick = { snapToRoads = !snapToRoads },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (snapToRoads) Icons.Default.Route else Icons.Default.AltRoute,
+                        contentDescription = if (snapToRoads) "Dopasowanie do ulic: WŁ" else "Dopasowanie do ulic: WYŁ",
+                        modifier = Modifier.size(18.dp),
+                        tint = if (snapToRoads) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Przełącznik stylu mapy
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 shadowElevation = 3.dp
             ) {
                 IconButton(
@@ -406,10 +489,10 @@ fun TrackingMap(
                 }
             }
 
-            // Compass / North Indicator
+            // Kompas / Wskaźnik Północy
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 shadowElevation = 3.dp
             ) {
                 Box(
@@ -426,14 +509,14 @@ fun TrackingMap(
             }
         }
 
-        // Bottom-Right Interactive Controls: Zoom In, Zoom Out, Center Location, Fit Route
+        // Prawa kolumna przycisków: Przybliż (+), Oddal (-), Centruj pozycję / trasę
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Zoom In Button
+            // Zoom In (+)
             Surface(
                 modifier = Modifier
                     .size(38.dp)
@@ -444,7 +527,8 @@ fun TrackingMap(
             ) {
                 IconButton(
                     onClick = {
-                        zoomScale = (zoomScale * 1.35f).coerceAtMost(8.0f)
+                        userInteracted = true
+                        zoomLevel = (zoomLevel + 1.0f).coerceAtMost(18.0f)
                     },
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -457,7 +541,7 @@ fun TrackingMap(
                 }
             }
 
-            // Zoom Out Button
+            // Zoom Out (-)
             Surface(
                 modifier = Modifier
                     .size(38.dp)
@@ -468,7 +552,8 @@ fun TrackingMap(
             ) {
                 IconButton(
                     onClick = {
-                        zoomScale = (zoomScale / 1.35f).coerceAtLeast(0.4f)
+                        userInteracted = true
+                        zoomLevel = (zoomLevel - 1.0f).coerceAtLeast(3.0f)
                     },
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -481,7 +566,7 @@ fun TrackingMap(
                 }
             }
 
-            // Fit Route / Reset Pan Button
+            // Centruj / Dopasuj widok
             Surface(
                 modifier = Modifier
                     .size(38.dp)
@@ -491,12 +576,12 @@ fun TrackingMap(
                 tonalElevation = 3.dp
             ) {
                 IconButton(
-                    onClick = { resetView() },
+                    onClick = { centerOnRouteOrCurrent() },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CenterFocusStrong,
-                        contentDescription = "Dopasuj trasę",
+                        imageVector = if (isTrackingActive) Icons.Default.MyLocation else Icons.Default.CenterFocusStrong,
+                        contentDescription = "Centruj trasę / pozycję",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
@@ -504,36 +589,41 @@ fun TrackingMap(
             }
         }
 
-        // Top-Left Native Engine Badge
+        // Znaczek statusu w lewym górnym rogu z informacją o dopasowaniu do ulic
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shadowElevation = 2.dp,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(7.5.dp)
                         .clip(CircleShape)
-                        .background(if (isTrackingActive) Color(0xFF10B981) else Color(0xFF94A3B8))
+                        .background(
+                            if (isTrackingActive) Color(0xFF10B981)
+                            else if (snapToRoads) Color(0xFF2563EB)
+                            else Color(0xFF6B7280)
+                        )
                 )
                 Text(
-                    text = if (isTrackingActive) "GPS Aktywny" else "Wektorowa",
+                    text = if (snapToRoads) "Wzdłuż ulic 🛣️" else "Surowy GPS",
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
 
-        // Selected Place Detail Popup Card
+        // Dymek / karta klikniętego punktu POI
         AnimatedVisibility(
             visible = selectedPlace != null,
             enter = slideInVertically { it } + fadeIn(),
@@ -603,120 +693,118 @@ fun TrackingMap(
 }
 
 /**
- * Draws coordinate grid lines and subtle ticks.
+ * Warstwa renderująca kafelki mapy OpenStreetMap / CartoDB w standardzie Web Mercator.
  */
-private fun DrawScope.drawGrid(w: Float, h: Float, gridColor: Color, theme: MapVisualTheme) {
-    val step = 38.dp.toPx()
-    var x = step
-    while (x < w) {
-        drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-        x += step
-    }
-    var y = step
-    while (y < h) {
-        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-        y += step
-    }
-}
-
-/**
- * Draws start / end pin with white outline and inner label.
- */
-private fun DrawScope.drawPinMarker(
-    center: Offset,
-    outerColor: Color,
-    innerColor: Color,
-    label: String
+@Composable
+private fun MapTilesLayer(
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
+    widthPx: Float,
+    heightPx: Float,
+    mapTheme: MapVisualTheme
 ) {
-    drawCircle(outerColor, radius = 9.dp.toPx(), center = center)
-    drawCircle(innerColor, radius = 7.dp.toPx(), center = center)
-    drawCircle(Color.White, radius = 2.5.dp.toPx(), center = center)
+    val context = LocalContext.current
+    val intZoom = floor(zoom).toInt().coerceIn(0, 18)
+    val scaleFactor = (2.0.pow(zoom - intZoom)).toFloat()
+
+    val centerWorldX = lonToWorldPixelX(centerLon, intZoom.toDouble())
+    val centerWorldY = latToWorldPixelY(centerLat, intZoom.toDouble())
+
+    // Wyznaczanie zakresu widocznych kafelków
+    val minTileX = floor((centerWorldX - (widthPx / 2f) / scaleFactor) / 256.0).toInt()
+    val maxTileX = floor((centerWorldX + (widthPx / 2f) / scaleFactor) / 256.0).toInt()
+    val minTileY = floor((centerWorldY - (heightPx / 2f) / scaleFactor) / 256.0).toInt()
+    val maxTileY = floor((centerWorldY + (heightPx / 2f) / scaleFactor) / 256.0).toInt()
+
+    val maxTileIndex = (1 shl intZoom) - 1
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        for (tileX in minTileX..maxTileX) {
+            val normalizedTileX = ((tileX % (maxTileIndex + 1)) + (maxTileIndex + 1)) % (maxTileIndex + 1)
+            for (tileY in minTileY..maxTileY) {
+                if (tileY in 0..maxTileIndex) {
+                    val tileScreenX = ((tileX * 256.0 - centerWorldX) * scaleFactor + widthPx / 2f).toInt()
+                    val tileScreenY = ((tileY * 256.0 - centerWorldY) * scaleFactor + heightPx / 2f).toInt()
+
+                    val tileUrl = when (mapTheme) {
+                        MapVisualTheme.LIGHT -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
+                        MapVisualTheme.DARK -> "https://a.basemaps.cartocdn.com/dark_all/$intZoom/$normalizedTileX/$tileY.png"
+                        MapVisualTheme.TERRAIN -> "https://a.tile.opentopomap.org/$intZoom/$normalizedTileX/$tileY.png"
+                    }
+
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(tileUrl)
+                            .addHeader("User-Agent", "DziennikTrasGeoTracker/9.0 (Android; Compose)")
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .offset { IntOffset(tileScreenX, tileScreenY) }
+                            .size((256 * scaleFactor).dp / LocalDensity.current.density)
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
- * Draws a subtle radar-circle animation when waiting for the first GPS points.
+ * Rysuje dynamiczną podziałkę skali w metrach / kilometrach.
  */
-private fun DrawScope.drawEmptyStateRadar(w: Float, h: Float, accentColor: Color, isTracking: Boolean) {
-    val center = Offset(w / 2f, h / 2f)
-    drawCircle(accentColor.copy(alpha = 0.05f), radius = 80.dp.toPx(), center = center)
-    drawCircle(accentColor.copy(alpha = 0.10f), radius = 50.dp.toPx(), center = center)
-    drawCircle(accentColor.copy(alpha = 0.18f), radius = 24.dp.toPx(), center = center)
-    drawCircle(if (isTracking) Color(0xFF10B981) else accentColor, radius = 6.dp.toPx(), center = center)
-}
-
-/**
- * Draws dynamic metric scale bar in bottom left corner.
- */
-private fun DrawScope.drawScaleBar(w: Float, h: Float, lonSpan: Double, centerLat: Double) {
+private fun DrawScope.drawDynamicScaleBar(widthPx: Float, heightPx: Float, zoom: Double, centerLat: Double) {
     val barWidthPx = 60.dp.toPx()
     val startX = 14.dp.toPx()
-    val y = h - 14.dp.toPx()
+    val y = heightPx - 14.dp.toPx()
 
-    // 1 deg longitude at centerLat approx meters: 111320 * cos(lat)
-    val metersPerDegree = 111320.0 * cos(Math.toRadians(centerLat))
-    val metersVisible = lonSpan * metersPerDegree
-    val metersPerPixel = metersVisible / w
+    val metersPerPixel = (156543.03392 * cos(Math.toRadians(centerLat))) / 2.0.pow(zoom)
     val scaleMeters = metersPerPixel * barWidthPx
 
-    val scaleText = if (scaleMeters >= 1000) {
-        String.format(Locale.US, "%.1f km", scaleMeters / 1000.0)
-    } else {
-        "${(scaleMeters / 50).toInt() * 50} m"
-    }
+    val stroke = 2.5f.dp.toPx()
+    val barColor = Color(0xFF1E293B)
 
-    // Horizontal scale line
-    val stroke = 2.dp.toPx()
-    val barColor = Color(0xFF64748B)
+    // Podkład linii
+    drawLine(Color.White.copy(alpha = 0.8f), Offset(startX, y), Offset(startX + barWidthPx, y), strokeWidth = stroke + 2.dp.toPx())
     drawLine(barColor, Offset(startX, y), Offset(startX + barWidthPx, y), strokeWidth = stroke)
     drawLine(barColor, Offset(startX, y - 4.dp.toPx()), Offset(startX, y + 4.dp.toPx()), strokeWidth = stroke)
     drawLine(barColor, Offset(startX + barWidthPx, y - 4.dp.toPx()), Offset(startX + barWidthPx, y + 4.dp.toPx()), strokeWidth = stroke)
 }
 
 /**
- * Finds if a place pin was touched within hit test radius.
+ * Rysuje pinezkę A / B z obwódką.
+ */
+private fun DrawScope.drawPinMarker(center: Offset, outerColor: Color, innerColor: Color) {
+    drawCircle(outerColor, radius = 9.dp.toPx(), center = center)
+    drawCircle(innerColor, radius = 7.dp.toPx(), center = center)
+    drawCircle(Color.White, radius = 2.5.dp.toPx(), center = center)
+}
+
+/**
+ * Wykrywa kliknięty punkt POI.
  */
 private fun findTappedPlace(
     tapOffset: Offset,
     places: List<PlaceEntity>,
-    points: List<LocationPointEntity>,
-    currentLat: Double?,
-    currentLon: Double?,
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
     width: Float,
-    height: Float,
-    zoomScale: Float,
-    panOffset: Offset
+    height: Float
 ): PlaceEntity? {
     if (places.isEmpty()) return null
 
-    val allLats = mutableListOf<Double>()
-    val allLons = mutableListOf<Double>()
-    points.forEach { allLats.add(it.latitude); allLons.add(it.longitude) }
-    if (currentLat != null && currentLon != null) { allLats.add(currentLat); allLons.add(currentLon) }
-    places.forEach { allLats.add(it.latitude); allLons.add(it.longitude) }
-
-    if (allLats.isEmpty()) return null
-
-    val minLat = allLats.minOrNull() ?: 52.0
-    val maxLat = allLats.maxOrNull() ?: 52.1
-    val minLon = allLons.minOrNull() ?: 21.0
-    val maxLon = allLons.maxOrNull() ?: 21.1
-
-    val latSpan = max((maxLat - minLat) / zoomScale, 0.0006)
-    val lonSpan = max((maxLon - minLon) / zoomScale, 0.0006)
-    val centerLat = (maxLat + minLat) / 2.0
-    val centerLon = (maxLon + minLon) / 2.0
-    val viewMinLat = centerLat - latSpan / 2.0
-    val viewMinLon = centerLon - lonSpan / 2.0
-
-    val pad = 40f
+    val centerWorldX = lonToWorldPixelX(centerLon, zoom)
+    val centerWorldY = latToWorldPixelY(centerLat, zoom)
     val hitRadiusSq = 32f * 32f
 
     for (pl in places) {
-        val px = pad + ((pl.longitude - viewMinLon) / lonSpan).toFloat() * (width - 2 * pad) + panOffset.x
-        val py = height - (pad + ((pl.latitude - viewMinLat) / latSpan).toFloat() * (height - 2 * pad)) + panOffset.y
+        val px = (lonToWorldPixelX(pl.longitude, zoom) - centerWorldX) + width / 2f
+        val py = (latToWorldPixelY(pl.latitude, zoom) - centerWorldY) + height / 2f
 
-        val dx = tapOffset.x - px
-        val dy = tapOffset.y - py
+        val dx = tapOffset.x - px.toFloat()
+        val dy = tapOffset.y - py.toFloat()
         if ((dx * dx + dy * dy) <= hitRadiusSq) {
             return pl
         }
@@ -724,3 +812,26 @@ private fun findTappedPlace(
     return null
 }
 
+// -------------------------------------------------------------
+// Matematyka Web Mercator (EPSG:3857) dla kafelków mapowych
+// -------------------------------------------------------------
+
+private fun lonToWorldPixelX(lon: Double, zoom: Double): Double {
+    return (lon + 180.0) / 360.0 * 256.0 * 2.0.pow(zoom)
+}
+
+private fun latToWorldPixelY(lat: Double, zoom: Double): Double {
+    val sinLat = sin(Math.toRadians(lat)).coerceIn(-0.9999, 0.9999)
+    val y = 0.5 - ln((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * PI)
+    return y * 256.0 * 2.0.pow(zoom)
+}
+
+private fun worldPixelXToLon(px: Double, zoom: Double): Double {
+    return px / (256.0 * 2.0.pow(zoom)) * 360.0 - 180.0
+}
+
+private fun worldPixelYToLat(py: Double, zoom: Double): Double {
+    val y = py / (256.0 * 2.0.pow(zoom))
+    val n = PI - 2.0 * PI * y
+    return Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(n)))
+}
