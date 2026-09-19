@@ -19,8 +19,12 @@ import java.util.Locale
 class TrackingRepository(private val context: Context) {
 
     private val db = AppDatabase.getDatabase(context)
-    private val dao: TrackingDao = db.trackingDao()
+    val dao: TrackingDao = db.trackingDao()
     val geocoder = ReverseGeocoder(context)
+
+    suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity> = withContext(Dispatchers.IO) {
+        dao.getPlacesForSessionSync(sessionId)
+    }
 
     val allSessions: Flow<List<DaySessionEntity>> = dao.getAllSessions()
     val activeSessionFlow: Flow<DaySessionEntity?> = dao.getActiveSessionFlow()
@@ -265,6 +269,10 @@ class TrackingRepository(private val context: Context) {
                 )
             )
         }
+    }
+
+    suspend fun updatePlaceName(placeId: Long, newName: String) = withContext(Dispatchers.IO) {
+        dao.updatePlaceName(placeId, newName)
     }
 
     suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {

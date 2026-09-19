@@ -21,10 +21,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
@@ -40,18 +45,27 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,6 +98,7 @@ import com.example.data.location.RoadCoordinate
 import com.example.data.location.RoadSnappingEngine
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
+import androidx.compose.ui.graphics.nativeCanvas
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -95,6 +110,21 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
+/**
+ * Model dedykowanego znacznika postoju na mapie, ze szczególnym wyróżnieniem postojów > 15 minut.
+ */
+data class CustomStopPin(
+    val id: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val arrivalTimestamp: Long,
+    val departureTimestamp: Long,
+    val durationMinutes: Long,
+    val placeName: String,
+    val addressDetails: String? = null,
+    val isOver15Min: Boolean = true
+)
+
 enum class MapVisualTheme(val label: String) {
     LIGHT("Jasna"),
     DARK("Ciemna"),
@@ -102,8 +132,9 @@ enum class MapVisualTheme(val label: String) {
 }
 
 /**
- * Komponent Mapy z podkładem kafelkowym OpenStreetMap / CartoDB oraz inteligentnym dopasowywaniem
- * trasy wzdłuż ulic (Snap-to-Roads & Map Matching) oraz wygładzaniem łuków drogi.
+ * Komponent Mapy z podkładem kafelkowym OpenStreetMap / CartoDB, inteligentnym dopasowywaniem
+ * trasy wzdłuż ulic (Snap-to-Roads & Map Matching) oraz dedykowanymi znacznikami (pinami)
+ * dla postojów powyżej 15 minut z możliwością edycji etykiety.
  */
 @Composable
 fun TrackingMap(
@@ -114,7 +145,8 @@ fun TrackingMap(
     currentLongitude: Double? = null,
     currentBearing: Float = 0f,
     isTrackingActive: Boolean = false,
-    autoCenterOnCurrent: Boolean = true
+    autoCenterOnCurrent: Boolean = true,
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
 ) {
     // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
     val defaultLat = 52.2297
@@ -131,8 +163,34 @@ fun TrackingMap(
     }
 
     var selectedPlace by remember { mutableStateOf<PlaceEntity?>(null) }
-    var mapTheme by remember { mutableStateOf(MapVisualTheme.LIGHT) }
+    var selectedStopPin by remember { mutableStateOf<CustomStopPin?>(null) }
+    var showRenameDialogForPin by remember { mutableStateOf<CustomStopPin?>(null) }
+    var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
+    var activeStopIndex by remember { mutableIntStateOf(0) }
     var userInteracted by remember { mutableStateOf(false) }
+    var mapTheme by remember { mutableStateOf(MapVisualTheme.LIGHT) }
+    val density = LocalDensity.current.density
+
+    // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
+    val stopPins = remember(places, points, customTitles) {
+        extractStopPins(places, points, customTitles)
+    }
+    val stopsOver15Min = remember(stopPins) {
+        stopPins.filter { it.isOver15Min }
+    }
+
+    fun cycleThroughStops() {
+        if (stopsOver15Min.isEmpty()) return
+        userInteracted = true
+        val nextIdx = if (activeStopIndex >= stopsOver15Min.size - 1) 0 else activeStopIndex + 1
+        activeStopIndex = nextIdx
+        val stop = stopsOver15Min[nextIdx]
+        centerLat = stop.latitude
+        centerLon = stop.longitude
+        zoomLevel = 16.5f
+        selectedStopPin = stop
+        selectedPlace = null
+    }
 
     // Tryb dopasowywania trasy do geometrii ulic (Snap to Roads)
     var snapToRoads by remember { mutableStateOf(true) }
@@ -280,18 +338,35 @@ fun TrackingMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(points.size, places.size, zoomLevel, centerLat, centerLon) {
+                .pointerInput(points.size, places.size, stopPins.size, zoomLevel, centerLat, centerLon) {
                     detectTapGestures { tapOffset ->
-                        val hit = findTappedPlace(
+                        val tappedStop = findTappedStopPin(
                             tapOffset = tapOffset,
-                            places = places,
+                            stopPins = stopPins,
                             centerLat = centerLat,
                             centerLon = centerLon,
                             zoom = zoomLevel.toDouble(),
                             width = widthPx,
                             height = heightPx
                         )
-                        selectedPlace = hit
+                        if (tappedStop != null) {
+                            selectedStopPin = tappedStop
+                            selectedPlace = null
+                        } else {
+                            val hitPlace = findTappedPlace(
+                                tapOffset = tapOffset,
+                                places = places,
+                                centerLat = centerLat,
+                                centerLon = centerLon,
+                                zoom = zoomLevel.toDouble(),
+                                width = widthPx,
+                                height = heightPx
+                            )
+                            selectedPlace = hitPlace
+                            if (hitPlace == null) {
+                                selectedStopPin = null
+                            }
+                        }
                     }
                 }
         ) {
@@ -370,15 +445,27 @@ fun TrackingMap(
                 )
             }
 
-            // Znaczniki miejsc i punktów POI (fioletowe pinezki)
-            places.forEach { pl ->
-                val plPos = project(pl.latitude, pl.longitude)
-                val isSelected = selectedPlace?.id == pl.id
-                val pinRadius = if (isSelected) 10.dp.toPx() else 7.5f.dp.toPx()
+            // Znaczniki postojów (wyróżnione customowe pinezki dla postojów > 15 min)
+            stopPins.forEach { pin ->
+                val pinPos = project(pin.latitude, pin.longitude)
+                val isSelected = selectedStopPin?.id == pin.id
 
-                drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = plPos)
-                drawCircle(Color(0xFF8B5CF6), radius = pinRadius, center = plPos)
-                drawCircle(Color.White, radius = pinRadius * 0.4f, center = plPos)
+                if (pin.isOver15Min) {
+                    // Dedykowany, duży i charakterystyczny custom pin postoju > 15 minut
+                    drawStopPin(
+                        pinPos = pinPos,
+                        durationMinutes = pin.durationMinutes,
+                        isSelected = isSelected,
+                        isDarkTheme = (mapTheme == MapVisualTheme.DARK),
+                        density = density
+                    )
+                } else {
+                    // Zwykły krótki postój / punkt POI
+                    val pinRadius = if (isSelected) 10.dp.toPx() else 7.5f.dp.toPx()
+                    drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = pinPos)
+                    drawCircle(Color(0xFF8B5CF6), radius = pinRadius, center = pinPos)
+                    drawCircle(Color.White, radius = pinRadius * 0.4f, center = pinPos)
+                }
             }
 
             // Znacznik bieżącej pozycji GPS użytkownika
@@ -433,7 +520,7 @@ fun TrackingMap(
             drawDynamicScaleBar(widthPx, heightPx, zoomLevel.toDouble(), centerLat)
         }
 
-        // Górny pasek kontrolny: Styl mapy, Wzdłuż ulic (Snap to Roads) & Kompas
+        // Górny pasek kontrolny: Styl mapy, Wzdłuż ulic (Snap to Roads), Postoje >15m & Kompas
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -441,6 +528,36 @@ fun TrackingMap(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Przycisk postojów > 15 min z licznikiem i cyklicznym nawigowaniem
+            if (stopsOver15Min.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFFEA580C),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.clickable { cycleThroughStops() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = "Postoje > 15 min",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${stopsOver15Min.size} >15m",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+
             // Przełącznik dopasowywania do siatki ulic (Snap to Roads)
             Surface(
                 shape = CircleShape,
@@ -623,71 +740,258 @@ fun TrackingMap(
             }
         }
 
-        // Dymek / karta klikniętego punktu POI
+        // Dymek / karta klikniętego postoju (w szczególności > 15 min) lub punktu POI
         AnimatedVisibility(
-            visible = selectedPlace != null,
+            visible = selectedStopPin != null || selectedPlace != null,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 12.dp, bottom = 12.dp, end = 60.dp)
         ) {
-            selectedPlace?.let { place ->
+            val stopPin = selectedStopPin
+            if (stopPin != null) {
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    modifier = Modifier.fillMaxWidth(0.92f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF8B5CF6).copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Place,
-                                contentDescription = null,
-                                tint = Color(0xFF8B5CF6),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            // Badge statusu postoju
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (stopPin.isOver15Min) Color(0xFFFFF7ED) else Color(0xFFF3E8FF),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (stopPin.isOver15Min) Color(0xFFFDBA74) else Color(0xFFD8B4FE)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Timer,
+                                        contentDescription = null,
+                                        tint = if (stopPin.isOver15Min) Color(0xFFEA580C) else Color(0xFF8B5CF6),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (stopPin.isOver15Min) "POSTÓJ > 15 MIN (${stopPin.durationMinutes} MIN)" else "PUNKT TRASY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
+                                        color = if (stopPin.isOver15Min) Color(0xFFC2410C) else Color(0xFF7C3AED)
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { selectedStopPin = null },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Zamknij",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
 
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = stopPin.placeName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2
+                        )
+
+                        if (!stopPin.addressDetails.isNullOrBlank()) {
                             Text(
-                                text = place.placeName,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-                            val arrival = timeFormat.format(Date(place.arrivalTimestamp))
-                            Text(
-                                text = "Godz. $arrival • ${place.durationMinutes} min",
+                                text = stopPin.addressDetails,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp
+                                fontSize = 11.5.sp,
+                                maxLines = 1
                             )
                         }
 
-                        IconButton(
-                            onClick = { selectedPlace = null },
-                            modifier = Modifier.size(24.dp)
+                        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+                        val arrival = timeFormat.format(Date(stopPin.arrivalTimestamp))
+                        val departure = timeFormat.format(Date(stopPin.departureTimestamp))
+                        Text(
+                            text = "🕒 Godz. $arrival – $departure • ${stopPin.durationMinutes} min",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Zamknij",
-                                modifier = Modifier.size(16.dp)
-                            )
+                            // Przycisk edycji własnej etykiety
+                            Button(
+                                onClick = { showRenameDialogForPin = stopPin },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Edytuj etykietę", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            // Przycisk przybliżenia do postoju
+                            OutlinedButton(
+                                onClick = {
+                                    userInteracted = true
+                                    centerLat = stopPin.latitude
+                                    centerLon = stopPin.longitude
+                                    zoomLevel = 16.5f
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ZoomIn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Przybliż", fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+            } else if (selectedPlace != null) {
+                selectedPlace?.let { place ->
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF8B5CF6).copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Place,
+                                    contentDescription = null,
+                                    tint = Color(0xFF8B5CF6),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = place.placeName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+                                val arrival = timeFormat.format(Date(place.arrivalTimestamp))
+                                Text(
+                                    text = "Godz. $arrival • ${place.durationMinutes} min",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { selectedPlace = null },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Zamknij",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // Okno dialogowe edycji własnej etykiety znacznika postoju
+        showRenameDialogForPin?.let { pin ->
+            var tempName by remember(pin.id) { mutableStateOf(pin.placeName) }
+            AlertDialog(
+                onDismissRequest = { showRenameDialogForPin = null },
+                title = { Text("Własna etykieta postoju") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Wprowadź własną nazwę dla tego znacznika postoju (${pin.durationMinutes} min):",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        OutlinedTextField(
+                            value = tempName,
+                            onValueChange = { tempName = it },
+                            label = { Text("Nazwa znacznika") },
+                            placeholder = { Text("np. Spotkanie z klientem, Magazyn, Obiad") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val newName = tempName.trim()
+                            if (newName.isNotBlank()) {
+                                customTitles = customTitles + (pin.id to newName)
+                                onUpdatePlaceName?.invoke(pin.id, newName)
+                                if (selectedStopPin?.id == pin.id) {
+                                    selectedStopPin = selectedStopPin?.copy(placeName = newName)
+                                }
+                            }
+                            showRenameDialogForPin = null
+                        }
+                    ) {
+                        Text("Zapisz")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRenameDialogForPin = null }) {
+                        Text("Anuluj")
+                    }
+                }
+            )
         }
     }
 }
@@ -810,6 +1114,277 @@ private fun findTappedPlace(
         }
     }
     return null
+}
+
+/**
+ * Wykrywa kliknięty znacznik postoju (>15 min).
+ */
+private fun findTappedStopPin(
+    tapOffset: Offset,
+    stopPins: List<CustomStopPin>,
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
+    width: Float,
+    height: Float
+): CustomStopPin? {
+    if (stopPins.isEmpty()) return null
+
+    val centerWorldX = lonToWorldPixelX(centerLon, zoom)
+    val centerWorldY = latToWorldPixelY(centerLat, zoom)
+    val hitRadiusSq = 38f * 38f
+
+    for (pin in stopPins) {
+        val px = (lonToWorldPixelX(pin.longitude, zoom) - centerWorldX) + width / 2f
+        val py = (latToWorldPixelY(pin.latitude, zoom) - centerWorldY) + height / 2f
+
+        val dx = tapOffset.x - px.toFloat()
+        val dyTip = tapOffset.y - py.toFloat()
+        val dyHead = tapOffset.y - (py.toFloat() - 26f)
+
+        if ((dx * dx + dyTip * dyTip) <= hitRadiusSq || (dx * dx + dyHead * dyHead) <= hitRadiusSq) {
+            return pin
+        }
+    }
+    return null
+}
+
+/**
+ * Rysuje charakterystyczny, profesjonalny znacznik (pin) dla postoju powyżej 15 minut.
+ * Zawiera cień, igłę, główkę z symbolem pauzy/czasomierza oraz plakietkę z czasem postoju.
+ */
+private fun DrawScope.drawStopPin(
+    pinPos: Offset,
+    durationMinutes: Long,
+    isSelected: Boolean,
+    isDarkTheme: Boolean,
+    density: Float
+) {
+    val pinHeight = if (isSelected) 34.dp.toPx() else 28.dp.toPx()
+    val pinHeadRadius = if (isSelected) 14.dp.toPx() else 12.dp.toPx()
+    val headCenterY = pinPos.y - pinHeight
+    val headCenter = Offset(pinPos.x, headCenterY)
+
+    // 1. Cień na ziemi
+    drawOval(
+        color = Color.Black.copy(alpha = 0.28f),
+        topLeft = Offset(pinPos.x - 10.dp.toPx(), pinPos.y - 3.dp.toPx()),
+        size = androidx.compose.ui.geometry.Size(20.dp.toPx(), 6.dp.toPx())
+    )
+
+    // 2. Poświata selekcji (gdy użytkownik kliknie pin)
+    if (isSelected) {
+        drawCircle(
+            color = Color(0xFFF97316).copy(alpha = 0.35f),
+            radius = pinHeadRadius + 8.dp.toPx(),
+            center = headCenter
+        )
+    }
+
+    // 3. Kształt igły/łezki pinezki wskazującej dokładny punkt na mapie
+    val pinPath = Path().apply {
+        moveTo(pinPos.x, pinPos.y)
+        lineTo(headCenter.x - pinHeadRadius * 0.82f, headCenter.y + pinHeadRadius * 0.35f)
+        lineTo(headCenter.x + pinHeadRadius * 0.82f, headCenter.y + pinHeadRadius * 0.35f)
+        close()
+    }
+    val pinColor = if (isSelected) Color(0xFFDC2626) else Color(0xFFEA580C)
+    drawPath(pinPath, color = pinColor)
+
+    // 4. Główka pinezki
+    drawCircle(Color.White, radius = pinHeadRadius + 2.dp.toPx(), center = headCenter)
+    drawCircle(pinColor, radius = pinHeadRadius, center = headCenter)
+
+    // 5. Wewnętrzny biały dysk
+    val innerRadius = pinHeadRadius * 0.62f
+    drawCircle(Color.White, radius = innerRadius, center = headCenter)
+
+    // 6. Symbol pauzy / zatrzymania (dwie pionowe kreski)
+    val barW = 2.dp.toPx()
+    val barH = innerRadius * 0.9f
+    drawRoundRect(
+        color = pinColor,
+        topLeft = Offset(headCenter.x - barW - 1.5.dp.toPx(), headCenter.y - barH / 2f),
+        size = androidx.compose.ui.geometry.Size(barW, barH),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+    drawRoundRect(
+        color = pinColor,
+        topLeft = Offset(headCenter.x + 1.5.dp.toPx(), headCenter.y - barH / 2f),
+        size = androidx.compose.ui.geometry.Size(barW, barH),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+    )
+
+    // 7. Plakietka z czasem trwania postoju (np. "18m", "45m", "1h 20m")
+    val durationText = if (durationMinutes >= 60) {
+        "${durationMinutes / 60}h ${durationMinutes % 60}m"
+    } else {
+        "${durationMinutes}m"
+    }
+
+    val paint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = 10f * density
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        textAlign = android.graphics.Paint.Align.CENTER
+        isAntiAlias = true
+    }
+
+    val textWidth = paint.measureText(durationText)
+    val badgeW = textWidth + 12.dp.toPx()
+    val badgeH = 16.dp.toPx()
+    val badgeTop = headCenter.y - pinHeadRadius - badgeH - 3.dp.toPx()
+    val badgeLeft = headCenter.x - badgeW / 2f
+
+    // Tło plakietki
+    drawRoundRect(
+        color = if (isSelected) Color(0xFF991B1B) else Color(0xFF9A3412),
+        topLeft = Offset(badgeLeft, badgeTop),
+        size = androidx.compose.ui.geometry.Size(badgeW, badgeH),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    // Obwódka plakietki
+    drawRoundRect(
+        color = Color.White,
+        topLeft = Offset(badgeLeft, badgeTop),
+        size = androidx.compose.ui.geometry.Size(badgeW, badgeH),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        style = Stroke(width = 1.dp.toPx())
+    )
+
+    // Napis czasu
+    val fontMetrics = paint.fontMetrics
+    val textY = badgeTop + (badgeH - (fontMetrics.ascent + fontMetrics.descent)) / 2f
+    drawContext.canvas.nativeCanvas.drawText(
+        durationText,
+        headCenter.x,
+        textY,
+        paint
+    )
+}
+
+/**
+ * Oblicza odległość w metrach między dwiema współrzędnymi GPS.
+ */
+private fun calculateDistMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+    val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    return 6371000.0 * c
+}
+
+/**
+ * Ekstrahuje i przygotowuje listę znaczników postojów na mapie, łącząc zarejestrowane miejsca
+ * z bazy danych oraz wykryte klastry stacjonarne z surowych punktów GPS.
+ */
+fun extractStopPins(
+    places: List<PlaceEntity>,
+    points: List<LocationPointEntity>,
+    customOverrides: Map<Long, String>
+): List<CustomStopPin> {
+    val result = mutableListOf<CustomStopPin>()
+    val registeredCoords = mutableListOf<Pair<Double, Double>>()
+
+    // 1. Zarejestrowane miejsca z bazy danych
+    for (pl in places) {
+        val overrideName = customOverrides[pl.id] ?: pl.placeName
+        val isOver15 = pl.durationMinutes >= 15
+        result.add(
+            CustomStopPin(
+                id = pl.id,
+                latitude = pl.latitude,
+                longitude = pl.longitude,
+                arrivalTimestamp = pl.arrivalTimestamp,
+                departureTimestamp = pl.departureTimestamp,
+                durationMinutes = pl.durationMinutes,
+                placeName = overrideName,
+                addressDetails = pl.addressDetails ?: "Współrzędne: ${String.format(Locale.US, "%.4f, %.4f", pl.latitude, pl.longitude)}",
+                isOver15Min = isOver15
+            )
+        )
+        registeredCoords.add(Pair(pl.latitude, pl.longitude))
+    }
+
+    // 2. Klastry stacjonarne z punktów GPS (gdy postój trwa na żywo lub w sesji przed zakończeniem)
+    if (points.size >= 2) {
+        val sorted = points.sortedBy { it.timestamp }
+        var clusterStart = 0
+        var virtualId = 900000L
+
+        for (i in 1 until sorted.size) {
+            val startPt = sorted[clusterStart]
+            val curPt = sorted[i]
+            val dist = calculateDistMeters(startPt.latitude, startPt.longitude, curPt.latitude, curPt.longitude)
+
+            if (dist > 75.0) {
+                val durationMs = sorted[i - 1].timestamp - startPt.timestamp
+                val durationMin = durationMs / (60 * 1000L)
+                if (durationMin >= 15) {
+                    val sub = sorted.subList(clusterStart, i)
+                    val avgLat = sub.map { it.latitude }.average()
+                    val avgLon = sub.map { it.longitude }.average()
+                    val isAlreadyNear = registeredCoords.any {
+                        calculateDistMeters(it.first, it.second, avgLat, avgLon) < 120.0
+                    }
+                    if (!isAlreadyNear) {
+                        virtualId++
+                        val name = customOverrides[virtualId] ?: "Długi postój (${durationMin} min)"
+                        result.add(
+                            CustomStopPin(
+                                id = virtualId,
+                                latitude = avgLat,
+                                longitude = avgLon,
+                                arrivalTimestamp = startPt.timestamp,
+                                departureTimestamp = sorted[i - 1].timestamp,
+                                durationMinutes = durationMin,
+                                placeName = name,
+                                addressDetails = "Współrzędne: ${String.format(Locale.US, "%.4f, %.4f", avgLat, avgLon)}",
+                                isOver15Min = true
+                            )
+                        )
+                        registeredCoords.add(Pair(avgLat, avgLon))
+                    }
+                }
+                clusterStart = i
+            }
+        }
+
+        // Końcowy segment postoju (np. aktualnie trwający postój na trasie)
+        if (clusterStart < sorted.size) {
+            val startPt = sorted[clusterStart]
+            val lastPt = sorted.last()
+            val durationMs = lastPt.timestamp - startPt.timestamp
+            val durationMin = durationMs / (60 * 1000L)
+            if (durationMin >= 15) {
+                val sub = sorted.subList(clusterStart, sorted.size)
+                val avgLat = sub.map { it.latitude }.average()
+                val avgLon = sub.map { it.longitude }.average()
+                val isAlreadyNear = registeredCoords.any {
+                    calculateDistMeters(it.first, it.second, avgLat, avgLon) < 120.0
+                }
+                if (!isAlreadyNear) {
+                    virtualId++
+                    val name = customOverrides[virtualId] ?: "Bieżący postój (${durationMin} min)"
+                    result.add(
+                        CustomStopPin(
+                            id = virtualId,
+                            latitude = avgLat,
+                            longitude = avgLon,
+                            arrivalTimestamp = startPt.timestamp,
+                            departureTimestamp = lastPt.timestamp,
+                            durationMinutes = durationMin,
+                            placeName = name,
+                            addressDetails = "Współrzędne: ${String.format(Locale.US, "%.4f, %.4f", avgLat, avgLon)}",
+                            isOver15Min = true
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    return result
 }
 
 // -------------------------------------------------------------

@@ -17,7 +17,7 @@ data class DetectionResult(
 object TripAndPlaceDetector {
 
     private const val PLACE_MAX_RADIUS_METERS = 70.0
-    private const val PLACE_MIN_DURATION_MILLIS = 3 * 60 * 1000L // 3 minutes
+    private const val PLACE_MIN_DURATION_MILLIS = 15 * 60 * 1000L // 15 minut (wymóg wykrywania postojów)
     private const val TRIP_MIN_DISTANCE_METERS = 50.0
     private const val TRIP_MIN_DURATION_MILLIS = 30 * 1000L // 30 seconds
 

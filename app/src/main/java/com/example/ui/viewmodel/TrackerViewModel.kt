@@ -69,6 +69,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _timelineEvents = MutableStateFlow<List<TimelineEvent>>(emptyList())
     val timelineEvents: StateFlow<List<TimelineEvent>> = _timelineEvents.asStateFlow()
 
+    private val _todayPlaces = MutableStateFlow<List<PlaceEntity>>(emptyList())
+    val todayPlaces: StateFlow<List<PlaceEntity>> = _todayPlaces.asStateFlow()
+
     init {
         // Auto-seed sample day if history is empty so user can immediately evaluate timeline and map
         viewModelScope.launch {
@@ -76,6 +79,33 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 if (list.isEmpty()) {
                     repository.seedSampleDay()
                 }
+            }
+        }
+
+        // Keep todayPlaces updated for the active or latest session
+        viewModelScope.launch {
+            activeSession.collect { session ->
+                val targetId = session?.id ?: latestSession.value?.id
+                if (targetId != null) {
+                    repository.getPlacesForSession(targetId).collect { places ->
+                        _todayPlaces.value = places
+                    }
+                }
+            }
+        }
+    }
+
+    fun updatePlaceName(placeId: Long, newName: String) {
+        viewModelScope.launch {
+            repository.updatePlaceName(placeId, newName)
+            val selectedId = _selectedSession.value?.id
+            if (selectedId != null) {
+                _selectedPlaces.value = repository.dao.getPlacesForSessionSync(selectedId)
+                updateTimeline()
+            }
+            val targetId = activeSession.value?.id ?: latestSession.value?.id
+            if (targetId != null) {
+                _todayPlaces.value = repository.dao.getPlacesForSessionSync(targetId)
             }
         }
     }

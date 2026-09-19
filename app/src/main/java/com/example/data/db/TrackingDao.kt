@@ -102,6 +102,9 @@ interface TrackingDao {
     @Query("SELECT * FROM places WHERE sessionId = :sessionId ORDER BY arrivalTimestamp ASC")
     suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity>
 
+    @Query("UPDATE places SET placeName = :newName WHERE id = :placeId")
+    suspend fun updatePlaceName(placeId: Long, newName: String)
+
     @Query("DELETE FROM places WHERE sessionId = :sessionId")
     suspend fun deletePlacesForSession(sessionId: Long)
 }

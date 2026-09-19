@@ -101,7 +101,8 @@ fun DayDetailScreen(
     timelineEvents: List<TimelineEvent>,
     onBackClick: () -> Unit,
     onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> },
-    onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> }
+    onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -182,7 +183,8 @@ fun DayDetailScreen(
                         points = points,
                         places = places,
                         isTrackingActive = session.isActive,
-                        autoCenterOnCurrent = true
+                        autoCenterOnCurrent = true,
+                        onUpdatePlaceName = onUpdatePlaceName
                     )
                 }
             }

@@ -77,10 +77,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.example.data.model.DaySessionEntity
-import com.example.ui.components.OdometerDialog
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
+import com.example.data.model.PlaceEntity
 import com.example.ui.components.AddWaypointDialog
+import com.example.ui.components.OdometerDialog
 import com.example.ui.components.TrackingMap
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -91,13 +92,15 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     liveState: LiveTrackingState,
     recentPoints: List<LocationPointEntity>,
+    todayPlaces: List<PlaceEntity> = emptyList(),
     activeSession: DaySessionEntity? = null,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
     onSimulateClick: () -> Unit,
     onToggleAutoSimulate: () -> Unit = {},
     onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> },
-    onUpdateOdometers: (startKm: Double?, endKm: Double?) -> Unit = { _, _ -> }
+    onUpdateOdometers: (startKm: Double?, endKm: Double?) -> Unit = { _, _ -> },
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
 ) {
     val scrollState = rememberScrollState()
     var showAddWaypointDialog by remember { mutableStateOf(false) }
@@ -661,11 +664,13 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(if (isMapExpanded) 460.dp else 290.dp),
             points = recentPoints,
+            places = todayPlaces,
             currentLatitude = liveState.currentLatitude,
             currentLongitude = liveState.currentLongitude,
             currentBearing = liveState.currentBearing,
             isTrackingActive = liveState.isTrackingActive,
-            autoCenterOnCurrent = true
+            autoCenterOnCurrent = true,
+            onUpdatePlaceName = onUpdatePlaceName
         )
 
         // Super Feature: HUD Cockpit Dashboard & Drive Telemetry Bar

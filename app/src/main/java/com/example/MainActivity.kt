@@ -119,6 +119,7 @@ fun MainAppContent(
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val latestSession by viewModel.latestSession.collectAsStateWithLifecycle()
     val currentTodaySession = activeSession ?: latestSession
+    val todayPlaces by viewModel.todayPlaces.collectAsStateWithLifecycle()
 
     val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
     val selectedPoints by viewModel.selectedPoints.collectAsStateWithLifecycle()
@@ -227,6 +228,9 @@ fun MainAppContent(
             },
             onUpdateOdometers = { sessionId, startKm, endKm ->
                 viewModel.updateSessionOdometers(sessionId, startKm, endKm)
+            },
+            onUpdatePlaceName = { placeId, newName ->
+                viewModel.updatePlaceName(placeId, newName)
             }
         )
     } else {
@@ -273,6 +277,7 @@ fun MainAppContent(
                         HomeScreen(
                             liveState = liveState,
                             recentPoints = recentPoints,
+                            todayPlaces = todayPlaces,
                             activeSession = currentTodaySession,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
@@ -283,6 +288,9 @@ fun MainAppContent(
                             },
                             onUpdateOdometers = { startKm, endKm ->
                                 viewModel.updateTodayOdometers(startKm, endKm)
+                            },
+                            onUpdatePlaceName = { placeId, newName ->
+                                viewModel.updatePlaceName(placeId, newName)
                             }
                         )
                     }
