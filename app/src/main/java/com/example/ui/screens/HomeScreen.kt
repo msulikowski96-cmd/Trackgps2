@@ -80,7 +80,9 @@ import com.example.data.model.DaySessionEntity
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
+import com.example.data.model.TripEntity
 import com.example.ui.components.AddWaypointDialog
+import com.example.ui.components.DayMovementSummaryCard
 import com.example.ui.components.OdometerDialog
 import com.example.ui.components.TrackingMap
 import java.text.SimpleDateFormat
@@ -93,6 +95,7 @@ fun HomeScreen(
     liveState: LiveTrackingState,
     recentPoints: List<LocationPointEntity>,
     todayPlaces: List<PlaceEntity> = emptyList(),
+    todayTrips: List<TripEntity> = emptyList(),
     activeSession: DaySessionEntity? = null,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
@@ -464,6 +467,15 @@ fun HomeScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text("Dodaj punkt / notatkę na trasie", fontWeight = FontWeight.SemiBold)
         }
+
+        // Podsumowanie ruchu dnia (Daily Movement Summary Card)
+        DayMovementSummaryCard(
+            liveState = liveState,
+            recentPoints = recentPoints,
+            todayTrips = todayTrips,
+            todayPlaces = todayPlaces,
+            session = activeSession
+        )
 
         // 6 Metrics Grid
         Column(

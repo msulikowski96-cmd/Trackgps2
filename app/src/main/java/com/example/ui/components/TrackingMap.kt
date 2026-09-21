@@ -192,12 +192,12 @@ fun TrackingMap(
         selectedPlace = null
     }
 
-    // Tryb dopasowywania trasy do geometrii ulic (Snap to Roads)
-    var snapToRoads by remember { mutableStateOf(true) }
+    // Tryb wiernego śladu GPS z filtracją szumów (domyślnie Wierna trasa GPS)
+    var snapToRoads by remember { mutableStateOf(false) }
     var roadCoordinates by remember { mutableStateOf<List<RoadCoordinate>>(emptyList()) }
     var isSnappingLoading by remember { mutableStateOf(false) }
 
-    // Asynchroniczne dopasowanie punktów do geometrii ulic przez OSRM / Catmull-Rom Spline
+    // Asynchroniczne przygotowanie trasy: wierny ślad GPS z filtracją szumu lub dopasowanie do ulic
     LaunchedEffect(points, snapToRoads) {
         if (points.isEmpty()) {
             roadCoordinates = emptyList()
@@ -387,15 +387,24 @@ fun TrackingMap(
                 points.map { RoadCoordinate(it.latitude, it.longitude) }
             }
 
-            // Rysowanie precyzyjnej trasy wzdłuż geometrii ulic
+            // Rysowanie precyzyjnej, wiernej trasy rzeczywistej
             if (activeRoute.size >= 2) {
                 val path = Path()
                 val firstPt = project(activeRoute[0].latitude, activeRoute[0].longitude)
                 path.moveTo(firstPt.x, firstPt.y)
 
                 for (i in 1 until activeRoute.size) {
-                    val pt = project(activeRoute[i].latitude, activeRoute[i].longitude)
-                    path.lineTo(pt.x, pt.y)
+                    val prev = activeRoute[i - 1]
+                    val curr = activeRoute[i]
+                    val pt = project(curr.latitude, curr.longitude)
+
+                    val dist = RoadSnappingEngine.calculateDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
+                    if (dist > 350.0) {
+                        // Przerwa w jeździe / brak sygnału GPS - nie rysujemy fałszywej kreski przez nieodwiedzone miejsca
+                        path.moveTo(pt.x, pt.y)
+                    } else {
+                        path.lineTo(pt.x, pt.y)
+                    }
                 }
 
                 // 1. Obwódka drogi (casing podkładu w kolorze białym/kontrastowym)
@@ -570,7 +579,7 @@ fun TrackingMap(
                 ) {
                     Icon(
                         imageVector = if (snapToRoads) Icons.Default.Route else Icons.Default.AltRoute,
-                        contentDescription = if (snapToRoads) "Dopasowanie do ulic: WŁ" else "Dopasowanie do ulic: WYŁ",
+                        contentDescription = if (snapToRoads) "Dopasowanie do ulic: WŁ" else "Wierna trasa GPS (rzeczywista)",
                         modifier = Modifier.size(18.dp),
                         tint = if (snapToRoads) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     )
@@ -727,11 +736,11 @@ fun TrackingMap(
                         .background(
                             if (isTrackingActive) Color(0xFF10B981)
                             else if (snapToRoads) Color(0xFF2563EB)
-                            else Color(0xFF6B7280)
+                            else Color(0xFF10B981)
                         )
                 )
                 Text(
-                    text = if (snapToRoads) "Wzdłuż ulic 🛣️" else "Surowy GPS",
+                    text = if (snapToRoads) "Dopasowanie ulic" else "Wierna trasa GPS 📍",
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,

@@ -295,6 +295,12 @@ class LocationTrackingService : Service() {
         val sessionId = currentSessionId ?: return
         val now = System.currentTimeMillis()
 
+        // 1. Filtr dokładności GPS: odrzucenie punktów o niepewności > 35m (np. skoki sieci komórkowej/WiFi)
+        if (location.hasAccuracy() && location.accuracy > 35.0f) {
+            Log.d("LocationTrackingService", "Pominięto punkt GPS o niskiej dokładności: ${location.accuracy}m")
+            return
+        }
+
         val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).toDouble() else 0.0
 
         if (speedKmh > 1.2) {
@@ -311,6 +317,19 @@ class LocationTrackingService : Service() {
                 last.latitude, last.longitude,
                 location.latitude, location.longitude
             )
+
+            // 2. Filtr anomalnych skoków (teleportacji GPS): odrzucenie punktów o nierealnej prędkości (> 180 km/h)
+            val timeDeltaSec = ((location.time - last.time) / 1000.0).coerceAtLeast(0.5)
+            val calculatedSpeedKmh = (distanceDelta / timeDeltaSec) * 3.6
+            if (calculatedSpeedKmh > 180.0 && distanceDelta > 120.0) {
+                Log.w("LocationTrackingService", "Odrzucono anomalię/odskok GPS: prędkość $calculatedSpeedKmh km/h, skok: ${distanceDelta}m")
+                return
+            }
+
+            // 3. Filtr szumu postojowego: ignoruj mikroruchy < 3.0m gdy prędkość jest zerowa/znikoma
+            if (distanceDelta < 3.0 && speedKmh < 0.8) {
+                return
+            }
         }
         lastLocation = location
 

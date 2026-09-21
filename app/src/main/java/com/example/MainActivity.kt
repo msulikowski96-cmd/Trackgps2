@@ -120,6 +120,7 @@ fun MainAppContent(
     val latestSession by viewModel.latestSession.collectAsStateWithLifecycle()
     val currentTodaySession = activeSession ?: latestSession
     val todayPlaces by viewModel.todayPlaces.collectAsStateWithLifecycle()
+    val todayTrips by viewModel.todayTrips.collectAsStateWithLifecycle()
 
     val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
     val selectedPoints by viewModel.selectedPoints.collectAsStateWithLifecycle()
@@ -278,6 +279,7 @@ fun MainAppContent(
                             liveState = liveState,
                             recentPoints = recentPoints,
                             todayPlaces = todayPlaces,
+                            todayTrips = todayTrips,
                             activeSession = currentTodaySession,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },

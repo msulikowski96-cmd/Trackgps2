@@ -72,6 +72,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _todayPlaces = MutableStateFlow<List<PlaceEntity>>(emptyList())
     val todayPlaces: StateFlow<List<PlaceEntity>> = _todayPlaces.asStateFlow()
 
+    private val _todayTrips = MutableStateFlow<List<TripEntity>>(emptyList())
+    val todayTrips: StateFlow<List<TripEntity>> = _todayTrips.asStateFlow()
+
     init {
         // Auto-seed sample day if history is empty so user can immediately evaluate timeline and map
         viewModelScope.launch {
@@ -82,13 +85,24 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // Keep todayPlaces updated for the active or latest session
+        // Keep todayPlaces and todayTrips updated for the active or latest session
         viewModelScope.launch {
             activeSession.collect { session ->
                 val targetId = session?.id ?: latestSession.value?.id
                 if (targetId != null) {
                     repository.getPlacesForSession(targetId).collect { places ->
                         _todayPlaces.value = places
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            activeSession.collect { session ->
+                val targetId = session?.id ?: latestSession.value?.id
+                if (targetId != null) {
+                    repository.getTripsForSession(targetId).collect { trips ->
+                        _todayTrips.value = trips
                     }
                 }
             }
