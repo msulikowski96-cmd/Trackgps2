@@ -172,11 +172,25 @@ object TripAndPlaceDetector {
         val endTime = points.last().timestamp
         val durationSeconds = ((endTime - startTime) / 1000.0).coerceAtLeast(1.0)
 
+        val netDisplacement = calculateDistance(
+            points.first().latitude, points.first().longitude,
+            points.last().latitude, points.last().longitude
+        )
+
+        // Jeśli przemieszczenie punktu startowego i końcowego jest znikome (< 35m) i nie było realnej prędkości jazdy (> 7 km/h),
+        // to był to szum/pływanie GPS na postoju, a nie podróż!
+        if (netDisplacement < 35.0 && maxSpeedKmh < 7.0) {
+            return null
+        }
+
         if (totalDistMeters < TRIP_MIN_DISTANCE_METERS && durationSeconds < (TRIP_MIN_DURATION_MILLIS / 1000.0)) {
             return null
         }
 
         val avgSpeedKmh = (totalDistMeters / durationSeconds) * 3.6
+        if (avgSpeedKmh < 1.0 && maxSpeedKmh < 5.0) {
+            return null
+        }
 
         // Classification heuristics
         val mode = when {

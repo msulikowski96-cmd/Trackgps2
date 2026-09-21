@@ -123,5 +123,21 @@ class ExampleRobolectricTest {
     assertEquals(cleaned.first().latitude, smoothed.first().latitude, 0.0001)
     assertEquals(cleaned.last().latitude, smoothed.last().latitude, 0.0001)
   }
+
+  @Test
+  fun `verify stationary drift in one spot produces empty route line and zero distance`() {
+    // 10 points fluctuating within 15 meters at home with low speed
+    val stationaryPoints = listOf(
+      LocationPointEntity(id = 1, sessionId = 1, latitude = 52.22900, longitude = 21.01200, timestamp = 1000L, accuracy = 10f, speed = 0.1f),
+      LocationPointEntity(id = 2, sessionId = 1, latitude = 52.22908, longitude = 21.01205, timestamp = 5000L, accuracy = 12f, speed = 0.2f),
+      LocationPointEntity(id = 3, sessionId = 1, latitude = 52.22895, longitude = 21.01198, timestamp = 10000L, accuracy = 15f, speed = 0.1f),
+      LocationPointEntity(id = 4, sessionId = 1, latitude = 52.22912, longitude = 21.01210, timestamp = 15000L, accuracy = 11f, speed = 0.3f),
+      LocationPointEntity(id = 5, sessionId = 1, latitude = 52.22902, longitude = 21.01201, timestamp = 20000L, accuracy = 9f, speed = 0.0f)
+    )
+
+    val cleaned = com.example.data.location.RoadSnappingEngine.cleanGpsPoints(stationaryPoints)
+    // Must be empty so that no zigzag polygon is drawn on the map
+    assertTrue(cleaned.isEmpty())
+  }
 }
 

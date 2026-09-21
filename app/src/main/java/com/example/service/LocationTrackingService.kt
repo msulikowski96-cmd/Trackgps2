@@ -72,6 +72,8 @@ class LocationTrackingService : Service() {
     private var currentSessionId: Long? = null
     private var isTracking = false
     private var lastLocation: Location? = null
+    private var stationaryAnchor: Location? = null
+    private var isStationaryState: Boolean = true
     private var stationaryCounterSeconds = 0
     private var currentIntervalMs = 4000L
     private var simBearing = 45.0
@@ -303,22 +305,68 @@ class LocationTrackingService : Service() {
 
         val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).toDouble() else 0.0
 
-        if (speedKmh > 1.2) {
-            stationaryCounterSeconds = 0
-            if (currentIntervalMs > 4000L) {
-                requestGpsUpdates(intervalMs = 4000L)
+        // 2. Obsługa kotwicy postojowej (Stationary Anchor / Deadband Filter):
+        val anchor = stationaryAnchor
+        if (anchor == null) {
+            stationaryAnchor = location
+            lastLocation = location
+            isStationaryState = true
+        } else {
+            val distFromAnchor = TripAndPlaceDetector.calculateDistance(
+                anchor.latitude, anchor.longitude,
+                location.latitude, location.longitude
+            )
+
+            if (isStationaryState) {
+                // Jeśli jesteśmy na postoju (w domu, biurze, na parkingu) i nowy punkt jest w obrębie 25m lub ma małą prędkość:
+                if (distFromAnchor < 25.0 && speedKmh < 3.0) {
+                    // Pływanie GPS na postoju – aktualizujemy tylko bieżący znacznik na żywo, BEZ naliczania dystansu i BEZ zapisywania zygzaka
+                    _liveState.update { current ->
+                        current.copy(
+                            currentLatitude = location.latitude,
+                            currentLongitude = location.longitude,
+                            currentAccuracy = location.accuracy,
+                            currentSpeedKmh = 0.0,
+                            currentBearing = location.bearing,
+                            currentAltitude = if (location.hasAltitude()) location.altitude else null,
+                            lastUpdateMillis = now
+                        )
+                    }
+                    return
+                } else if (distFromAnchor >= 25.0 && (speedKmh >= 2.5 || distFromAnchor >= 40.0)) {
+                    // Wykryto rzeczywiste ruszenie w trasę!
+                    isStationaryState = false
+                    stationaryAnchor = null
+                    lastLocation = location
+                    stationaryCounterSeconds = 0
+                } else {
+                    // Niejednoznaczny szum na granicy – ignoruj
+                    return
+                }
+            } else {
+                // Aktualnie w ruchu: sprawdź czy użytkownik się zatrzymał
+                if (speedKmh < 1.5) {
+                    stationaryCounterSeconds += 4
+                    if (stationaryCounterSeconds >= 12) {
+                        isStationaryState = true
+                        stationaryAnchor = location
+                        stationaryCounterSeconds = 0
+                    }
+                } else {
+                    stationaryCounterSeconds = 0
+                }
             }
         }
 
         var distanceDelta = 0.0
         val last = lastLocation
-        if (last != null) {
+        if (last != null && !isStationaryState) {
             distanceDelta = TripAndPlaceDetector.calculateDistance(
                 last.latitude, last.longitude,
                 location.latitude, location.longitude
             )
 
-            // 2. Filtr anomalnych skoków (teleportacji GPS): odrzucenie punktów o nierealnej prędkości (> 180 km/h)
+            // 3. Filtr anomalnych skoków (teleportacji GPS): odrzucenie punktów o nierealnej prędkości (> 180 km/h)
             val timeDeltaSec = ((location.time - last.time) / 1000.0).coerceAtLeast(0.5)
             val calculatedSpeedKmh = (distanceDelta / timeDeltaSec) * 3.6
             if (calculatedSpeedKmh > 180.0 && distanceDelta > 120.0) {
@@ -326,8 +374,8 @@ class LocationTrackingService : Service() {
                 return
             }
 
-            // 3. Filtr szumu postojowego: ignoruj mikroruchy < 3.0m gdy prędkość jest zerowa/znikoma
-            if (distanceDelta < 3.0 && speedKmh < 0.8) {
+            // 4. Filtr mikroszumu: ignoruj skoki < 3.0m przy znikomej prędkości
+            if (distanceDelta < 3.0 && speedKmh < 1.0) {
                 return
             }
         }
@@ -355,7 +403,7 @@ class LocationTrackingService : Service() {
                     currentLatitude = location.latitude,
                     currentLongitude = location.longitude,
                     currentAccuracy = location.accuracy,
-                    currentSpeedKmh = speedKmh,
+                    currentSpeedKmh = if (isStationaryState) 0.0 else speedKmh,
                     currentBearing = location.bearing,
                     currentAltitude = if (location.hasAltitude()) location.altitude else null,
                     totalDistanceMeters = current.totalDistanceMeters + distanceDelta,

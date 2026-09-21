@@ -55,7 +55,10 @@ object RoadSnappingEngine {
         val cleanedPoints = cleanGpsPoints(points)
         if (cleanedPoints.size <= 1) {
             val result = cleanedPoints.map { RoadCoordinate(it.latitude, it.longitude) }
-            return@withContext if (result.isNotEmpty()) result else points.map { RoadCoordinate(it.latitude, it.longitude) }
+            synchronized(memoryCache) {
+                memoryCache[cacheKey] = result
+            }
+            return@withContext result
         }
 
         // 2. Jeśli użytkownik opcjonalnie włączył dopasowanie do ulic:
@@ -82,49 +85,65 @@ object RoadSnappingEngine {
     }
 
     /**
-     * Filtruje surowe punkty GPS:
-     * - Odrzuca punkty o słabej dokładności (> 35m),
-     * - Odrzuca mikroszumiące punkty postojowe (< 3.5m od poprzedniego przy braku prędkości),
-     * - Odrzuca odskoki / skoki prędkości powyżej 180 km/h.
+     * Filtruje surowe punkty GPS i eliminuje szum postojowy (pływanie GPS w miejscu):
+     * - Jeśli wszystkie punkty mieszczą się w promieniu postoju (< 40m) i brak prędkości jazdy,
+     *   zwraca pustą listę (brak sztucznej trasy na mapie, gdy stoimy w miejscu).
+     * - W trakcie dłuższej trasy tłumi wewnętrzne oscylacje GPS w klastrach postojowych (< 25m).
+     * - Odrzuca punkty o słabej dokładności (> 35m) oraz anomalie teleportacji (> 180 km/h).
      */
     fun cleanGpsPoints(points: List<LocationPointEntity>): List<LocationPointEntity> {
-        if (points.size <= 2) return points
+        if (points.size <= 1) return points
 
+        // 1. Sprawdź, czy cała zarejestrowana sekwencja to wyłącznie postój w jednym miejscu
+        val first = points.first()
+        val maxDisplacementFromStart = points.maxOfOrNull { pt ->
+            calculateDistance(first.latitude, first.longitude, pt.latitude, pt.longitude)
+        } ?: 0.0
+        val maxReportedSpeedKmh = (points.maxOfOrNull { it.speed } ?: 0f) * 3.6f
+
+        if (maxDisplacementFromStart < 40.0 && maxReportedSpeedKmh < 6.0f) {
+            // Całkowity postój w jednym miejscu (np. w domu, biurze, na parkingu) – nie rysujemy zygzaka
+            return emptyList()
+        }
+
+        // 2. Filtruj punkty śladu z tłumieniem klastrów postojowych (Dwell Anchor Filter)
         val result = mutableListOf<LocationPointEntity>()
-        var lastValid: LocationPointEntity? = null
+        var currentAnchor: LocationPointEntity? = null
 
         for (pt in points) {
-            // Ignoruj punkty o bardzo słabej dokładności
+            // Ignoruj punkty o bardzo słabej dokładności GPS
             if (pt.accuracy > 35f) {
                 continue
             }
 
-            val prev = lastValid
-            if (prev == null) {
+            val anchor = currentAnchor
+            if (anchor == null) {
                 result.add(pt)
-                lastValid = pt
+                currentAnchor = pt
                 continue
             }
 
-            val dist = calculateDistance(prev.latitude, prev.longitude, pt.latitude, pt.longitude)
-            val timeDeltaSec = ((pt.timestamp - prev.timestamp) / 1000.0).coerceAtLeast(0.5)
-            val speedKmh = (dist / timeDeltaSec) * 3.6
+            val distFromAnchor = calculateDistance(anchor.latitude, anchor.longitude, pt.latitude, pt.longitude)
+            val timeDeltaSec = ((pt.timestamp - anchor.timestamp) / 1000.0).coerceAtLeast(0.5)
+            val speedKmh = (distFromAnchor / timeDeltaSec) * 3.6
+            val sensorSpeedKmh = pt.speed * 3.6f
 
             // Odrzucenie nierealnego skoku (teleportacja GPS)
-            if (speedKmh > 180.0 && dist > 150.0) {
+            if (speedKmh > 180.0 && distFromAnchor > 150.0) {
                 continue
             }
 
-            // Odrzucenie zagęszczonego szumu na postoju
-            if (dist < 3.0 && pt.speed < 0.6f) {
+            // Tłumienie szumu postojowego:
+            // Jeśli kolejny punkt jest bardzo blisko kotwicy (< 20m) i prędkość jest znikoma (< 2.5 km/h)
+            if (distFromAnchor < 20.0 && sensorSpeedKmh < 2.5f) {
                 continue
             }
 
             result.add(pt)
-            lastValid = pt
+            currentAnchor = pt
         }
 
-        return if (result.size >= 2) result else points
+        return if (result.size >= 2) result else emptyList()
     }
 
     /**

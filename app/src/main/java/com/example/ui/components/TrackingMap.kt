@@ -380,12 +380,8 @@ fun TrackingMap(
                 return Offset(px.toFloat(), py.toFloat())
             }
 
-            // Używamy dopasowanych współrzędnych ulic jeśli są dostępne, w przeciwnym razie surowych punktów
-            val activeRoute = if (roadCoordinates.size >= 2) {
-                roadCoordinates
-            } else {
-                points.map { RoadCoordinate(it.latitude, it.longitude) }
-            }
+            // Używamy przetworzonych współrzędnych (przefiltrowanych z szumu i dopasowanych)
+            val activeRoute = roadCoordinates
 
             // Rysowanie precyzyjnej, wiernej trasy rzeczywistej
             if (activeRoute.size >= 2) {
@@ -445,8 +441,9 @@ fun TrackingMap(
                         innerColor = Color(0xFFEF4444)
                     )
                 }
-            } else if (points.size == 1) {
-                val singlePos = project(points.first().latitude, points.first().longitude)
+            } else if (points.isNotEmpty()) {
+                val start = points.first()
+                val singlePos = project(start.latitude, start.longitude)
                 drawPinMarker(
                     center = singlePos,
                     outerColor = Color.White,

@@ -130,19 +130,17 @@ class TrackingRepository(private val context: Context) {
 
         // Process trips and places from all points recorded in this session
         val points = dao.getPointsForSessionSync(sessionId)
-        var totalDist = 0.0
-        for (i in 0 until points.size - 1) {
-            totalDist += TripAndPlaceDetector.calculateDistance(
-                points[i].latitude, points[i].longitude,
-                points[i + 1].latitude, points[i + 1].longitude
-            )
-        }
-
         val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
         dao.deleteTripsForSession(sessionId)
         dao.deletePlacesForSession(sessionId)
         dao.insertTrips(detection.trips)
         dao.insertPlaces(detection.places)
+
+        val totalDist = if (detection.trips.isNotEmpty()) {
+            detection.trips.sumOf { it.distanceMeters }
+        } else {
+            0.0
+        }
 
         val updated = session.copy(
             endTime = now,
@@ -197,11 +195,14 @@ class TrackingRepository(private val context: Context) {
         val latest = dao.getLatestPointForSession(sessionId)
 
         var addedDistance = 0.0
-        if (latest != null) {
-            addedDistance = TripAndPlaceDetector.calculateDistance(
+        if (latest != null && speed * 3.6f >= 2.0f) {
+            val dist = TripAndPlaceDetector.calculateDistance(
                 latest.latitude, latest.longitude,
                 latitude, longitude
             )
+            if (dist >= 4.0) {
+                addedDistance = dist
+            }
         }
 
         val point = LocationPointEntity(
@@ -253,12 +254,10 @@ class TrackingRepository(private val context: Context) {
             dao.insertTrips(detection.trips)
             dao.insertPlaces(detection.places)
 
-            var totalDist = 0.0
-            for (i in 0 until points.size - 1) {
-                totalDist += TripAndPlaceDetector.calculateDistance(
-                    points[i].latitude, points[i].longitude,
-                    points[i + 1].latitude, points[i + 1].longitude
-                )
+            val totalDist = if (detection.trips.isNotEmpty()) {
+                detection.trips.sumOf { it.distanceMeters }
+            } else {
+                0.0
             }
 
             dao.updateSession(
