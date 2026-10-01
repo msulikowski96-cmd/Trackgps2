@@ -35,11 +35,13 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -76,6 +78,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.data.export.RouteExporter
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LocationPointEntity
@@ -91,6 +95,28 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+fun extractPhotoUri(addressDetails: String?): String? {
+    if (addressDetails == null) return null
+    if (addressDetails.startsWith("[Zdjęcie: ")) {
+        val endIndex = addressDetails.indexOf("]")
+        if (endIndex != -1) {
+            return addressDetails.substring(10, endIndex)
+        }
+    }
+    return null
+}
+
+fun cleanAddressDetails(addressDetails: String?): String? {
+    if (addressDetails == null) return null
+    if (addressDetails.startsWith("[Zdjęcie: ")) {
+        val endIndex = addressDetails.indexOf("]")
+        if (endIndex != -1) {
+            return addressDetails.substring(endIndex + 1).trim()
+        }
+    }
+    return addressDetails
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayDetailScreen(
@@ -102,7 +128,8 @@ fun DayDetailScreen(
     onBackClick: () -> Unit,
     onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> },
     onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
-    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
+    onStartRoute: (Long) -> Unit = {}
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -173,6 +200,51 @@ fun DayDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            // Action banner: Rozpocznij tę trasę
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Uruchom trasę nawigacji",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                "Dodaj pineski do dzisiejszego śledzenia GPS i zacznij jazdę",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Button(
+                            onClick = { onStartRoute(session.id) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
+                                contentDescription = "Rozpocznij"
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Rozpocznij")
+                        }
+                    }
+                }
+            }
+
             // Full Day Map
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -763,6 +835,9 @@ fun TimelineEventRow(event: TimelineEvent) {
                         )
                     }
                     is TimelineEvent.PlaceEvent -> {
+                        val photoUri = extractPhotoUri(event.place.addressDetails)
+                        val cleanAddress = cleanAddressDetails(event.place.addressDetails)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -788,17 +863,37 @@ fun TimelineEventRow(event: TimelineEvent) {
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = event.place.placeName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (!event.place.addressDetails.isNullOrBlank()) {
-                            Text(
-                                text = event.place.addressDetails,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (!photoUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = photoUri,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = event.place.placeName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (!cleanAddress.isNullOrBlank()) {
+                                    Text(
+                                        text = cleanAddress,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                     is TimelineEvent.DayEnd -> {
@@ -946,6 +1041,9 @@ fun PlaceCard(place: PlaceEntity) {
     val departureStr = timeFormat.format(Date(place.departureTimestamp))
     val durationStr = if (place.durationMinutes >= 60) "${place.durationMinutes / 60}h ${place.durationMinutes % 60}m" else "${place.durationMinutes} min"
 
+    val photoUri = extractPhotoUri(place.addressDetails)
+    val cleanAddress = cleanAddressDetails(place.addressDetails)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -969,18 +1067,30 @@ fun PlaceCard(place: PlaceEntity) {
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF8B5CF6).copy(alpha = 0.15f),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Place,
-                                contentDescription = null,
-                                tint = Color(0xFF7C3AED),
-                                modifier = Modifier.size(20.dp)
-                            )
+                    if (!photoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = photoUri,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF8B5CF6).copy(alpha = 0.15f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Place,
+                                    contentDescription = null,
+                                    tint = Color(0xFF7C3AED),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
 
@@ -992,9 +1102,9 @@ fun PlaceCard(place: PlaceEntity) {
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!place.addressDetails.isNullOrBlank()) {
+                        if (!cleanAddress.isNullOrBlank()) {
                             Text(
-                                text = place.addressDetails,
+                                text = cleanAddress,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1018,6 +1128,20 @@ fun PlaceCard(place: PlaceEntity) {
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (!photoUri.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                AsyncImage(
+                    model = photoUri,
+                    contentDescription = "Zdjęcie z miejsca",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentScale = ContentScale.Crop
+                )
             }
 
             // Time range

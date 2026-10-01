@@ -127,6 +127,7 @@ fun MainAppContent(
     val selectedTrips by viewModel.selectedTrips.collectAsStateWithLifecycle()
     val selectedPlaces by viewModel.selectedPlaces.collectAsStateWithLifecycle()
     val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
+    val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
 
     // Permissions launcher
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -232,6 +233,11 @@ fun MainAppContent(
             },
             onUpdatePlaceName = { placeId, newName ->
                 viewModel.updatePlaceName(placeId, newName)
+            },
+            onStartRoute = { sessionId ->
+                viewModel.activateRoute(sessionId)
+                viewModel.selectSession(null)
+                currentTab = MainTab.HOME
             }
         )
     } else {
@@ -281,12 +287,19 @@ fun MainAppContent(
                             todayPlaces = todayPlaces,
                             todayTrips = todayTrips,
                             activeSession = currentTodaySession,
+                            isFloatingBarActive = isFloatingBarActive,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
+                            onPauseClick = { viewModel.pauseTracking() },
+                            onResumeClick = { viewModel.resumeTracking() },
+                            onToggleFloatingBar = { viewModel.toggleFloatingBar() },
                             onSimulateClick = { viewModel.simulateMovementStep() },
                             onToggleAutoSimulate = { viewModel.toggleAutoSimulation() },
                             onAddWaypoint = { name, category, note ->
-                                viewModel.addLiveWaypoint(name, category, note)
+                                viewModel.markCurrentPoint(name, category, note, pauseAfterSaving = false)
+                            },
+                            onMarkCheckpoint = { name, category, note, shouldPause ->
+                                viewModel.markCurrentPoint(name, category, note, pauseAfterSaving = shouldPause)
                             },
                             onUpdateOdometers = { startKm, endKm ->
                                 viewModel.updateTodayOdometers(startKm, endKm)
@@ -299,6 +312,7 @@ fun MainAppContent(
                     MainTab.HISTORY -> {
                         HistoryScreen(
                             sessions = sessions,
+                            viewModel = viewModel,
                             onSessionClick = { sessionId ->
                                 viewModel.selectSession(sessionId)
                             },

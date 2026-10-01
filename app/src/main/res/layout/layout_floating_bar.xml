@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/floating_root"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content">
+
+    <!-- EXPANDED BAR -->
+    <LinearLayout
+        android:id="@+id/floating_expanded_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/floating_bar_background"
+        android:elevation="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
+
+        <!-- Status Dot & Drag Icon -->
+        <ImageView
+            android:id="@+id/floating_drag_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Przeciągnij"
+            android:src="@android:drawable/ic_menu_compass" />
+
+        <!-- Telemetry Info Column -->
+        <LinearLayout
+            android:id="@+id/floating_info_clickable"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/floating_tv_speed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 km/h"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/floating_tv_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/floating_badge_status"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1dp"
+                    android:text="JAZDA"
+                    android:textColor="#FFFFFF"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/floating_tv_details"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0.0 km • 00:00:00"
+                android:textColor="#38BDF8"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Actions -->
+        <!-- Pause / Resume -->
+        <ImageButton
+            android:id="@+id/floating_btn_pause"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/widget_button_amber"
+            android:contentDescription="Pauza / Wznów"
+            android:padding="6dp"
+            android:src="@android:drawable/ic_media_pause" />
+
+        <!-- Checkpoint / Jestem na punkcie -->
+        <ImageButton
+            android:id="@+id/floating_btn_checkpoint"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/widget_button_indigo"
+            android:contentDescription="Jestem na punkcie"
+            android:padding="6dp"
+            android:src="@android:drawable/ic_menu_mylocation" />
+
+        <!-- Open App -->
+        <ImageButton
+            android:id="@+id/floating_btn_open_app"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/floating_btn_circle_dark"
+            android:contentDescription="Otwórz aplikację"
+            android:padding="6dp"
+            android:src="@android:drawable/ic_menu_zoom" />
+
+        <!-- Close / Hide -->
+        <ImageButton
+            android:id="@+id/floating_btn_close"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/floating_btn_circle_dark"
+            android:contentDescription="Schowaj"
+            android:padding="6dp"
+            android:src="@android:drawable/ic_menu_close_clear_cancel" />
+
+    </LinearLayout>
+
+    <!-- COLLAPSED MINI BUBBLE -->
+    <LinearLayout
+        android:id="@+id/floating_collapsed_bubble"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:background="@drawable/floating_bar_background"
+        android:elevation="14dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/floating_bubble_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/floating_bubble_unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="km/h"
+            android:textColor="#38BDF8"
+            android:textSize="8sp" />
+    </LinearLayout>
+
+</FrameLayout>

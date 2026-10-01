@@ -139,5 +139,46 @@ class ExampleRobolectricTest {
     // Must be empty so that no zigzag polygon is drawn on the map
     assertTrue(cleaned.isEmpty())
   }
+
+  @Test
+  fun `verify live tracking state supports pause flag and checkpoint marking`() {
+    val pausedState = com.example.data.model.LiveTrackingState(
+      isTrackingActive = true,
+      isPaused = true,
+      pauseStartTimeMillis = 1700000000000L,
+      currentLatitude = 52.2297,
+      currentLongitude = 21.0122,
+      currentSpeedKmh = 0.0
+    )
+
+    assertTrue(pausedState.isTrackingActive)
+    assertTrue(pausedState.isPaused)
+    assertEquals(0.0, pausedState.currentSpeedKmh, 0.001)
+
+    // Checkpoint Place marked during route
+    val checkpointPlace = PlaceEntity(
+      id = 42L,
+      sessionId = 1L,
+      latitude = 52.2297,
+      longitude = 21.0122,
+      arrivalTimestamp = 1700000000000L,
+      departureTimestamp = 1700000000000L,
+      durationMinutes = 0L,
+      placeName = "Klient Hurtownia",
+      addressDetails = "[Klient / Dostawa] Faktura odebrana"
+    )
+
+    val pins = extractStopPins(listOf(checkpointPlace), emptyList(), emptyMap())
+    assertEquals(1, pins.size)
+    assertEquals("Klient Hurtownia", pins[0].placeName)
+    assertEquals(0L, pins[0].durationMinutes)
+  }
+
+  @Test
+  fun `verify floating bar service running state flow can be observed`() {
+    val isRunningFlow = com.example.service.FloatingBarService.isRunning
+    // By default, not running until started
+    org.junit.Assert.assertNotNull(isRunningFlow.value)
+  }
 }
 

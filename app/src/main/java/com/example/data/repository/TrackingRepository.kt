@@ -16,11 +16,127 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class PhotoLocationData(
+    val photoUri: String,
+    val address: String,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
 class TrackingRepository(private val context: Context) {
 
     private val db = AppDatabase.getDatabase(context)
     val dao: TrackingDao = db.trackingDao()
     val geocoder = ReverseGeocoder(context)
+
+    suspend fun createSessionFromPhotos(
+        dateLabel: String,
+        photos: List<PhotoLocationData>
+    ): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
+        val date = Date(now)
+        val dateStr = dateFormat.format(date) + "_" + now // unique suffix
+        val sessionName = "Trasa ze zdjęć - ${displayDateFormat.format(date)}"
+
+        val newSession = DaySessionEntity(
+            dateString = dateStr,
+            formattedDate = dateLabel.ifBlank { sessionName },
+            startTime = now - (60 * 60000L * photos.size),
+            endTime = now,
+            totalDistanceMeters = 0.0,
+            isActive = false,
+            tripCount = 0,
+            placeCount = photos.size,
+            startOdometerKm = 0.0,
+            endOdometerKm = 0.0
+        )
+        val sessionId = dao.insertSession(newSession)
+
+        val places = mutableListOf<PlaceEntity>()
+        val points = mutableListOf<LocationPointEntity>()
+
+        var t = now - (60 * 60000L * photos.size)
+        var prevLat: Double? = null
+        var prevLon: Double? = null
+        var totalDist = 0.0
+
+        photos.forEachIndexed { index, photo ->
+            val details = if (photo.photoUri.isNotBlank()) {
+                "[Zdjęcie: ${photo.photoUri}] ${photo.address}"
+            } else {
+                photo.address
+            }
+
+            val place = PlaceEntity(
+                sessionId = sessionId,
+                latitude = photo.latitude,
+                longitude = photo.longitude,
+                arrivalTimestamp = t,
+                departureTimestamp = t + 10 * 60000L,
+                durationMinutes = 10,
+                placeName = photo.name.ifBlank { "Miejsce ${index + 1}" },
+                addressDetails = details
+            )
+            places.add(place)
+
+            if (prevLat != null && prevLon != null) {
+                val steps = 15
+                val startLat = prevLat!!
+                val startLon = prevLon!!
+                val dLat = (photo.latitude - startLat) / steps
+                val dLon = (photo.longitude - startLon) / steps
+                for (step in 1..steps) {
+                    val stepLat = startLat + dLat * step
+                    val stepLon = startLon + dLon * step
+                    val stepTime = t - 10 * 60000L + (step * (10 * 60000L / steps))
+                    points.add(
+                        LocationPointEntity(
+                            sessionId = sessionId,
+                            latitude = stepLat,
+                            longitude = stepLon,
+                            timestamp = stepTime,
+                            accuracy = 5f,
+                            speed = 10f
+                        )
+                    )
+                }
+                totalDist += TripAndPlaceDetector.calculateDistance(startLat, startLon, photo.latitude, photo.longitude)
+            } else {
+                points.add(
+                    LocationPointEntity(
+                        sessionId = sessionId,
+                        latitude = photo.latitude,
+                        longitude = photo.longitude,
+                        timestamp = t,
+                        accuracy = 5f,
+                        speed = 0f
+                    )
+                )
+            }
+
+            prevLat = photo.latitude
+            prevLon = photo.longitude
+            t += 30 * 60000L
+        }
+
+        dao.insertPlaces(places)
+        dao.insertPoints(points)
+
+        val finalSession = dao.getSessionById(sessionId)
+        if (finalSession != null) {
+            dao.updateSession(
+                finalSession.copy(
+                    totalDistanceMeters = totalDist,
+                    tripCount = if (photos.size > 1) photos.size - 1 else 0
+                )
+            )
+        }
+
+        sessionId
+    }
 
     suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity> = withContext(Dispatchers.IO) {
         dao.getPlacesForSessionSync(sessionId)
@@ -130,11 +246,17 @@ class TrackingRepository(private val context: Context) {
 
         // Process trips and places from all points recorded in this session
         val points = dao.getPointsForSessionSync(sessionId)
+        val existingPlaces = dao.getPlacesForSessionSync(sessionId)
+        val customPlaces = existingPlaces.filter {
+            it.durationMinutes == 0L || (it.addressDetails?.startsWith("[") == true)
+        }
+
         val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
         dao.deleteTripsForSession(sessionId)
         dao.deletePlacesForSession(sessionId)
         dao.insertTrips(detection.trips)
-        dao.insertPlaces(detection.places)
+        val mergedPlaces = detection.places + customPlaces
+        dao.insertPlaces(mergedPlaces)
 
         val totalDist = if (detection.trips.isNotEmpty()) {
             detection.trips.sumOf { it.distanceMeters }
@@ -147,11 +269,44 @@ class TrackingRepository(private val context: Context) {
             isActive = false,
             totalDistanceMeters = totalDist,
             tripCount = detection.trips.size,
-            placeCount = detection.places.size,
+            placeCount = mergedPlaces.size,
             endOdometerKm = endOdometerKm ?: session.endOdometerKm
         )
         dao.updateSession(updated)
         updated
+    }
+
+    suspend fun markPointOnRoute(
+        sessionId: Long,
+        name: String,
+        category: String,
+        note: String,
+        latitude: Double,
+        longitude: Double,
+        isPausedStop: Boolean = false
+    ): PlaceEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val catTag = if (isPausedStop && category.isBlank()) "Pauza / Postój" else category
+        val details = when {
+            note.isNotBlank() -> "[$catTag] $note"
+            else -> "[$catTag]"
+        }
+        val place = PlaceEntity(
+            sessionId = sessionId,
+            latitude = latitude,
+            longitude = longitude,
+            arrivalTimestamp = now,
+            departureTimestamp = now,
+            durationMinutes = 0,
+            placeName = name.ifBlank { "Punkt trasy" },
+            addressDetails = details
+        )
+        val id = dao.insertPlace(place)
+        val session = dao.getSessionById(sessionId)
+        if (session != null) {
+            dao.updateSession(session.copy(placeCount = session.placeCount + 1))
+        }
+        place.copy(id = id)
     }
 
     suspend fun addCustomWaypoint(
@@ -248,11 +403,17 @@ class TrackingRepository(private val context: Context) {
         val session = dao.getSessionById(sessionId) ?: return@withContext
         val points = dao.getPointsForSessionSync(sessionId)
         if (points.isNotEmpty()) {
+            val existingPlaces = dao.getPlacesForSessionSync(sessionId)
+            val customPlaces = existingPlaces.filter {
+                it.durationMinutes == 0L || (it.addressDetails?.startsWith("[") == true)
+            }
+
             val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
             dao.deleteTripsForSession(sessionId)
             dao.deletePlacesForSession(sessionId)
             dao.insertTrips(detection.trips)
-            dao.insertPlaces(detection.places)
+            val mergedPlaces = detection.places + customPlaces
+            dao.insertPlaces(mergedPlaces)
 
             val totalDist = if (detection.trips.isNotEmpty()) {
                 detection.trips.sumOf { it.distanceMeters }
@@ -264,7 +425,7 @@ class TrackingRepository(private val context: Context) {
                 session.copy(
                     totalDistanceMeters = totalDist,
                     tripCount = detection.trips.size,
-                    placeCount = detection.places.size
+                    placeCount = mergedPlaces.size
                 )
             )
         }

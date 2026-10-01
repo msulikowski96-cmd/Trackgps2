@@ -72,16 +72,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PinDrop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
 import com.example.data.model.TripEntity
 import com.example.ui.components.AddWaypointDialog
+import com.example.ui.components.CheckpointDialog
 import com.example.ui.components.DayMovementSummaryCard
 import com.example.ui.components.OdometerDialog
 import com.example.ui.components.TrackingMap
@@ -97,16 +107,25 @@ fun HomeScreen(
     todayPlaces: List<PlaceEntity> = emptyList(),
     todayTrips: List<TripEntity> = emptyList(),
     activeSession: DaySessionEntity? = null,
+    isFloatingBarActive: Boolean = false,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
+    onPauseClick: () -> Unit = {},
+    onResumeClick: () -> Unit = {},
+    onToggleFloatingBar: () -> Unit = {},
     onSimulateClick: () -> Unit,
     onToggleAutoSimulate: () -> Unit = {},
     onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> },
+    onMarkCheckpoint: (name: String, category: String, note: String, shouldPause: Boolean) -> Unit = { _, _, _, _ -> },
     onUpdateOdometers: (startKm: Double?, endKm: Double?) -> Unit = { _, _ -> },
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
     var showAddWaypointDialog by remember { mutableStateOf(false) }
+    var showCheckpointDialog by remember { mutableStateOf(false) }
+    var showPausePromptDialog by remember { mutableStateOf(false) }
+    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
     var showOdometerDialog by remember { mutableStateOf(false) }
     var showStartPromptDialog by remember { mutableStateOf(false) }
     var showStopPromptDialog by remember { mutableStateOf(false) }
@@ -152,9 +171,30 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Status Badge Header
+        val statusText = when {
+            !liveState.isTrackingActive -> "Śledzenie zatrzymane"
+            liveState.isPaused -> "Trasa wstrzymana (PAUZA)"
+            else -> "Śledzenie aktywne (W trasie)"
+        }
+        val statusBgColor = when {
+            !liveState.isTrackingActive -> MaterialTheme.colorScheme.surfaceVariant
+            liveState.isPaused -> Color(0xFFF59E0B).copy(alpha = 0.16f)
+            else -> Color(0xFF059669).copy(alpha = 0.12f)
+        }
+        val statusDotColor = when {
+            !liveState.isTrackingActive -> Color(0xFF9CA3AF)
+            liveState.isPaused -> Color(0xFFF59E0B)
+            else -> Color(0xFF10B981)
+        }
+        val statusTextColor = when {
+            !liveState.isTrackingActive -> MaterialTheme.colorScheme.onSurfaceVariant
+            liveState.isPaused -> Color(0xFFB45309)
+            else -> Color(0xFF047857)
+        }
+
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = if (liveState.isTrackingActive) Color(0xFF059669).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
+            color = statusBgColor,
             modifier = Modifier.padding(top = 4.dp)
         ) {
             Row(
@@ -166,16 +206,13 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(10.dp)
                         .scale(if (liveState.isTrackingActive) pulseScale else 1.0f)
-                        .background(
-                            if (liveState.isTrackingActive) Color(0xFF10B981) else Color(0xFF9CA3AF),
-                            CircleShape
-                        )
+                        .background(statusDotColor, CircleShape)
                 )
                 Text(
-                    text = if (liveState.isTrackingActive) "Śledzenie aktywne" else "Śledzenie zatrzymane",
+                    text = statusText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
-                    color = if (liveState.isTrackingActive) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = statusTextColor
                 )
             }
         }
@@ -242,6 +279,224 @@ fun HomeScreen(
                         letterSpacing = 1.sp
                     )
                 }
+            }
+        }
+
+        // Dedykowany panel Pauzy i Oznaczania punktu na trasie
+        if (liveState.isTrackingActive) {
+            if (liveState.isPaused) {
+                // Karta Aktywnej Pauzy z przyciskami "WZNÓW TRASĘ" i "ZAPISZ PUNKT"
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFEF3C7),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pause_status_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PauseCircle,
+                                contentDescription = null,
+                                tint = Color(0xFFD97706),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = "TRASA WSTRZYMANA (POSTÓJ)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = Color(0xFF92400E)
+                            )
+                        }
+                        Text(
+                            text = "Lokalizator jest na pauzie. Kilometry i czas jazdy nie są naliczane.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF78350F),
+                            textAlign = TextAlign.Center
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onResumeClick,
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(48.dp)
+                                    .testTag("resume_route_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("WZNÓW TRASĘ", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+
+                            FilledTonalButton(
+                                onClick = { showCheckpointDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("save_point_during_pause_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PinDrop,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Zapisz punkt", fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Przyciski w trakcie jazdy: PAUZA oraz JESTEM NA PUNKCIE
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { showPausePromptDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("pause_route_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("PAUZA", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+
+                    Button(
+                        onClick = { showCheckpointDialog = true },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(50.dp)
+                            .testTag("checkpoint_quick_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddLocationAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("JESTEM NA PUNKCIE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Karta: Pływający mini-pasek nad innymi aplikacjami (np. Mapy Google)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("floating_bar_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isFloatingBarActive) Color(0xFF0F172A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .background(
+                                if (isFloatingBarActive) Color(0xFF38BDF8).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = null,
+                            tint = if (isFloatingBarActive) Color(0xFF38BDF8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Pływający mini-pasek",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFloatingBarActive) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isFloatingBarActive) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFF10B981)
+                                ) {
+                                    Text(
+                                        text = "WŁĄCZONY",
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Mały widget z prędkością, pauzą i punktem unoszący się nad Mapami Google",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = if (isFloatingBarActive) Color(0xFF94A3B8) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Switch(
+                    checked = isFloatingBarActive,
+                    onCheckedChange = {
+                        val hasPermission = Settings.canDrawOverlays(context)
+                        if (hasPermission) {
+                            onToggleFloatingBar()
+                        } else {
+                            showOverlayPermissionDialog = true
+                        }
+                    },
+                    modifier = Modifier.testTag("floating_bar_switch")
+                )
             }
         }
 
@@ -702,13 +957,30 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(horizontalAlignment = Alignment.Start) {
-                        Text(
-                            text = "KOKPIT TRASY NA ŻYWO",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF38BDF8),
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "KOKPIT TRASY NA ŻYWO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (liveState.isPaused) Color(0xFFD97706) else Color(0xFF16A34A)
+                            ) {
+                                Text(
+                                    text = if (liveState.isPaused) "PAUZA" else "JAZDA",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
@@ -769,11 +1041,129 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(16.dp))
     }
 
+    if (showPausePromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showPausePromptDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PauseCircle,
+                        contentDescription = null,
+                        tint = Color(0xFFD97706)
+                    )
+                    Text("Pauza na trasie", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Text("Czy chcesz oznaczyć i zapisać ten punkt jako postój na trasie przed wstrzymaniem rejestrowania?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPausePromptDialog = false
+                        showCheckpointDialog = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
+                ) {
+                    Text("Zapisz punkt i pauzuj")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            showPausePromptDialog = false
+                            onPauseClick()
+                        }
+                    ) {
+                        Text("Tylko pauza")
+                    }
+                    TextButton(onClick = { showPausePromptDialog = false }) {
+                        Text("Anuluj")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showCheckpointDialog) {
+        CheckpointDialog(
+            initialAddress = liveState.currentAddress,
+            isCurrentlyTracking = liveState.isTrackingActive,
+            isAlreadyPaused = liveState.isPaused,
+            defaultPauseCheckbox = liveState.isPaused,
+            onDismiss = { showCheckpointDialog = false },
+            onConfirm = { name, category, note, shouldPause ->
+                onMarkCheckpoint(name, category, note, shouldPause)
+                showCheckpointDialog = false
+            }
+        )
+    }
+
+    if (showOverlayPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverlayPermissionDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Layers,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Wyświetlanie nad aplikacjami", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Text(
+                    "Aby mały pasek z prędkością, pauzą i punktem mógł unosić się nad Mapami Google lub innymi aplikacjami, Android wymaga uprawnienia 'Wyświetlanie nad innymi aplikacjami'.\n\nKliknij 'Otwórz ustawienia', znajdź aplikację Dziennik Tras i włącz zezwolenie."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showOverlayPermissionDialog = false
+                        try {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            ).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                ) {
+                    Text("Otwórz ustawienia")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverlayPermissionDialog = false }) {
+                    Text("Anuluj")
+                }
+            }
+        )
+    }
+
     if (showAddWaypointDialog) {
-        AddWaypointDialog(
+        CheckpointDialog(
+            initialAddress = liveState.currentAddress,
+            isCurrentlyTracking = liveState.isTrackingActive,
+            isAlreadyPaused = liveState.isPaused,
+            defaultPauseCheckbox = false,
             onDismiss = { showAddWaypointDialog = false },
-            onConfirm = { name, category, note ->
-                onAddWaypoint(name, category, note)
+            onConfirm = { name, category, note, shouldPause ->
+                onMarkCheckpoint(name, category, note, shouldPause)
                 showAddWaypointDialog = false
             }
         )

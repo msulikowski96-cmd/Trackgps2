@@ -135,4 +135,35 @@ class ReverseGeocoder(private val context: Context) {
             null
         }
     }
+
+    suspend fun searchAddress(query: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        try {
+            val url = "https://nominatim.openstreetmap.org/search?format=json&q=${android.net.Uri.encode(query)}&limit=1"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "DziennikTrasAndroidApp/1.3 (msulikowski96@gmail.com)")
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (!body.isNullOrBlank()) {
+                        val array = org.json.JSONArray(body)
+                        if (array.length() > 0) {
+                            val obj = array.getJSONObject(0)
+                            val lat = obj.optDouble("lat", 0.0)
+                            val lon = obj.optDouble("lon", 0.0)
+                            if (lat != 0.0 && lon != 0.0) {
+                                return@withContext Pair(lat, lon)
+                            }
+                        }
+                    }
+                }
+            }
+            null
+        } catch (e: Exception) {
+            Log.w("ReverseGeocoder", "Forward geocode failed: ${e.message}")
+            null
+        }
+    }
 }

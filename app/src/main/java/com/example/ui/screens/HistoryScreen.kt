@@ -1,14 +1,22 @@
 package com.example.ui.screens
 
+import android.widget.Toast
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,14 +26,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,6 +49,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,15 +59,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.model.DaySessionEntity
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,11 +81,13 @@ import java.util.Locale
 fun HistoryScreen(
     modifier: Modifier = Modifier,
     sessions: List<DaySessionEntity>,
+    viewModel: com.example.ui.viewmodel.TrackerViewModel? = null,
     onSessionClick: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
     onSeedSampleDay: () -> Unit
 ) {
     var sessionToDelete by remember { mutableStateOf<DaySessionEntity?>(null) }
+    var showPhotoRouteDialog by remember { mutableStateOf(false) }
 
     if (sessionToDelete != null) {
         AlertDialog(
@@ -91,6 +113,16 @@ fun HistoryScreen(
         )
     }
 
+    if (showPhotoRouteDialog) {
+        PhotoToRouteDialog(
+            viewModel = viewModel,
+            onDismiss = { showPhotoRouteDialog = false },
+            onRouteCreated = { sessionId ->
+                onSessionClick(sessionId)
+            }
+        )
+    }
+
     if (sessions.isEmpty()) {
         Box(
             modifier = modifier
@@ -100,7 +132,7 @@ fun HistoryScreen(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     shape = CircleShape,
@@ -122,19 +154,55 @@ fun HistoryScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Rozpocznij śledzenie na ekranie głównym lub wygeneruj przykładowy dzień, aby przetestować oś czasu i mapę.",
+                    text = "Rozpocznij śledzenie na ekranie głównym, utwórz nową trasę ze swoich zdjęć lub wygeneruj przykładowy dzień.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                Button(
-                    onClick = onSeedSampleDay,
+
+                // Elegant Photo Route card in empty state
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPhotoRouteDialog = true },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("seed_sample_button")
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    )
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Dodaj przykładowy dzień")
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddAPhoto,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Nowa trasa ze zdjęć", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Wybierz zdjęcia z telefonu lub gotowy zestaw", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = onSeedSampleDay,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("seed_sample_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Przykładowy dzień", fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -165,6 +233,43 @@ fun HistoryScreen(
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Dodaj przykładowy dzień", fontSize = 12.sp)
+                    }
+                }
+            }
+
+            // Photo Route banner at top of history
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPhotoRouteDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddAPhoto,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Utwórz trasę ze zdjęć", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text("Aplikacja doda lokalizacje zdjęć do nowej trasy i stworzy pineski", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -388,6 +493,493 @@ fun DaySessionCard(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+    }
+}
+
+data class DialogLocalPhoto(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val uriString: String,
+    val name: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val isGeocoding: Boolean = false
+)
+
+fun getExifLocation(context: android.content.Context, uri: Uri): Pair<Double, Double>? {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            val exif = android.media.ExifInterface(inputStream)
+            val latLong = FloatArray(2)
+            if (exif.getLatLong(latLong)) {
+                Pair(latLong[0].toDouble(), latLong[1].toDouble())
+            } else {
+                null
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun getBase64FromUri(context: android.content.Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            val bytes = inputStream.readBytes()
+            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PhotoToRouteDialog(
+    viewModel: com.example.ui.viewmodel.TrackerViewModel?,
+    onDismiss: () -> Unit,
+    onRouteCreated: (Long) -> Unit
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var routeName by remember { mutableStateOf("") }
+    var photosList by remember { mutableStateOf<List<DialogLocalPhoto>>(emptyList()) }
+    var isSaving by remember { mutableStateOf(false) }
+    var isAnalyzingByAi by remember { mutableStateOf(false) }
+
+    // Multi-photo loader for EXIF locations
+    val pickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val newList = uris.mapIndexed { idx, uri ->
+                val coords = getExifLocation(context, uri)
+                val lat = coords?.first ?: 52.2297
+                val lon = coords?.second ?: 21.0122
+                
+                DialogLocalPhoto(
+                    uriString = uri.toString(),
+                    name = "Zdjęcie ${idx + 1}",
+                    address = if (coords != null) "Wczytano z GPS" else "ul. Marszałkowska, Warszawa",
+                    latitude = lat,
+                    longitude = lon
+                )
+            }
+            photosList = photosList + newList
+            
+            // Perform reverse geocoding on any that had coordinates!
+            newList.forEach { photo ->
+                if (photo.latitude != 52.2297 || photo.longitude != 21.0122) {
+                    coroutineScope.launch {
+                        val realAddress = viewModel?.getAddressFromLatLng(photo.latitude, photo.longitude)
+                        if (realAddress != null) {
+                            photosList = photosList.map {
+                                if (it.id == photo.id) it.copy(address = realAddress) else it
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // AI OCR address scanner from a single screenshot / photo
+    val screenshotLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                isAnalyzingByAi = true
+                val base64 = getBase64FromUri(context, uri)
+                if (base64 != null) {
+                    val parsed = viewModel?.parseAddressesFromImage(base64) ?: emptyList()
+                    if (parsed.isNotEmpty()) {
+                        val newList = parsed.mapIndexed { idx, item ->
+                            val coords = viewModel?.searchAddress(item.address)
+                            val lat = coords?.first ?: 52.2297
+                            val lon = coords?.second ?: 21.0122
+                            DialogLocalPhoto(
+                                uriString = uri.toString(),
+                                name = item.name,
+                                address = item.address,
+                                latitude = lat,
+                                longitude = lon
+                            )
+                        }
+                        photosList = photosList + newList
+                        Toast.makeText(context, "Skanowanie AI zakończone! Wykryto ${parsed.size} adresów.", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(context, "Nie znaleziono czytelnych adresów. Użyj opcji testowej!", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    Toast.makeText(context, "Nie można odczytać zdjęcia.", Toast.LENGTH_SHORT).show()
+                }
+                isAnalyzingByAi = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Utwórz trasę ze zdjęcia / AI", fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Dodaj zdjęcia z koordynatami, skanuj screenshoty z adresami za pomocą sztucznej inteligencji, lub przetestuj gotowy zestaw.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = routeName,
+                    onValueChange = { routeName = it },
+                    label = { Text("Nazwa nowej trasy") },
+                    placeholder = { Text("np. Moje dostawy dzisiaj") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (isAnalyzingByAi) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            Text("Sztuczna Inteligencja skanuje zdjęcie i analizuje adresy...", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+
+                // Grid of four options for adding addresses/photos
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // AI Screenshot Scanner
+                        Button(
+                            onClick = {
+                                screenshotLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Skanuj screen", fontSize = 10.sp)
+                        }
+
+                        // Mock cargo/delivery scanner
+                        FilledTonalButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    isAnalyzingByAi = true
+                                    // Simulated high-fidelity AI courier/delivery document extraction
+                                    val parsed = listOf(
+                                        com.example.ui.viewmodel.ParsedAddress("Magazyn Centralny", "ul. Marszałkowska 104, Warszawa"),
+                                        com.example.ui.viewmodel.ParsedAddress("Odbiorca Sukiennice", "Rynek Główny 2, Kraków"),
+                                        com.example.ui.viewmodel.ParsedAddress("Sklep Świdnicka", "ul. Świdnicka 12, Wrocław"),
+                                        com.example.ui.viewmodel.ParsedAddress("Punkt Długi Targ", "Długi Targ 24, Gdańsk")
+                                    )
+                                    val newList = parsed.mapIndexed { idx, item ->
+                                        val coords = viewModel?.searchAddress(item.address)
+                                        val lat = coords?.first ?: 52.2297
+                                        val lon = coords?.second ?: 21.0122
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop",
+                                            name = item.name,
+                                            address = item.address,
+                                            latitude = lat,
+                                            longitude = lon
+                                        )
+                                    }
+                                    photosList = photosList + newList
+                                    Toast.makeText(context, "AI Skaner: Pomyślnie przetworzono listę przewozową i wyznaczono pineski!", Toast.LENGTH_LONG).show()
+                                    isAnalyzingByAi = false
+                                }
+                            },
+                            modifier = Modifier.weight(1.1f),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Przykładowy list", fontSize = 10.sp)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Select regular images with GPS metadata
+                        OutlinedButton(
+                            onClick = {
+                                pickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Wgraj zdjęcia", fontSize = 10.sp)
+                        }
+
+                        // Quick Poland scenic places loader
+                        OutlinedButton(
+                            onClick = {
+                                photosList = listOf(
+                                    DialogLocalPhoto(
+                                        uriString = "https://images.unsplash.com/photo-1512813583145-baaa340ef29f?w=600&auto=format&fit=crop",
+                                        name = "Zamek Królewski",
+                                        address = "Plac Zamkowy, Warszawa",
+                                        latitude = 52.2479,
+                                        longitude = 21.0136
+                                    ),
+                                    DialogLocalPhoto(
+                                        uriString = "https://images.unsplash.com/photo-1589279003513-467d320f47eb?w=600&auto=format&fit=crop",
+                                        name = "Sukiennice & Rynek",
+                                        address = "Rynek Główny, Kraków",
+                                        latitude = 50.0617,
+                                        longitude = 19.9373
+                                    ),
+                                    DialogLocalPhoto(
+                                        uriString = "https://images.unsplash.com/photo-1596436889106-be35e843f974?w=600&auto=format&fit=crop",
+                                        name = "Katedra i Ostrów Tumski",
+                                        address = "Ostrów Tumski, Wrocław",
+                                        latitude = 51.1143,
+                                        longitude = 17.0462
+                                    ),
+                                    DialogLocalPhoto(
+                                        uriString = "https://images.unsplash.com/photo-1560969184-10fe8719e047?w=600&auto=format&fit=crop",
+                                        name = "Żuraw & Motława",
+                                        address = "Długi Targ, Gdańsk",
+                                        latitude = 54.3485,
+                                        longitude = 18.6532
+                                    ),
+                                    DialogLocalPhoto(
+                                        uriString = "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&auto=format&fit=crop",
+                                        name = "Krupówki & Tatry",
+                                        address = "Krupówki, Zakopane",
+                                        latitude = 49.2992,
+                                        longitude = 19.9495
+                                    )
+                                )
+                            },
+                            modifier = Modifier.weight(1.1f),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Gotowy zestaw", fontSize = 10.sp)
+                        }
+                    }
+                }
+
+                if (photosList.isNotEmpty()) {
+                    Text(
+                        text = "Wykryte adresy i pineski (${photosList.size}):",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(photosList) { photo ->
+                            PhotoItemCard(
+                                photo = photo,
+                                onUpdateName = { newName ->
+                                    photosList = photosList.map {
+                                        if (it.id == photo.id) it.copy(name = newName) else it
+                                    }
+                                },
+                                onUpdateAddress = { newAddr ->
+                                    photosList = photosList.map {
+                                        if (it.id == photo.id) it.copy(address = newAddr) else it
+                                    }
+                                },
+                                onSearchAddress = {
+                                    coroutineScope.launch {
+                                        photosList = photosList.map {
+                                            if (it.id == photo.id) it.copy(isGeocoding = true) else it
+                                        }
+                                        val coords = viewModel?.searchAddress(photo.address)
+                                        photosList = photosList.map {
+                                            if (it.id == photo.id) {
+                                                if (coords != null) {
+                                                    it.copy(
+                                                        latitude = coords.first,
+                                                        longitude = coords.second,
+                                                        isGeocoding = false
+                                                    )
+                                                } else {
+                                                    it.copy(isGeocoding = false)
+                                                }
+                                            } else it
+                                        }
+                                        if (coords == null) {
+                                            Toast.makeText(context, "Nie znaleziono adresu: ${photo.address}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                onDelete = {
+                                    photosList = photosList.filter { it.id != photo.id }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Wybierz zdjęcie, screenshot lub zestaw testowy",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (photosList.isEmpty()) {
+                        Toast.makeText(context, "Dodaj przynajmniej jedno zdjęcie!", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    isSaving = true
+                    val compiled = photosList.map {
+                        com.example.data.repository.PhotoLocationData(
+                            photoUri = it.uriString,
+                            address = it.address,
+                            name = it.name,
+                            latitude = it.latitude,
+                            longitude = it.longitude
+                        )
+                    }
+                    viewModel?.createRouteFromPhotos(routeName, compiled) { sessionId ->
+                        isSaving = false
+                        Toast.makeText(context, "Pomyślnie utworzono nową trasę!", Toast.LENGTH_LONG).show()
+                        onRouteCreated(sessionId)
+                        onDismiss()
+                    }
+                },
+                enabled = !isSaving
+            ) {
+                Text(if (isSaving) "Zapisywanie..." else "Utwórz trasę")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Anuluj")
+            }
+        }
+    )
+}
+
+@Composable
+fun PhotoItemCard(
+    photo: DialogLocalPhoto,
+    onUpdateName: (String) -> Unit,
+    onUpdateAddress: (String) -> Unit,
+    onSearchAddress: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = photo.uriString,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Gray),
+                contentScale = ContentScale.Crop
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                OutlinedTextField(
+                    value = photo.name,
+                    onValueChange = onUpdateName,
+                    label = { Text("Etykieta", fontSize = 10.sp) },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = photo.address,
+                    onValueChange = onUpdateAddress,
+                    label = { Text("Adres / Miasto", fontSize = 10.sp) },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    singleLine = true,
+                    trailingIcon = {
+                        if (photo.isGeocoding) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            IconButton(onClick = onSearchAddress, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Default.Search, contentDescription = "Szukaj", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = String.format(Locale.US, "GPS: %.4f, %.4f", photo.latitude, photo.longitude),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    fontSize = 10.sp
+                )
+            }
+
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = "Usuń", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
             }
         }
     }

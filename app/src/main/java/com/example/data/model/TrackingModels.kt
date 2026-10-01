@@ -125,6 +125,8 @@ sealed interface TimelineEvent {
 
 data class LiveTrackingState(
     val isTrackingActive: Boolean = false,
+    val isPaused: Boolean = false,
+    val pauseStartTimeMillis: Long? = null,
     val currentSessionId: Long? = null,
     val currentLatitude: Double? = null,
     val currentLongitude: Double? = null,

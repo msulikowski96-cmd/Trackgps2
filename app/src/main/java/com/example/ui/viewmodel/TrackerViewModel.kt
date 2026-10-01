@@ -11,6 +11,7 @@ import com.example.data.model.TimelineEvent
 import com.example.data.model.TransportMode
 import com.example.data.model.TripEntity
 import com.example.data.repository.TrackingRepository
+import com.example.service.FloatingBarService
 import com.example.service.LocationTrackingService
 import com.example.service.TrackingServiceController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,9 +20,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class ParsedAddress(
+    val name: String,
+    val address: String
+)
 
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -71,6 +85,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     private val _todayPlaces = MutableStateFlow<List<PlaceEntity>>(emptyList())
     val todayPlaces: StateFlow<List<PlaceEntity>> = _todayPlaces.asStateFlow()
+
+    // Floating Overlay Bar State
+    val isFloatingBarRunning: StateFlow<Boolean> = FloatingBarService.isRunning
 
     private val _todayTrips = MutableStateFlow<List<TripEntity>>(emptyList())
     val todayTrips: StateFlow<List<TripEntity>> = _todayTrips.asStateFlow()
@@ -130,6 +147,75 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun stopTracking() {
         TrackingServiceController.stopService(getApplication())
+    }
+
+    fun pauseTracking() {
+        TrackingServiceController.pauseService(getApplication())
+    }
+
+    fun resumeTracking() {
+        TrackingServiceController.resumeService(getApplication())
+    }
+
+    fun togglePauseTracking() {
+        if (liveState.value.isPaused) {
+            resumeTracking()
+        } else {
+            pauseTracking()
+        }
+    }
+
+    fun startFloatingBar() {
+        FloatingBarService.start(getApplication())
+    }
+
+    fun stopFloatingBar() {
+        FloatingBarService.stop(getApplication())
+    }
+
+    fun toggleFloatingBar() {
+        val app = getApplication<Application>()
+        if (FloatingBarService.isRunning.value) {
+            FloatingBarService.stop(app)
+        } else {
+            FloatingBarService.start(app)
+        }
+    }
+
+    fun markCurrentPoint(
+        name: String,
+        category: String = "Punkt na trasie",
+        note: String = "",
+        pauseAfterSaving: Boolean = false
+    ) {
+        viewModelScope.launch {
+            val curState = liveState.value
+            val lat = curState.currentLatitude ?: 52.2297
+            val lon = curState.currentLongitude ?: 21.0122
+
+            val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
+            repository.markPointOnRoute(
+                sessionId = session.id,
+                name = name,
+                category = category,
+                note = note,
+                latitude = lat,
+                longitude = lon,
+                isPausedStop = pauseAfterSaving || curState.isPaused
+            )
+
+            val updatedPlaces = repository.dao.getPlacesForSessionSync(session.id)
+            _todayPlaces.value = updatedPlaces
+
+            if (_selectedSession.value?.id == session.id) {
+                _selectedPlaces.value = updatedPlaces
+                updateTimeline()
+            }
+
+            if (pauseAfterSaving && !curState.isPaused && curState.isTrackingActive) {
+                pauseTracking()
+            }
+        }
     }
 
     fun simulateMovementStep() {
@@ -306,6 +392,143 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             h > 0 && m > 0 -> "${h}h ${m}m"
             h > 0 -> "${h}h"
             else -> "${m} min"
+        }
+    }
+
+    suspend fun searchAddress(query: String): Pair<Double, Double>? {
+        return repository.geocoder.searchAddress(query)
+    }
+
+    suspend fun getAddressFromLatLng(latitude: Double, longitude: Double): String {
+        return repository.geocoder.getPlaceName(latitude, longitude)
+    }
+
+    fun createRouteFromPhotos(
+        dateLabel: String,
+        photos: List<com.example.data.repository.PhotoLocationData>,
+        onComplete: (Long) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sessionId = repository.createSessionFromPhotos(dateLabel, photos)
+            selectSession(sessionId)
+            onComplete(sessionId)
+        }
+    }
+
+    suspend fun parseAddressesFromImage(base64Image: String): List<ParsedAddress> = withContext(Dispatchers.IO) {
+        val apiKey = com.example.BuildConfig.GEMINI_API_KEY
+        if (apiKey.isBlank()) {
+            return@withContext emptyList()
+        }
+
+        val prompt = "Extract all physical addresses and their descriptive titles from this image. " +
+                "Return a JSON array of objects. Each object must have a 'name' field " +
+                "(descriptive name of the location/client, e.g., 'Magazyn A', 'Klient 1') and an 'address' field (full physical address with street name, number and city, e.g., 'ul. Floriańska 12, Kraków'). " +
+                "Do not include markdown format backticks, format response strictly as a JSON array."
+
+        val requestJson = JSONObject().apply {
+            put("contents", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", prompt)
+                        })
+                        put(JSONObject().apply {
+                            put("inlineData", JSONObject().apply {
+                                put("mimeType", "image/jpeg")
+                                put("data", base64Image)
+                            })
+                        })
+                    })
+                })
+            })
+            put("generationConfig", JSONObject().apply {
+                put("responseMimeType", "application/json")
+            })
+        }
+
+        val requestBody = RequestBody.create(
+            "application/json".toMediaTypeOrNull(),
+            requestJson.toString()
+        )
+
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            .post(requestBody)
+            .build()
+
+        val list = mutableListOf<ParsedAddress>()
+        try {
+            val client = OkHttpClient.Builder()
+                .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (!body.isNullOrBlank()) {
+                        val jsonResponse = JSONObject(body)
+                        val candidates = jsonResponse.optJSONArray("candidates")
+                        val firstCandidate = candidates?.optJSONObject(0)
+                        val content = firstCandidate?.optJSONObject("content")
+                        val parts = content?.optJSONArray("parts")
+                        val firstPart = parts?.optJSONObject(0)
+                        val text = firstPart?.optString("text")
+
+                        if (!text.isNullOrBlank()) {
+                            val array = JSONArray(text)
+                            for (i in 0 until array.length()) {
+                                val obj = array.getJSONObject(i)
+                                val name = obj.optString("name", "Punkt ${i + 1}")
+                                val address = obj.optString("address", "")
+                                if (address.isNotBlank()) {
+                                    list.add(ParsedAddress(name, address))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Gemini OCR address parse failed: ${e.message}")
+        }
+        list
+    }
+
+    fun activateRoute(sessionId: Long) {
+        viewModelScope.launch {
+            val todaySession = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
+            val sourcePlaces = repository.getPlacesForSessionSync(sessionId)
+            
+            // Extract helper directly from view model context or standard logic
+            fun cleanAddressDetailsLocal(addressDetails: String?): String {
+                if (addressDetails == null) return ""
+                if (addressDetails.startsWith("[Zdjęcie: ")) {
+                    val endIndex = addressDetails.indexOf("]")
+                    if (endIndex != -1) {
+                        return addressDetails.substring(endIndex + 1).trim()
+                    }
+                }
+                return addressDetails
+            }
+
+            sourcePlaces.forEach { place ->
+                repository.addCustomWaypoint(
+                    sessionId = todaySession.id,
+                    name = place.placeName,
+                    category = "Punkt z trasy",
+                    note = cleanAddressDetailsLocal(place.addressDetails),
+                    latitude = place.latitude,
+                    longitude = place.longitude
+                )
+            }
+            
+            val updatedPlaces = repository.dao.getPlacesForSessionSync(todaySession.id)
+            _todayPlaces.value = updatedPlaces
+            
+            // Start the location tracking service!
+            startTracking()
         }
     }
 }

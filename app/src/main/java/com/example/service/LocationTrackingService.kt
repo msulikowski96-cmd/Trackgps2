@@ -47,6 +47,8 @@ class LocationTrackingService : Service() {
     companion object {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_PAUSE = "ACTION_PAUSE"
+        const val ACTION_RESUME = "ACTION_RESUME"
         const val ACTION_SIMULATE_STEP = "ACTION_SIMULATE_STEP"
         const val ACTION_TOGGLE_AUTO_SIMULATION = "ACTION_TOGGLE_AUTO_SIMULATION"
 
@@ -71,6 +73,7 @@ class LocationTrackingService : Service() {
 
     private var currentSessionId: Long? = null
     private var isTracking = false
+    private var isPaused = false
     private var lastLocation: Location? = null
     private var stationaryAnchor: Location? = null
     private var isStationaryState: Boolean = true
@@ -91,6 +94,14 @@ class LocationTrackingService : Service() {
                 }
             }
         }
+
+        serviceScope.launch {
+            _liveState.collect { state ->
+                try {
+                    TrackingAppWidgetProvider.updateAllWidgets(applicationContext, state)
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -103,6 +114,12 @@ class LocationTrackingService : Service() {
             ACTION_STOP -> {
                 stopTracking()
             }
+            ACTION_PAUSE -> {
+                pauseTracking()
+            }
+            ACTION_RESUME -> {
+                resumeTracking()
+            }
             ACTION_SIMULATE_STEP -> {
                 simulateStep()
             }
@@ -113,9 +130,47 @@ class LocationTrackingService : Service() {
         return START_STICKY
     }
 
+    private fun pauseTracking() {
+        if (!isTracking || isPaused) return
+        isPaused = true
+        isStationaryState = true
+        val now = System.currentTimeMillis()
+        _liveState.update {
+            it.copy(
+                isPaused = true,
+                currentSpeedKmh = 0.0,
+                pauseStartTimeMillis = now
+            )
+        }
+        updateNotification(
+            distMeters = _liveState.value.totalDistanceMeters,
+            durationMillis = _liveState.value.trackingDurationMillis,
+            speedKmh = 0.0
+        )
+    }
+
+    private fun resumeTracking() {
+        if (!isTracking || !isPaused) return
+        isPaused = false
+        stationaryAnchor = lastLocation
+        stationaryCounterSeconds = 0
+        _liveState.update {
+            it.copy(
+                isPaused = false,
+                pauseStartTimeMillis = null
+            )
+        }
+        updateNotification(
+            distMeters = _liveState.value.totalDistanceMeters,
+            durationMillis = _liveState.value.trackingDurationMillis,
+            speedKmh = _liveState.value.currentSpeedKmh
+        )
+    }
+
     private fun startTracking() {
         if (isTracking) return
         isTracking = true
+        isPaused = false
 
         acquireWakeLock()
 
@@ -189,6 +244,8 @@ class LocationTrackingService : Service() {
             _liveState.update {
                 it.copy(
                     isTrackingActive = false,
+                    isPaused = false,
+                    pauseStartTimeMillis = null,
                     isAutoSimulating = false,
                     currentSpeedKmh = 0.0
                 )
@@ -228,19 +285,28 @@ class LocationTrackingService : Service() {
         tickerJob = serviceScope.launch {
             while (isActive && isTracking) {
                 delay(1000L)
-                val start = _liveState.value.startTimeMillis ?: System.currentTimeMillis()
-                val duration = System.currentTimeMillis() - start
+                if (!isPaused) {
+                    val start = _liveState.value.startTimeMillis ?: System.currentTimeMillis()
+                    val duration = System.currentTimeMillis() - start
 
-                _liveState.update {
-                    it.copy(trackingDurationMillis = duration)
-                }
+                    _liveState.update {
+                        it.copy(trackingDurationMillis = duration)
+                    }
 
-                // Periodically update notification text every few seconds
-                if ((duration / 1000) % 3 == 0L) {
+                    // Periodically update notification text every few seconds
+                    if ((duration / 1000) % 3 == 0L) {
+                        updateNotification(
+                            distMeters = _liveState.value.totalDistanceMeters,
+                            durationMillis = duration,
+                            speedKmh = _liveState.value.currentSpeedKmh
+                        )
+                    }
+                } else {
+                    // Trasa wstrzymana
                     updateNotification(
                         distMeters = _liveState.value.totalDistanceMeters,
-                        durationMillis = duration,
-                        speedKmh = _liveState.value.currentSpeedKmh
+                        durationMillis = _liveState.value.trackingDurationMillis,
+                        speedKmh = 0.0
                     )
                 }
 
@@ -296,6 +362,22 @@ class LocationTrackingService : Service() {
     private fun handleNewLocation(location: Location) {
         val sessionId = currentSessionId ?: return
         val now = System.currentTimeMillis()
+
+        // 0. Gdy trasa jest wstrzymana (pauza): aktualizujemy jedynie pozycję dla mapy, bez zapisu do bazy i bez naliczania km
+        if (isPaused) {
+            _liveState.update { current ->
+                current.copy(
+                    currentLatitude = location.latitude,
+                    currentLongitude = location.longitude,
+                    currentAccuracy = location.accuracy,
+                    currentSpeedKmh = 0.0,
+                    currentBearing = location.bearing,
+                    currentAltitude = if (location.hasAltitude()) location.altitude else null,
+                    lastUpdateMillis = now
+                )
+            }
+            return
+        }
 
         // 1. Filtr dokładności GPS: odrzucenie punktów o niepewności > 35m (np. skoki sieci komórkowej/WiFi)
         if (location.hasAccuracy() && location.accuracy > 35.0f) {
@@ -441,6 +523,7 @@ class LocationTrackingService : Service() {
     private var streetSegmentProgress = 0.0
 
     private fun simulateStep() {
+        if (isPaused) return
         val sessionId = currentSessionId
         if (sessionId == null) {
             startTracking()
@@ -591,16 +674,34 @@ class LocationTrackingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val pauseOrResumeIntent = Intent(this, LocationTrackingService::class.java).apply {
+            action = if (isPaused) ACTION_RESUME else ACTION_PAUSE
+        }
+        val pauseOrResumePendingIntent = PendingIntent.getService(
+            this,
+            2,
+            pauseOrResumeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val displayTitle = if (isPaused) "Trasa wstrzymana (PAUZA)" else title
+        val displayText = if (isPaused) "Pauza • $text" else text
+
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(displayTitle)
+            .setContentText(displayText)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(
-                android.R.drawable.ic_media_pause,
+                if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (isPaused) "Wznów" else "Pauza",
+                pauseOrResumePendingIntent
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
                 "Zatrzymaj",
                 stopPendingIntent
             )

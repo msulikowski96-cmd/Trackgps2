@@ -24,6 +24,20 @@ object TrackingServiceController {
         context.startService(intent)
     }
 
+    fun pauseService(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_PAUSE
+        }
+        context.startService(intent)
+    }
+
+    fun resumeService(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_RESUME
+        }
+        context.startService(intent)
+    }
+
     fun simulateStep(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_SIMULATE_STEP
