@@ -128,6 +128,7 @@ fun MainAppContent(
     val selectedPlaces by viewModel.selectedPlaces.collectAsStateWithLifecycle()
     val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
     val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
+    val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
 
     // Permissions launcher
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -238,6 +239,12 @@ fun MainAppContent(
                 viewModel.activateRoute(sessionId)
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
+            },
+            onAddBatchWaypoints = { sessionId, points ->
+                viewModel.addBatchWaypoints(sessionId, points)
+            },
+            onGeocodeAddress = { query ->
+                viewModel.searchAddress(query)
             }
         )
     } else {
@@ -288,6 +295,7 @@ fun MainAppContent(
                             todayTrips = todayTrips,
                             activeSession = currentTodaySession,
                             isFloatingBarActive = isFloatingBarActive,
+                            navigationState = navigationState,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
                             onPauseClick = { viewModel.pauseTracking() },
@@ -306,6 +314,34 @@ fun MainAppContent(
                             },
                             onUpdatePlaceName = { placeId, newName ->
                                 viewModel.updatePlaceName(placeId, newName)
+                            },
+                            onNextStop = { viewModel.nextStop() },
+                            onPrevStop = { viewModel.prevStop() },
+                            onSelectStop = { viewModel.selectStop(it) },
+                            onStopRouteGuidance = { viewModel.stopRouteGuidance() },
+                            onReoptimizeRoute = {
+                                viewModel.reoptimizeRemainingStops { res ->
+                                    if (res != null) {
+                                        android.widget.Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(java.util.Locale.getDefault(), "%.1f km", res.distanceSavedMeters / 1000.0)}", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        android.widget.Toast.makeText(context, "Trasa jest już optymalna.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onOpenExternalMap = { lat, lon, label ->
+                                try {
+                                    val uri = Uri.parse("google.navigation:q=$lat,$lon&mode=d")
+                                    val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                        setPackage("com.google.android.apps.maps")
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    context.startActivity(mapIntent)
+                                } catch (_: Exception) {
+                                    val fallbackUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                    })
+                                }
                             }
                         )
                     }
@@ -315,6 +351,11 @@ fun MainAppContent(
                             viewModel = viewModel,
                             onSessionClick = { sessionId ->
                                 viewModel.selectSession(sessionId)
+                            },
+                            onStartNavigatingSession = { sessionId ->
+                                viewModel.activateRoute(sessionId)
+                                viewModel.selectSession(null)
+                                currentTab = MainTab.HOME
                             },
                             onDeleteSession = { sessionId ->
                                 viewModel.deleteSession(sessionId)

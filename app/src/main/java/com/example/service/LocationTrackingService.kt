@@ -605,8 +605,8 @@ class LocationTrackingService : Service() {
     }
 
     private fun startForegroundNotification(title: String, text: String) {
+        val notification = buildNotification(title, text)
         try {
-            val notification = buildNotification(title, text)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val hasFine = ContextCompat.checkSelfPermission(
                     this,
@@ -618,12 +618,17 @@ class LocationTrackingService : Service() {
                 ) == PackageManager.PERMISSION_GRANTED
 
                 if (hasFine || hasCoarse) {
-                    ServiceCompat.startForeground(
-                        this,
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                    )
+                    try {
+                        ServiceCompat.startForeground(
+                            this,
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                        )
+                    } catch (sec: SecurityException) {
+                        Log.w("LocationTrackingService", "SecurityException starting FGS with type location, falling back to standard startForeground", sec)
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
@@ -631,7 +636,11 @@ class LocationTrackingService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (e: Exception) {
-            Log.e("LocationTrackingService", "Failed to start foreground service", e)
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (inner: Exception) {
+                Log.e("LocationTrackingService", "Failed to start foreground service", inner)
+            }
         }
     }
 

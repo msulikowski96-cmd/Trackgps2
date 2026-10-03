@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsWalk
@@ -46,6 +48,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -129,12 +132,35 @@ fun DayDetailScreen(
     onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> },
     onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
-    onStartRoute: (Long) -> Unit = {}
+    onStartRoute: (Long) -> Unit = {},
+    onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>) -> Unit)? = null,
+    onGeocodeAddress: (suspend (String) -> Pair<Double, Double>?)? = null,
+    onOptimizeRoute: ((sessionId: Long) -> Unit)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showAddWaypointDialog by remember { mutableStateOf(false) }
+    var showPasteAddressesDialog by remember { mutableStateOf(false) }
     var showOdometerDialog by remember { mutableStateOf(false) }
+
+    if (showPasteAddressesDialog) {
+        com.example.ui.components.PasteAddressesDialog(
+            isCreatingNewRoute = false,
+            titleText = "Wklej adresy do tego dnia",
+            confirmButtonLabel = "Wstaw punkty do dnia",
+            onDismiss = { showPasteAddressesDialog = false },
+            onGeocodeAddress = { addr ->
+                onGeocodeAddress?.invoke(addr)
+            },
+            onConfirmPoints = { points, _, startNavigation ->
+                showPasteAddressesDialog = false
+                onAddBatchWaypoints?.invoke(session.id, points)
+                if (startNavigation) {
+                    onStartRoute(session.id)
+                }
+            }
+        )
+    }
 
     val tabs = listOf("Oś czasu", "Wykres i Profil", "Podróże (${trips.size})", "Miejsca (${places.size})")
 
@@ -224,22 +250,43 @@ fun DayDetailScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                "Dodaj pineski do dzisiejszego śledzenia GPS i zacznij jazdę",
+                                "Optymalne prowadzenie punkt po punkcie z nawigacją i pineskami GPS",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Button(
-                            onClick = { onStartRoute(session.id) },
-                            shape = RoundedCornerShape(10.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
-                                contentDescription = "Rozpocznij"
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Rozpocznij")
+                            Button(
+                                onClick = { onStartRoute(session.id) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
+                                    contentDescription = "Rozpocznij"
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Nawiguj", fontWeight = FontWeight.Bold)
+                            }
+
+                            if (places.size > 2) {
+                                FilledTonalButton(
+                                    onClick = { onOptimizeRoute?.invoke(session.id) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Route,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Optymalizuj (TSP)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -480,22 +527,66 @@ fun DayDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = { showAddWaypointDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("add_place_button"),
-                                shape = RoundedCornerShape(12.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AddLocationAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Dodaj własny punkt / notatkę", fontWeight = FontWeight.SemiBold)
+                                OutlinedButton(
+                                    onClick = { showAddWaypointDialog = true },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("add_place_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddLocationAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Dodaj punkt", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                }
+
+                                Button(
+                                    onClick = { showPasteAddressesDialog = true },
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .testTag("paste_places_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentPaste,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Wklej listę adresów", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                }
+                            }
+
+                            if (places.size > 2) {
+                                FilledTonalButton(
+                                    onClick = { onOptimizeRoute?.invoke(session.id) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Route,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "Optymalizuj kolejność punktów (najkrótsza trasa)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

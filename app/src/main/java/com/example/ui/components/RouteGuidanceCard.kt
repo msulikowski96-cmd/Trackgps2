@@ -1,0 +1,495 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.PlaceEntity
+import java.util.Locale
+
+/**
+ * Płynne otwieranie nawigacji zewnętrznej (Google Maps, Waze, Auto) dla danego punktu.
+ */
+fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String) {
+    try {
+        val uri = Uri.parse("google.navigation:q=$lat,$lon&mode=d")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+        } else {
+            val genericUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")
+            val genericIntent = Intent(Intent.ACTION_VIEW, genericUri)
+            context.startActivity(genericIntent)
+        }
+    } catch (e: Exception) {
+        try {
+            val webUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lon")
+            context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+        } catch (ex: Exception) {
+            Toast.makeText(context, "Brak aplikacji map w systemie.", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/**
+ * Karta Aktywnego Prowadzenia Nawigacyjnego Punkt po Punkcie (HUD).
+ */
+@Composable
+fun RouteGuidanceCard(
+    modifier: Modifier = Modifier,
+    targetPlace: PlaceEntity,
+    currentIndex: Int,
+    totalStops: Int,
+    distanceMeters: Double,
+    bearingToTarget: Float,
+    currentBearing: Float,
+    allStops: List<PlaceEntity>,
+    completedIds: Set<Long>,
+    onNextStop: () -> Unit,
+    onPrevStop: () -> Unit,
+    onSelectStop: (Int) -> Unit,
+    onFinishGuidance: () -> Unit
+) {
+    val context = LocalContext.current
+    var isListExpanded by remember { mutableStateOf(false) }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "targetPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+
+    // Odległość w czytelnym formacie
+    val distanceFormatted = if (distanceMeters < 1000) {
+        String.format(Locale.getDefault(), "%.0f m", distanceMeters)
+    } else {
+        String.format(Locale.getDefault(), "%.1f km", distanceMeters / 1000.0)
+    }
+
+    // Szacowany czas dojazdu (zakładając średnią prędkość 40 km/h w ruchu mieszanym)
+    val etaMinutes = ((distanceMeters / 1000.0) / 40.0 * 60.0).toInt().coerceAtLeast(1)
+
+    // Oczyszczony adres
+    val cleanAddress = targetPlace.addressDetails?.let {
+        if (it.startsWith("[Zdjęcie: ")) {
+            val endIdx = it.indexOf("]")
+            if (endIdx != -1) it.substring(endIdx + 1).trim() else it
+        } else it
+    } ?: "Współrzędne docelowe"
+
+    // Kąt strzałki kierunkowej względem kierunku poruszania się
+    val relativeAngle = (bearingToTarget - currentBearing + 360) % 360
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("route_guidance_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF0F172A) // Głęboki granat kokpitu
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Nagłówek statusu nawigacji
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(Color(0xFF38BDF8).copy(alpha = pulseAlpha), CircleShape)
+                    )
+                    Text(
+                        text = "NAWIGACJA: PUNKT ${currentIndex + 1} Z $totalStops",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF38BDF8),
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = { isListExpanded = !isListExpanded },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isListExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Lista punktów",
+                            tint = Color(0xFF94A3B8),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onFinishGuidance,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Zakończ",
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            // Główny panel docelowy: Tytuł, adres i wskaźnik odległości
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = targetPlace.placeName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = Color(0xFF38BDF8),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = cleanAddress,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFCBD5E1),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Wskaźnik odległości i strzałka azymutu
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1E293B)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = distanceFormatted,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFF4ADE80)
+                            )
+                            Text(
+                                text = "ok. $etaMinutes min",
+                                fontSize = 11.sp,
+                                color = Color(0xFF94A3B8),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        // Obracająca się strzałka nawigacyjna wskazująca kierunek do punktu
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(Color(0xFF0284C7).copy(alpha = 0.25f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Navigation,
+                                contentDescription = "Kierunek",
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(relativeAngle)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Przyciski akcji: [Nawiguj w Google Maps] oraz [Osiągnięto / Następny]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Przycisk poprzedni (jeśli nie pierwszy)
+                if (currentIndex > 0) {
+                    IconButton(
+                        onClick = onPrevStop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipPrevious,
+                            contentDescription = "Poprzedni",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                // Otwórz w Google Maps / aplikacji nawigacyjnej
+                Button(
+                    onClick = {
+                        openNavigationInExternalApp(
+                            context = context,
+                            lat = targetPlace.latitude,
+                            lon = targetPlace.longitude,
+                            label = targetPlace.placeName
+                        )
+                    },
+                    modifier = Modifier.weight(1.1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2563EB)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Nawiguj", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Następny punkt / Dotarłem
+                Button(
+                    onClick = onNextStop,
+                    modifier = Modifier.weight(1.3f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF10B981)
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (currentIndex == totalStops - 1) Icons.Default.Check else Icons.Default.SkipNext,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (currentIndex == totalStops - 1) "Dotarłem (Koniec)" else "Następny cel",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Rozwijana lista wszystkich punktów z ich stanami (Osiągnięty / W drodze / Oczekuje)
+            AnimatedVisibility(visible = isListExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Kolejność trasy (${allStops.size} punktów):",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF94A3B8)
+                    )
+
+                    allStops.forEachIndexed { index, place ->
+                        val isCurrent = index == currentIndex
+                        val isDone = completedIds.contains(place.id) || index < currentIndex
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectStop(index) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = when {
+                                isCurrent -> Color(0xFF0284C7).copy(alpha = 0.25f)
+                                isDone -> Color(0xFF064E3B).copy(alpha = 0.25f)
+                                else -> Color(0xFF1E293B).copy(alpha = 0.6f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .background(
+                                                when {
+                                                    isCurrent -> Color(0xFF38BDF8)
+                                                    isDone -> Color(0xFF10B981)
+                                                    else -> Color(0xFF475569)
+                                                },
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isDone) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "${index + 1}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+
+                                    Column {
+                                        Text(
+                                            text = place.placeName,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 12.sp,
+                                            color = if (isCurrent) Color(0xFF38BDF8) else Color.White
+                                        )
+                                        place.addressDetails?.let {
+                                            Text(
+                                                text = it.replace(Regex("\\[Zdjęcie:.*?\\]"), "").trim(),
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF94A3B8),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (isCurrent) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = Color(0xFF38BDF8)
+                                    ) {
+                                        Text(
+                                            text = "TERAZ",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color(0xFF0F172A),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else if (isDone) {
+                                    Text(
+                                        text = "Zrobione",
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF10B981),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

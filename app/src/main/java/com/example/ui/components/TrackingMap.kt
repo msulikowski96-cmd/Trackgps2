@@ -146,6 +146,7 @@ fun TrackingMap(
     currentBearing: Float = 0f,
     isTrackingActive: Boolean = false,
     autoCenterOnCurrent: Boolean = true,
+    activeTargetPlaceId: Long? = null,
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
 ) {
     // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
@@ -451,32 +452,91 @@ fun TrackingMap(
                 )
             }
 
+            // Zaplanowana trasa łącząca kolejne punkty docelowe
+            if (places.size >= 2) {
+                val plannedPath = Path()
+                val firstP = project(places[0].latitude, places[0].longitude)
+                plannedPath.moveTo(firstP.x, firstP.y)
+                for (i in 1 until places.size) {
+                    val p = project(places[i].latitude, places[i].longitude)
+                    plannedPath.lineTo(p.x, p.y)
+                }
+                drawPath(
+                    path = plannedPath,
+                    color = Color(0xFF6366F1).copy(alpha = 0.65f),
+                    style = Stroke(
+                        width = 3.5f.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(20f, 15f), 0f)
+                    )
+                )
+            }
+
             // Znaczniki postojów (wyróżnione customowe pinezki dla postojów > 15 min)
+            val stopNumPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = 9.5f.dp.toPx()
+                textAlign = android.graphics.Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+
             stopPins.forEach { pin ->
                 val pinPos = project(pin.latitude, pin.longitude)
                 val isSelected = selectedStopPin?.id == pin.id
+                val isActiveTarget = (activeTargetPlaceId != null && pin.id == activeTargetPlaceId)
+                val orderIdx = places.indexOfFirst { it.id == pin.id }
+
+                if (isActiveTarget) {
+                    // Pulsujący beacon aktywnego celu nawigacji
+                    drawCircle(Color(0xFF38BDF8).copy(alpha = 0.35f), radius = 24.dp.toPx(), center = pinPos)
+                    drawCircle(Color(0xFF38BDF8), radius = 18.dp.toPx(), center = pinPos, style = Stroke(width = 3.dp.toPx()))
+                }
 
                 if (pin.isOver15Min) {
                     // Dedykowany, duży i charakterystyczny custom pin postoju > 15 minut
                     drawStopPin(
                         pinPos = pinPos,
                         durationMinutes = pin.durationMinutes,
-                        isSelected = isSelected,
+                        isSelected = isSelected || isActiveTarget,
                         isDarkTheme = (mapTheme == MapVisualTheme.DARK),
                         density = density
                     )
                 } else {
                     // Zwykły krótki postój / punkt POI
-                    val pinRadius = if (isSelected) 10.dp.toPx() else 7.5f.dp.toPx()
+                    val pinRadius = if (isSelected || isActiveTarget) 12.dp.toPx() else 9.5f.dp.toPx()
+                    val pinColor = if (isActiveTarget) Color(0xFF0284C7) else Color(0xFF8B5CF6)
                     drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = pinPos)
-                    drawCircle(Color(0xFF8B5CF6), radius = pinRadius, center = pinPos)
-                    drawCircle(Color.White, radius = pinRadius * 0.4f, center = pinPos)
+                    drawCircle(pinColor, radius = pinRadius, center = pinPos)
+                    if (orderIdx >= 0) {
+                        val numStr = "${orderIdx + 1}"
+                        val fm = stopNumPaint.fontMetrics
+                        val textY = pinPos.y - (fm.ascent + fm.descent) / 2f
+                        drawContext.canvas.nativeCanvas.drawText(numStr, pinPos.x, textY, stopNumPaint)
+                    } else {
+                        drawCircle(Color.White, radius = pinRadius * 0.4f, center = pinPos)
+                    }
                 }
             }
 
-            // Znacznik bieżącej pozycji GPS użytkownika
+            // Linia kierunkowa nawigacji do aktywnego celu
             val curLat = currentLatitude ?: points.lastOrNull()?.latitude
             val curLon = currentLongitude ?: points.lastOrNull()?.longitude
+            if (activeTargetPlaceId != null && curLat != null && curLon != null) {
+                val targetPin = stopPins.firstOrNull { it.id == activeTargetPlaceId }
+                if (targetPin != null) {
+                    val userPos = project(curLat, curLon)
+                    val targetPos = project(targetPin.latitude, targetPin.longitude)
+                    drawLine(
+                        color = Color(0xFF38BDF8),
+                        start = userPos,
+                        end = targetPos,
+                        strokeWidth = 3.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(25f, 15f), 0f)
+                    )
+                }
+            }
             if (curLat != null && curLon != null) {
                 val curPos = project(curLat, curLon)
 

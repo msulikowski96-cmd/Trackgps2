@@ -30,10 +30,12 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
@@ -83,11 +85,38 @@ fun HistoryScreen(
     sessions: List<DaySessionEntity>,
     viewModel: com.example.ui.viewmodel.TrackerViewModel? = null,
     onSessionClick: (Long) -> Unit,
+    onStartNavigatingSession: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit,
     onSeedSampleDay: () -> Unit
 ) {
     var sessionToDelete by remember { mutableStateOf<DaySessionEntity?>(null) }
     var showPhotoRouteDialog by remember { mutableStateOf(false) }
+    var showPasteAddressesDialog by remember { mutableStateOf(false) }
+
+    if (showPasteAddressesDialog) {
+        val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("pl", "PL"))
+        com.example.ui.components.PasteAddressesDialog(
+            initialRouteName = "Trasa z adresów (${dateFormat.format(java.util.Date())})",
+            isCreatingNewRoute = true,
+            titleText = "Nowa trasa z wklejonych adresów",
+            onDismiss = { showPasteAddressesDialog = false },
+            onGeocodeAddress = { addr ->
+                viewModel?.searchAddress(addr)
+            },
+            onConfirmPoints = { points, name, startNavigation ->
+                showPasteAddressesDialog = false
+                if (startNavigation) {
+                    viewModel?.createAndStartOptimizedRoute(name, points) { sessionId ->
+                        onStartNavigatingSession(sessionId)
+                    }
+                } else {
+                    viewModel?.createRouteFromPhotos(name, points) { sessionId ->
+                        onSessionClick(sessionId)
+                    }
+                }
+            }
+        )
+    }
 
     if (sessionToDelete != null) {
         AlertDialog(
@@ -117,8 +146,12 @@ fun HistoryScreen(
         PhotoToRouteDialog(
             viewModel = viewModel,
             onDismiss = { showPhotoRouteDialog = false },
-            onRouteCreated = { sessionId ->
-                onSessionClick(sessionId)
+            onRouteCreated = { sessionId, startNavigation ->
+                if (startNavigation) {
+                    onStartNavigatingSession(sessionId)
+                } else {
+                    onSessionClick(sessionId)
+                }
             }
         )
     }
@@ -160,6 +193,42 @@ fun HistoryScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
 
+                // Wklej adresy - tekst wieloliniowy
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPasteAddressesDialog = true }
+                        .testTag("paste_addresses_empty_card"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentPaste,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Wklej listę adresów (tekst)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Wklej kilka linijek z adresami – aplikacja stworzy pineski", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
                 // Elegant Photo Route card in empty state
                 Card(
                     modifier = Modifier
@@ -182,7 +251,7 @@ fun HistoryScreen(
                             modifier = Modifier.size(24.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Nowa trasa ze zdjęć", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Nowa trasa ze zdjęć / AI", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                             Text("Wybierz zdjęcia z telefonu lub gotowy zestaw", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -237,6 +306,49 @@ fun HistoryScreen(
                 }
             }
 
+            // Paste addresses banner at top of history
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPasteAddressesDialog = true }
+                        .testTag("paste_addresses_banner_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentPaste,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Wklej listę adresów (tekst)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text("Wklej kilka linijek z adresami – aplikacja sama wstawi je jako osobne punkty", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+
             // Photo Route banner at top of history
             item {
                 Card(
@@ -267,7 +379,7 @@ fun HistoryScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Utwórz trasę ze zdjęć", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text("Utwórz trasę ze zdjęć / AI", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                             Text("Aplikacja doda lokalizacje zdjęć do nowej trasy i stworzy pineski", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -540,7 +652,7 @@ fun getBase64FromUri(context: android.content.Context, uri: Uri): String? {
 fun PhotoToRouteDialog(
     viewModel: com.example.ui.viewmodel.TrackerViewModel?,
     onDismiss: () -> Unit,
-    onRouteCreated: (Long) -> Unit
+    onRouteCreated: (Long, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -548,6 +660,32 @@ fun PhotoToRouteDialog(
     var photosList by remember { mutableStateOf<List<DialogLocalPhoto>>(emptyList()) }
     var isSaving by remember { mutableStateOf(false) }
     var isAnalyzingByAi by remember { mutableStateOf(false) }
+    var showPasteDialogInPhotoRoute by remember { mutableStateOf(false) }
+
+    if (showPasteDialogInPhotoRoute) {
+        com.example.ui.components.PasteAddressesDialog(
+            isCreatingNewRoute = false,
+            titleText = "Wklej tekst z adresami",
+            confirmButtonLabel = "Wstaw punkty do listy",
+            onDismiss = { showPasteDialogInPhotoRoute = false },
+            onGeocodeAddress = { addr ->
+                viewModel?.searchAddress(addr)
+            },
+            onConfirmPoints = { points, _, _ ->
+                showPasteDialogInPhotoRoute = false
+                val converted = points.map { p ->
+                    DialogLocalPhoto(
+                        uriString = if (p.photoUri.isNotBlank()) p.photoUri else "https://images.unsplash.com/photo-1524661135-423995f22d0b?w=600&auto=format&fit=crop",
+                        name = p.name,
+                        address = p.address,
+                        latitude = p.latitude,
+                        longitude = p.longitude
+                    )
+                }
+                photosList = photosList + converted
+            }
+        )
+    }
 
     // Multi-photo loader for EXIF locations
     val pickerLauncher = rememberLauncherForActivityResult(
@@ -666,6 +804,18 @@ fun PhotoToRouteDialog(
                             Text("Sztuczna Inteligencja skanuje zdjęcie i analizuje adresy...", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         }
                     }
+                }
+
+                // Button: Wklej tekst z adresami
+                FilledTonalButton(
+                    onClick = { showPasteDialogInPhotoRoute = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Wklej tekst kilku linijek z adresami", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
                 // Grid of four options for adding addresses/photos
@@ -802,11 +952,50 @@ fun PhotoToRouteDialog(
                 }
 
                 if (photosList.isNotEmpty()) {
-                    Text(
-                        text = "Wykryte adresy i pineski (${photosList.size}):",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Wykryte adresy i pineski (${photosList.size}):",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (photosList.size > 2) {
+                            OutlinedButton(
+                                onClick = {
+                                    val input = photosList.map {
+                                        com.example.data.repository.PhotoLocationData(
+                                            photoUri = it.uriString,
+                                            address = it.address,
+                                            name = it.name,
+                                            latitude = it.latitude,
+                                            longitude = it.longitude
+                                        )
+                                    }
+                                    val opt = com.example.data.navigation.RouteOptimizer.optimizeRoute(input)
+                                    photosList = opt.orderedPoints.mapIndexed { idx, p ->
+                                        DialogLocalPhoto(
+                                            uriString = p.photoUri,
+                                            name = p.name,
+                                            address = p.address,
+                                            latitude = p.latitude,
+                                            longitude = p.longitude
+                                        )
+                                    }
+                                    val savedKm = opt.distanceSavedMeters / 1000.0
+                                    Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(Locale.getDefault(), "%.1f km", savedKm)} (TSP)", Toast.LENGTH_SHORT).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Optymalizuj (TSP)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
 
                     LazyColumn(
                         modifier = Modifier
@@ -875,39 +1064,85 @@ fun PhotoToRouteDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    if (photosList.isEmpty()) {
-                        Toast.makeText(context, "Dodaj przynajmniej jedno zdjęcie!", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
-                    isSaving = true
-                    val compiled = photosList.map {
-                        com.example.data.repository.PhotoLocationData(
-                            photoUri = it.uriString,
-                            address = it.address,
-                            name = it.name,
-                            latitude = it.latitude,
-                            longitude = it.longitude
-                        )
-                    }
-                    viewModel?.createRouteFromPhotos(routeName, compiled) { sessionId ->
-                        isSaving = false
-                        Toast.makeText(context, "Pomyślnie utworzono nową trasę!", Toast.LENGTH_LONG).show()
-                        onRouteCreated(sessionId)
-                        onDismiss()
-                    }
-                },
-                enabled = !isSaving
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(if (isSaving) "Zapisywanie..." else "Utwórz trasę")
+                // Przycisk Główny: Optymalizuj i Nawiguj punkt po punkcie
+                Button(
+                    onClick = {
+                        if (photosList.isEmpty()) {
+                            Toast.makeText(context, "Dodaj przynajmniej jedno zdjęcie lub adres!", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSaving = true
+                        val compiled = photosList.map {
+                            com.example.data.repository.PhotoLocationData(
+                                photoUri = it.uriString,
+                                address = it.address,
+                                name = it.name,
+                                latitude = it.latitude,
+                                longitude = it.longitude
+                            )
+                        }
+                        viewModel?.createAndStartOptimizedRoute(routeName, compiled) { sessionId ->
+                            isSaving = false
+                            Toast.makeText(context, "Zoptymalizowano trasę i rozpoczęto nawigację!", Toast.LENGTH_LONG).show()
+                            onRouteCreated(sessionId, true)
+                            onDismiss()
+                        }
+                    },
+                    enabled = !isSaving && photosList.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isSaving) "Optymalizowanie..." else "Optymalizuj i Nawiguj punkt po punkcie", fontWeight = FontWeight.Bold)
+                }
+
+                // Przyciski poboczne
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (photosList.isEmpty()) return@FilledTonalButton
+                            isSaving = true
+                            val compiled = photosList.map {
+                                com.example.data.repository.PhotoLocationData(
+                                    photoUri = it.uriString,
+                                    address = it.address,
+                                    name = it.name,
+                                    latitude = it.latitude,
+                                    longitude = it.longitude
+                                )
+                            }
+                            viewModel?.createRouteFromPhotos(routeName, compiled) { sessionId ->
+                                isSaving = false
+                                Toast.makeText(context, "Pomyślnie utworzono trasę w historii!", Toast.LENGTH_LONG).show()
+                                onRouteCreated(sessionId, false)
+                                onDismiss()
+                            }
+                        },
+                        enabled = !isSaving && photosList.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Zapisz w historii", fontSize = 12.sp)
+                    }
+
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !isSaving
+                    ) {
+                        Text("Anuluj", fontSize = 12.sp)
+                    }
+                }
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Anuluj")
-            }
-        }
+        dismissButton = {}
     )
 }
 

@@ -73,6 +73,9 @@ interface TrackingDao {
     @Query("SELECT COUNT(*) FROM location_points WHERE sessionId = :sessionId")
     suspend fun getPointCountForSession(sessionId: Long): Int
 
+    @Query("DELETE FROM location_points WHERE sessionId = :sessionId")
+    suspend fun deletePointsForSession(sessionId: Long)
+
     // Trips
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrip(trip: TripEntity): Long

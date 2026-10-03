@@ -137,11 +137,15 @@ class ReverseGeocoder(private val context: Context) {
     }
 
     suspend fun searchAddress(query: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return@withContext null
+
+        // 1. Try OpenStreetMap Nominatim
         try {
-            val url = "https://nominatim.openstreetmap.org/search?format=json&q=${android.net.Uri.encode(query)}&limit=1"
+            val url = "https://nominatim.openstreetmap.org/search?format=json&q=${android.net.Uri.encode(cleanQuery)}&limit=1"
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "DziennikTrasAndroidApp/1.3 (msulikowski96@gmail.com)")
+                .header("User-Agent", "DziennikTrasAndroidApp/1.5 (kontakt@dzienniktras.pl)")
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
@@ -160,10 +164,25 @@ class ReverseGeocoder(private val context: Context) {
                     }
                 }
             }
-            null
         } catch (e: Exception) {
-            Log.w("ReverseGeocoder", "Forward geocode failed: ${e.message}")
-            null
+            Log.w("ReverseGeocoder", "Nominatim forward geocode failed: ${e.message}")
         }
+
+        // 2. Fallback to Android system Geocoder
+        try {
+            if (android.location.Geocoder.isPresent()) {
+                val geocoder = android.location.Geocoder(context, Locale("pl", "PL"))
+                @Suppress("DEPRECATION")
+                val results = geocoder.getFromLocationName(cleanQuery, 1)
+                if (!results.isNullOrEmpty()) {
+                    val addr = results[0]
+                    return@withContext Pair(addr.latitude, addr.longitude)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("ReverseGeocoder", "System Geocoder forward search failed: ${e.message}")
+        }
+
+        null
     }
 }

@@ -94,6 +94,7 @@ import com.example.ui.components.AddWaypointDialog
 import com.example.ui.components.CheckpointDialog
 import com.example.ui.components.DayMovementSummaryCard
 import com.example.ui.components.OdometerDialog
+import com.example.ui.components.PointByPointNavigationCard
 import com.example.ui.components.TrackingMap
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,7 +119,14 @@ fun HomeScreen(
     onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> },
     onMarkCheckpoint: (name: String, category: String, note: String, shouldPause: Boolean) -> Unit = { _, _, _, _ -> },
     onUpdateOdometers: (startKm: Double?, endKm: Double?) -> Unit = { _, _ -> },
-    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
+    navigationState: com.example.ui.viewmodel.NavigationGuidanceState = com.example.ui.viewmodel.NavigationGuidanceState(),
+    onNextStop: () -> Unit = {},
+    onPrevStop: () -> Unit = {},
+    onSelectStop: (Int) -> Unit = {},
+    onStopRouteGuidance: () -> Unit = {},
+    onReoptimizeRoute: () -> Unit = {},
+    onOpenExternalMap: (Double, Double, String) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -215,6 +223,20 @@ fun HomeScreen(
                     color = statusTextColor
                 )
             }
+        }
+
+        // Panel Aktywnego Prowadzenia Punkt po Punkcie (Turn-by-turn guidance HUD)
+        if (navigationState.isNavigating) {
+            PointByPointNavigationCard(
+                navigationState = navigationState,
+                currentBearing = liveState.currentBearing,
+                onNextStop = onNextStop,
+                onPrevStop = onPrevStop,
+                onSelectStop = onSelectStop,
+                onStopRouteGuidance = onStopRouteGuidance,
+                onReoptimizeRoute = onReoptimizeRoute,
+                onOpenExternalMap = onOpenExternalMap
+            )
         }
 
         // BIG START / STOP BUTTON
@@ -937,6 +959,7 @@ fun HomeScreen(
             currentBearing = liveState.currentBearing,
             isTrackingActive = liveState.isTrackingActive,
             autoCenterOnCurrent = true,
+            activeTargetPlaceId = navigationState.currentTargetPlace?.id,
             onUpdatePlaceName = onUpdatePlaceName
         )
 

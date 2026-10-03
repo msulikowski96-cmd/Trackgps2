@@ -337,6 +337,137 @@ class TrackingRepository(private val context: Context) {
         place.copy(id = id)
     }
 
+    suspend fun addBatchWaypoints(
+        sessionId: Long,
+        points: List<PhotoLocationData>
+    ): List<PlaceEntity> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val places = points.mapIndexed { idx, p ->
+            PlaceEntity(
+                sessionId = sessionId,
+                latitude = p.latitude,
+                longitude = p.longitude,
+                arrivalTimestamp = now + (idx * 60000L),
+                departureTimestamp = now + (idx * 60000L),
+                durationMinutes = 0,
+                placeName = p.name.ifBlank { "Punkt ${idx + 1}" },
+                addressDetails = p.address
+            )
+        }
+        dao.insertPlaces(places)
+        val session = dao.getSessionById(sessionId)
+        if (session != null) {
+            dao.updateSession(session.copy(placeCount = session.placeCount + places.size))
+        }
+        places
+    }
+
+    suspend fun optimizeSessionRoute(
+        sessionId: Long,
+        startLat: Double? = null,
+        startLon: Double? = null
+    ): com.example.data.navigation.PlaceOptimizationResult = withContext(Dispatchers.IO) {
+        val places = dao.getPlacesForSessionSync(sessionId)
+        if (places.size <= 1) {
+            return@withContext com.example.data.navigation.PlaceOptimizationResult(places, 0.0, 0.0, 0.0, 0.0)
+        }
+
+        val asPhotoData = places.map {
+            com.example.data.repository.PhotoLocationData(
+                photoUri = "",
+                address = it.addressDetails ?: "",
+                name = it.placeName,
+                latitude = it.latitude,
+                longitude = it.longitude
+            )
+        }
+        val optResult = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(asPhotoData, startLat, startLon)
+        val ordered = optResult.orderedPoints.mapNotNull { op ->
+            places.firstOrNull { it.placeName == op.name && it.latitude == op.latitude && it.longitude == op.longitude }
+        }.let { matched ->
+            val missing = places.filter { p -> !matched.contains(p) }
+            matched + missing
+        }
+        val result = com.example.data.navigation.PlaceOptimizationResult(
+            orderedPlaces = ordered,
+            originalDistanceMeters = optResult.originalDistanceMeters,
+            optimizedDistanceMeters = optResult.optimizedDistanceMeters,
+            distanceSavedMeters = optResult.distanceSavedMeters,
+            percentageSaved = optResult.percentageSaved
+        )
+        val orderedPlaces = result.orderedPlaces
+
+        dao.deletePlacesForSession(sessionId)
+        val updatedPlaces = ordered.mapIndexed { idx, p ->
+            val cleanName = if (p.placeName.matches(Regex("^(Punkt|Miejsce) \\d+$"))) "Punkt ${idx + 1}" else p.placeName
+            p.copy(id = 0, placeName = cleanName)
+        }
+        dao.insertPlaces(updatedPlaces)
+
+        // Regenerate smooth route lines connecting the newly optimized points
+        dao.deletePointsForSession(sessionId)
+        val session = dao.getSessionById(sessionId)
+        val baseTime = session?.startTime ?: System.currentTimeMillis()
+
+        val points = mutableListOf<LocationPointEntity>()
+        var prevLat: Double? = null
+        var prevLon: Double? = null
+        var t = baseTime
+        var totalDist = 0.0
+
+        updatedPlaces.forEach { place ->
+            if (prevLat != null && prevLon != null) {
+                val steps = 15
+                val startP = prevLat!!
+                val startL = prevLon!!
+                val dLat = (place.latitude - startP) / steps
+                val dLon = (place.longitude - startL) / steps
+                for (step in 1..steps) {
+                    val sLat = startP + dLat * step
+                    val sLon = startL + dLon * step
+                    t += 30000L
+                    points.add(
+                        LocationPointEntity(
+                            sessionId = sessionId,
+                            latitude = sLat,
+                            longitude = sLon,
+                            timestamp = t,
+                            accuracy = 5f,
+                            speed = 10f
+                        )
+                    )
+                }
+                totalDist += com.example.data.navigation.RouteOptimizer.calculateDistanceMeters(startP, startL, place.latitude, place.longitude)
+            } else {
+                points.add(
+                    LocationPointEntity(
+                        sessionId = sessionId,
+                        latitude = place.latitude,
+                        longitude = place.longitude,
+                        timestamp = t,
+                        accuracy = 5f,
+                        speed = 0f
+                    )
+                )
+            }
+            prevLat = place.latitude
+            prevLon = place.longitude
+        }
+
+        dao.insertPoints(points)
+
+        if (session != null) {
+            dao.updateSession(
+                session.copy(
+                    totalDistanceMeters = totalDist,
+                    tripCount = if (updatedPlaces.size > 1) updatedPlaces.size - 1 else 0
+                )
+            )
+        }
+
+        result
+    }
+
     suspend fun recordLocationPoint(
         sessionId: Long,
         latitude: Double,

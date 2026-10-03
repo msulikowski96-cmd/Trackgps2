@@ -17,8 +17,12 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 17
-    versionName = "17.0"
+    versionCode = 18
+    versionName = "18.0"
+    val nvidiaKey = System.getenv("NVIDIA_API_KEY") ?: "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"
+    buildConfigField("String", "NVIDIA_API_KEY", "\"$nvidiaKey\"")
+    val geminiKey = System.getenv("GEMINI_API_KEY") ?: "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"
+    buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -76,6 +80,8 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("NVIDIA_API_KEY")
+  ignoreList.add("GEMINI_API_KEY")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
