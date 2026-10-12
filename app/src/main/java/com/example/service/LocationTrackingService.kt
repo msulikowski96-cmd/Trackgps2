@@ -1,12 +1,10 @@
 package com.example.service
 
-import android.annotation.SuppressLint
-import android.app.Notification
 import android.app.NotificationChannel
+import android.content.Context
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -33,26 +31,24 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 class LocationTrackingService : Service() {
 
     companion object {
-        const val ACTION_START = "ACTION_START"
-        const val ACTION_STOP = "ACTION_STOP"
-        const val ACTION_PAUSE = "ACTION_PAUSE"
-        const val ACTION_RESUME = "ACTION_RESUME"
+        const val ACTION_START = "ACTION_START_TRACKING"
+        const val ACTION_STOP = "ACTION_STOP_TRACKING"
+        const val ACTION_PAUSE = "ACTION_PAUSE_TRACKING"
+        const val ACTION_RESUME = "ACTION_RESUME_TRACKING"
         const val ACTION_SIMULATE_STEP = "ACTION_SIMULATE_STEP"
         const val ACTION_TOGGLE_AUTO_SIMULATION = "ACTION_TOGGLE_AUTO_SIMULATION"
 
-        private const val NOTIFICATION_CHANNEL_ID = "gps_tracking_channel"
+        private const val CHANNEL_ID = "gps_tracking_channel_v2"
         private const val NOTIFICATION_ID = 1001
 
         private val _liveState = MutableStateFlow(LiveTrackingState())
@@ -62,52 +58,35 @@ class LocationTrackingService : Service() {
         val recentPoints: StateFlow<List<LocationPointEntity>> = _recentPoints.asStateFlow()
     }
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
-    private var tickerJob: Job? = null
-    private var autoSimulationJob: Job? = null
-
     private lateinit var fusedLocationClient: FusedLocationProviderClient
-    private lateinit var locationCallback: LocationCallback
     private lateinit var repository: TrackingRepository
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
-    private var currentSessionId: Long? = null
+    private var locationCallback: LocationCallback? = null
     private var isTracking = false
     private var isPaused = false
+    private var currentSessionId: Long? = null
+
     private var lastLocation: Location? = null
     private var stationaryAnchor: Location? = null
-    private var isStationaryState: Boolean = true
+    private var isStationaryState = true
     private var stationaryCounterSeconds = 0
-    private var currentIntervalMs = 4000L
-    private var simBearing = 45.0
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
-        repository = TrackingRepository(applicationContext)
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+        repository = TrackingRepository(applicationContext)
         createNotificationChannel()
 
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                for (location in result.locations) {
-                    handleNewLocation(location)
-                }
-            }
-        }
-
-        serviceScope.launch {
-            _liveState.collect { state ->
-                try {
-                    TrackingAppWidgetProvider.updateAllWidgets(applicationContext, state)
-                } catch (_: Exception) {}
-            }
-        }
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeoTracker::LocationLock")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                // Must call startForeground synchronously to satisfy Android 14+ 5-second contract
                 startForegroundNotification("Śledzenie rozpoczęte", "Oczekiwanie na sygnał GPS...")
                 startTracking()
             }
@@ -120,242 +99,111 @@ class LocationTrackingService : Service() {
             ACTION_RESUME -> {
                 resumeTracking()
             }
-            ACTION_SIMULATE_STEP -> {
-                simulateStep()
-            }
-            ACTION_TOGGLE_AUTO_SIMULATION -> {
-                toggleAutoSimulation()
-            }
         }
         return START_STICKY
-    }
-
-    private fun pauseTracking() {
-        if (!isTracking || isPaused) return
-        isPaused = true
-        isStationaryState = true
-        val now = System.currentTimeMillis()
-        _liveState.update {
-            it.copy(
-                isPaused = true,
-                currentSpeedKmh = 0.0,
-                pauseStartTimeMillis = now
-            )
-        }
-        updateNotification(
-            distMeters = _liveState.value.totalDistanceMeters,
-            durationMillis = _liveState.value.trackingDurationMillis,
-            speedKmh = 0.0
-        )
-    }
-
-    private fun resumeTracking() {
-        if (!isTracking || !isPaused) return
-        isPaused = false
-        stationaryAnchor = lastLocation
-        stationaryCounterSeconds = 0
-        _liveState.update {
-            it.copy(
-                isPaused = false,
-                pauseStartTimeMillis = null
-            )
-        }
-        updateNotification(
-            distMeters = _liveState.value.totalDistanceMeters,
-            durationMillis = _liveState.value.trackingDurationMillis,
-            speedKmh = _liveState.value.currentSpeedKmh
-        )
     }
 
     private fun startTracking() {
         if (isTracking) return
         isTracking = true
         isPaused = false
+        stationaryAnchor = null
+        isStationaryState = true
 
-        acquireWakeLock()
+        try {
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(8 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
 
         serviceScope.launch {
-            try {
-                val session = repository.startNewDaySession()
-                currentSessionId = session.id
-
-                val initialLat = 52.2297
-                val initialLon = 21.0122
-
-                _liveState.update {
-                    LiveTrackingState(
-                        isTrackingActive = true,
-                        currentSessionId = session.id,
-                        currentLatitude = initialLat,
-                        currentLongitude = initialLon,
-                        startTimeMillis = session.startTime,
-                        lastUpdateMillis = session.startTime,
-                        isAutoSimulating = autoSimulationJob?.isActive == true
-                    )
-                }
-                _recentPoints.value = emptyList()
-
-                // Check last known location
-                try {
-                    val hasFine = ContextCompat.checkSelfPermission(
-                        this@LocationTrackingService,
-                        android.Manifest.permission.ACCESS_FINE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED
-                    val hasCoarse = ContextCompat.checkSelfPermission(
-                        this@LocationTrackingService,
-                        android.Manifest.permission.ACCESS_COARSE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasFine || hasCoarse) {
-                        fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
-                            if (loc != null && isTracking) {
-                                handleNewLocation(loc)
-                            }
-                        }
-                    }
-                } catch (_: Exception) {}
-
-                requestGpsUpdates(intervalMs = 4000L)
-                startTicker()
-            } catch (e: Exception) {
-                Log.e("LocationTrackingService", "Failed to initialize tracking session", e)
+            val session = repository.getTodaySession()
+            currentSessionId = session.id
+            _liveState.update {
+                it.copy(
+                    isTrackingActive = true,
+                    isPaused = false,
+                    activeSessionId = session.id,
+                    totalDistanceMeters = session.totalDistanceMeters,
+                    pointsCount = 0
+                )
             }
+            requestLocationUpdates()
         }
+    }
+
+    private fun pauseTracking() {
+        if (!isTracking || isPaused) return
+        isPaused = true
+        _liveState.update { it.copy(isPaused = true) }
+        updateNotificationText("Pauza", "Śledzenie wstrzymane")
+    }
+
+    private fun resumeTracking() {
+        if (!isTracking || !isPaused) return
+        isPaused = false
+        _liveState.update { it.copy(isPaused = false) }
+        updateNotificationText("Śledzenie aktywne", "Naliczanie tras GPS")
     }
 
     private fun stopTracking() {
-        if (!isTracking && currentSessionId == null) {
-            stopSelf()
-            return
-        }
-
         isTracking = false
-        autoSimulationJob?.cancel()
-        autoSimulationJob = null
-        tickerJob?.cancel()
-        fusedLocationClient.removeLocationUpdates(locationCallback)
-        releaseWakeLock()
+        isPaused = false
+        val sid = currentSessionId
+        currentSessionId = null
 
-        val sessionId = currentSessionId
+        if (locationCallback != null) {
+            fusedLocationClient.removeLocationUpdates(locationCallback!!)
+            locationCallback = null
+        }
+
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {}
+
         serviceScope.launch {
-            if (sessionId != null) {
-                repository.stopDaySession(sessionId)
+            if (sid != null) {
+                repository.stopSession(sid)
             }
-
             _liveState.update {
-                it.copy(
-                    isTrackingActive = false,
-                    isPaused = false,
-                    pauseStartTimeMillis = null,
-                    isAutoSimulating = false,
-                    currentSpeedKmh = 0.0
-                )
+                LiveTrackingState(isTrackingActive = false, isPaused = false)
             }
-
-            try {
-                ServiceCompat.stopForeground(this@LocationTrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            } catch (_: Exception) {}
+            _recentPoints.value = emptyList()
+            ServiceCompat.stopForeground(this@LocationTrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
     }
 
-    private fun toggleAutoSimulation() {
-        if (!isTracking) {
-            startForegroundNotification("Śledzenie rozpoczęte", "Tryb symulacji trasy aktywny")
-            startTracking()
-        }
+    private fun requestLocationUpdates() {
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
+            .setMinUpdateIntervalMillis(1500L)
+            .setMinUpdateDistanceMeters(2.0f)
+            .build()
 
-        if (autoSimulationJob?.isActive == true) {
-            autoSimulationJob?.cancel()
-            autoSimulationJob = null
-            _liveState.update { it.copy(isAutoSimulating = false) }
-        } else {
-            _liveState.update { it.copy(isAutoSimulating = true) }
-            autoSimulationJob = serviceScope.launch {
-                while (isActive && isTracking) {
-                    simulateStep()
-                    delay(2000L)
-                }
-                _liveState.update { it.copy(isAutoSimulating = false) }
+        locationCallback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val loc = result.lastLocation ?: return
+                handleNewLocation(loc)
             }
         }
-    }
-
-    private fun startTicker() {
-        tickerJob?.cancel()
-        tickerJob = serviceScope.launch {
-            while (isActive && isTracking) {
-                delay(1000L)
-                if (!isPaused) {
-                    val start = _liveState.value.startTimeMillis ?: System.currentTimeMillis()
-                    val duration = System.currentTimeMillis() - start
-
-                    _liveState.update {
-                        it.copy(trackingDurationMillis = duration)
-                    }
-
-                    // Periodically update notification text every few seconds
-                    if ((duration / 1000) % 3 == 0L) {
-                        updateNotification(
-                            distMeters = _liveState.value.totalDistanceMeters,
-                            durationMillis = duration,
-                            speedKmh = _liveState.value.currentSpeedKmh
-                        )
-                    }
-                } else {
-                    // Trasa wstrzymana
-                    updateNotification(
-                        distMeters = _liveState.value.totalDistanceMeters,
-                        durationMillis = _liveState.value.trackingDurationMillis,
-                        speedKmh = 0.0
-                    )
-                }
-
-                // Battery saver heuristic check: if stationary for > 60 seconds, back off interval
-                stationaryCounterSeconds++
-                if (stationaryCounterSeconds >= 60 && currentIntervalMs < 15000L) {
-                    requestGpsUpdates(intervalMs = 15000L)
-                }
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun requestGpsUpdates(intervalMs: Long) {
-        currentIntervalMs = intervalMs
 
         val hasFine = ContextCompat.checkSelfPermission(
             this,
             android.Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(
-            this,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
 
-        if (!hasFine && !hasCoarse) {
-            Log.w("LocationTrackingService", "Missing location permissions")
-            return
-        }
-
-        try {
-            fusedLocationClient.removeLocationUpdates(locationCallback)
-
-            val locationRequest = LocationRequest.Builder(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                intervalMs
-            ).apply {
-                setMinUpdateDistanceMeters(4.0f)
-                setMinUpdateIntervalMillis((intervalMs / 2).coerceAtLeast(1500L))
-                setWaitForAccurateLocation(false)
-            }.build()
-
-            fusedLocationClient.requestLocationUpdates(
-                locationRequest,
-                locationCallback,
-                Looper.getMainLooper()
-            )
-        } catch (e: Exception) {
-            Log.e("LocationTrackingService", "Error requesting location updates", e)
+        if (hasFine) {
+            try {
+                fusedLocationClient.requestLocationUpdates(
+                    locationRequest,
+                    locationCallback!!,
+                    Looper.getMainLooper()
+                )
+            } catch (e: Exception) {
+                Log.e("LocationTrackingService", "Error requesting location updates", e)
+            }
         }
     }
 
@@ -363,7 +211,6 @@ class LocationTrackingService : Service() {
         val sessionId = currentSessionId ?: return
         val now = System.currentTimeMillis()
 
-        // 0. Gdy trasa jest wstrzymana (pauza): aktualizujemy jedynie pozycję dla mapy, bez zapisu do bazy i bez naliczania km
         if (isPaused) {
             _liveState.update { current ->
                 current.copy(
@@ -379,87 +226,15 @@ class LocationTrackingService : Service() {
             return
         }
 
-        // 1. Filtr dokładności GPS: odrzucenie punktów o niepewności > 35m (np. skoki sieci komórkowej/WiFi)
-        if (location.hasAccuracy() && location.accuracy > 35.0f) {
-            Log.d("LocationTrackingService", "Pominięto punkt GPS o niskiej dokładności: ${location.accuracy}m")
-            return
-        }
-
         val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).toDouble() else 0.0
-
-        // 2. Obsługa kotwicy postojowej (Stationary Anchor / Deadband Filter):
-        val anchor = stationaryAnchor
-        if (anchor == null) {
-            stationaryAnchor = location
-            lastLocation = location
-            isStationaryState = true
-        } else {
-            val distFromAnchor = TripAndPlaceDetector.calculateDistance(
-                anchor.latitude, anchor.longitude,
-                location.latitude, location.longitude
-            )
-
-            if (isStationaryState) {
-                // Jeśli jesteśmy na postoju (w domu, biurze, na parkingu) i nowy punkt jest w obrębie 25m lub ma małą prędkość:
-                if (distFromAnchor < 25.0 && speedKmh < 3.0) {
-                    // Pływanie GPS na postoju – aktualizujemy tylko bieżący znacznik na żywo, BEZ naliczania dystansu i BEZ zapisywania zygzaka
-                    _liveState.update { current ->
-                        current.copy(
-                            currentLatitude = location.latitude,
-                            currentLongitude = location.longitude,
-                            currentAccuracy = location.accuracy,
-                            currentSpeedKmh = 0.0,
-                            currentBearing = location.bearing,
-                            currentAltitude = if (location.hasAltitude()) location.altitude else null,
-                            lastUpdateMillis = now
-                        )
-                    }
-                    return
-                } else if (distFromAnchor >= 25.0 && (speedKmh >= 2.5 || distFromAnchor >= 40.0)) {
-                    // Wykryto rzeczywiste ruszenie w trasę!
-                    isStationaryState = false
-                    stationaryAnchor = null
-                    lastLocation = location
-                    stationaryCounterSeconds = 0
-                } else {
-                    // Niejednoznaczny szum na granicy – ignoruj
-                    return
-                }
-            } else {
-                // Aktualnie w ruchu: sprawdź czy użytkownik się zatrzymał
-                if (speedKmh < 1.5) {
-                    stationaryCounterSeconds += 4
-                    if (stationaryCounterSeconds >= 12) {
-                        isStationaryState = true
-                        stationaryAnchor = location
-                        stationaryCounterSeconds = 0
-                    }
-                } else {
-                    stationaryCounterSeconds = 0
-                }
-            }
-        }
 
         var distanceDelta = 0.0
         val last = lastLocation
-        if (last != null && !isStationaryState) {
+        if (last != null) {
             distanceDelta = TripAndPlaceDetector.calculateDistance(
                 last.latitude, last.longitude,
                 location.latitude, location.longitude
             )
-
-            // 3. Filtr anomalnych skoków (teleportacji GPS): odrzucenie punktów o nierealnej prędkości (> 180 km/h)
-            val timeDeltaSec = ((location.time - last.time) / 1000.0).coerceAtLeast(0.5)
-            val calculatedSpeedKmh = (distanceDelta / timeDeltaSec) * 3.6
-            if (calculatedSpeedKmh > 180.0 && distanceDelta > 120.0) {
-                Log.w("LocationTrackingService", "Odrzucono anomalię/odskok GPS: prędkość $calculatedSpeedKmh km/h, skok: ${distanceDelta}m")
-                return
-            }
-
-            // 4. Filtr mikroszumu: ignoruj skoki < 3.0m przy znikomej prędkości
-            if (distanceDelta < 3.0 && speedKmh < 1.0) {
-                return
-            }
         }
         lastLocation = location
 
@@ -474,18 +249,16 @@ class LocationTrackingService : Service() {
                 altitude = if (location.hasAltitude()) location.altitude else null
             )
 
-            // Update recent points buffer IMMEDIATELY for UI map
             _recentPoints.update { currentList ->
                 (currentList + point).takeLast(500)
             }
 
-            // Update live metrics IMMEDIATELY (no delay for network reverse geocoding)
             _liveState.update { current ->
                 current.copy(
                     currentLatitude = location.latitude,
                     currentLongitude = location.longitude,
                     currentAccuracy = location.accuracy,
-                    currentSpeedKmh = if (isStationaryState) 0.0 else speedKmh,
+                    currentSpeedKmh = speedKmh,
                     currentBearing = location.bearing,
                     currentAltitude = if (location.hasAltitude()) location.altitude else null,
                     totalDistanceMeters = current.totalDistanceMeters + distanceDelta,
@@ -494,7 +267,15 @@ class LocationTrackingService : Service() {
                 )
             }
 
-            // Reverse geocode asynchronously in background without blocking UI updates
+            com.example.data.sync.LiveTrackingSync.updateLiveLocation(
+                sessionId = sessionId,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                speedKmh = speedKmh,
+                bearing = location.bearing,
+                routeName = "Trasa GPS"
+            )
+
             launch(Dispatchers.IO) {
                 try {
                     val addressName = repository.geocoder.getPlaceName(location.latitude, location.longitude)
@@ -504,132 +285,51 @@ class LocationTrackingService : Service() {
         }
     }
 
-    // Warsaw street nodes for realistic driving simulation along actual streets
-    private val streetNodes = listOf(
-        Pair(52.2297, 21.0122), // Al. Jerozolimskie / Marszałkowska (Rotunda)
-        Pair(52.2315, 21.0115), // Marszałkowska / Widok
-        Pair(52.2352, 21.0084), // Marszałkowska / Świętokrzyska
-        Pair(52.2398, 21.0041), // Marszałkowska / Królewska
-        Pair(52.2435, 21.0006), // Plac Bankowy
-        Pair(52.2415, 20.9950), // Al. Solidarności / Al. Jana Pawła II (Kino Femina)
-        Pair(52.2370, 20.9965), // Al. Jana Pawła II / Grzybowska
-        Pair(52.2325, 20.9982), // Al. Jana Pawła II / Rondo ONZ
-        Pair(52.2320, 20.9850), // Prosta / Rondo Daszyńskiego
-        Pair(52.2280, 20.9870), // Towarowa / Plac Zawiszy
-        Pair(52.2275, 20.9990), // Al. Jerozolimskie / Dworzec Centralny
-        Pair(52.2297, 21.0122)  // Powrót do Rotundy
-    )
-    private var currentStreetNodeIndex = 0
-    private var streetSegmentProgress = 0.0
-
-    private fun simulateStep() {
-        if (isPaused) return
-        val sessionId = currentSessionId
-        if (sessionId == null) {
-            startTracking()
-            return
-        }
-
-        val fromNode = streetNodes[currentStreetNodeIndex]
-        val nextIndex = (currentStreetNodeIndex + 1) % streetNodes.size
-        val toNode = streetNodes[nextIndex]
-
-        // Progress along the street segment (~30-40m per step)
-        streetSegmentProgress += 0.12
-        if (streetSegmentProgress >= 1.0) {
-            streetSegmentProgress = 0.0
-            currentStreetNodeIndex = nextIndex
-        }
-
-        val curLat = fromNode.first + (toNode.first - fromNode.first) * streetSegmentProgress
-        val curLon = fromNode.second + (toNode.second - fromNode.second) * streetSegmentProgress
-
-        val dLat = toNode.first - fromNode.first
-        val dLon = (toNode.second - fromNode.second) * Math.cos(Math.toRadians(curLat))
-        val targetBearing = Math.toDegrees(Math.atan2(dLon, dLat)).toFloat()
-        val bearingNorm = if (targetBearing < 0) targetBearing + 360f else targetBearing
-
-        val loc = Location("simulation").apply {
-            latitude = curLat
-            longitude = curLon
-            accuracy = 3.0f
-            speed = 11.5f + (Math.random() * 2.0f).toFloat() // ~45 km/h driving speed
-            bearing = bearingNorm
-            altitude = 112.0
-            time = System.currentTimeMillis()
-        }
-        handleNewLocation(loc)
-    }
-
-    private fun acquireWakeLock() {
-        try {
-            if (wakeLock == null) {
-                val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = powerManager.newWakeLock(
-                    PowerManager.PARTIAL_WAKE_LOCK,
-                    "GeoTracker::LocationTrackingWakeLock"
-                ).apply {
-                    setReferenceCounted(false)
-                    acquire(24 * 60 * 60 * 1000L)
-                }
-            }
-        } catch (e: Exception) {
-            Log.w("LocationTrackingService", "Failed to acquire wake lock", e)
-        }
-    }
-
-    private fun releaseWakeLock() {
-        try {
-            wakeLock?.let {
-                if (it.isHeld) it.release()
-            }
-            wakeLock = null
-        } catch (e: Exception) {
-            Log.w("LocationTrackingService", "Failed to release wake lock", e)
-        }
-    }
-
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                "Śledzenie lokalizacji GPS",
+                CHANNEL_ID,
+                "Lokalizator GPS w Tle",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Informuje o aktywnym całodziennym rejestrowaniu trasy GPS"
-                setShowBadge(false)
+                description = "Powiadomienie o aktywnym rejestrowaniu tras w tle"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
     }
 
+    private fun buildNotification(title: String, text: String): android.app.Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
     private fun startForegroundNotification(title: String, text: String) {
         val notification = buildNotification(title, text)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val hasFine = ContextCompat.checkSelfPermission(
-                    this,
-                    android.Manifest.permission.ACCESS_FINE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED
-                val hasCoarse = ContextCompat.checkSelfPermission(
-                    this,
-                    android.Manifest.permission.ACCESS_COARSE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED
-
-                if (hasFine || hasCoarse) {
-                    try {
-                        ServiceCompat.startForeground(
-                            this,
-                            NOTIFICATION_ID,
-                            notification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                        )
-                    } catch (sec: SecurityException) {
-                        Log.w("LocationTrackingService", "SecurityException starting FGS with type location, falling back to standard startForeground", sec)
-                        startForeground(NOTIFICATION_ID, notification)
-                    }
-                } else {
+                try {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                    )
+                } catch (sec: SecurityException) {
                     startForeground(NOTIFICATION_ID, notification)
                 }
             } else {
@@ -638,89 +338,15 @@ class LocationTrackingService : Service() {
         } catch (e: Exception) {
             try {
                 startForeground(NOTIFICATION_ID, notification)
-            } catch (inner: Exception) {
-                Log.e("LocationTrackingService", "Failed to start foreground service", inner)
-            }
+            } catch (_: Exception) {}
         }
     }
 
-    private fun updateNotification(distMeters: Double, durationMillis: Long, speedKmh: Double) {
-        try {
-            val distKm = distMeters / 1000.0
-            val seconds = (durationMillis / 1000) % 60
-            val minutes = (durationMillis / (1000 * 60)) % 60
-            val hours = durationMillis / (1000 * 60 * 60)
-            val timeFormatted = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
-            val distFormatted = String.format(Locale.getDefault(), "%.2f km", distKm)
-            val speedFormatted = String.format(Locale.getDefault(), "%.1f km/h", speedKmh)
-
-            val text = "$distFormatted • $timeFormatted • $speedFormatted"
-            val notification = buildNotification("Śledzenie aktywne", text)
-
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, notification)
-        } catch (_: Exception) {}
-    }
-
-    private fun buildNotification(title: String, text: String): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val stopIntent = Intent(this, LocationTrackingService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val pauseOrResumeIntent = Intent(this, LocationTrackingService::class.java).apply {
-            action = if (isPaused) ACTION_RESUME else ACTION_PAUSE
-        }
-        val pauseOrResumePendingIntent = PendingIntent.getService(
-            this,
-            2,
-            pauseOrResumeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val displayTitle = if (isPaused) "Trasa wstrzymana (PAUZA)" else title
-        val displayText = if (isPaused) "Pauza • $text" else text
-
-        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(displayTitle)
-            .setContentText(displayText)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentIntent(openPendingIntent)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(
-                if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
-                if (isPaused) "Wznów" else "Pauza",
-                pauseOrResumePendingIntent
-            )
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                "Zatrzymaj",
-                stopPendingIntent
-            )
-            .build()
+    private fun updateNotificationText(title: String, text: String) {
+        val notification = buildNotification(title, text)
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(NOTIFICATION_ID, notification)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onDestroy() {
-        stopTracking()
-        super.onDestroy()
-    }
 }

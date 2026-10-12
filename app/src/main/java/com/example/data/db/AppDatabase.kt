@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
@@ -15,36 +13,31 @@ import com.example.data.model.TripEntity
     entities = [
         DaySessionEntity::class,
         LocationPointEntity::class,
-        TripEntity::class,
-        PlaceEntity::class
+        PlaceEntity::class,
+        TripEntity::class
     ],
     version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
-    abstract fun trackingDao(): TrackingDao
+    abstract fun daySessionDao(): DaySessionDao
+    abstract fun locationPointDao(): LocationPointDao
+    abstract fun placeDao(): PlaceDao
+    abstract fun tripDao(): TripDao
 
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE day_sessions ADD COLUMN startOdometerKm REAL DEFAULT NULL")
-                db.execSQL("ALTER TABLE day_sessions ADD COLUMN endOdometerKm REAL DEFAULT NULL")
-            }
-        }
-
-        fun getDatabase(context: Context): AppDatabase {
+        fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "day_tracker_database"
+                    "dziennik_tras_db"
                 )
-                    .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(true)
                     .build()
                 INSTANCE = instance
                 instance

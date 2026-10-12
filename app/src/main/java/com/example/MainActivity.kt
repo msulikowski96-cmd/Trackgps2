@@ -1,54 +1,38 @@
 package com.example
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.data.export.RouteExporter
 import com.example.ui.screens.DayDetailScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
-import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.GeoTrackerTheme
 import com.example.ui.viewmodel.TrackerViewModel
 
 enum class MainTab {
@@ -58,245 +42,95 @@ enum class MainTab {
 
 class MainActivity : ComponentActivity() {
 
-    private val trackerViewModel: TrackerViewModel by viewModels()
+    private val viewModel: TrackerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
         setContent {
-            MyApplicationTheme {
-                MainAppContent(
-                    viewModel = trackerViewModel,
-                    onRequestBackgroundPermission = {
-                        requestBackgroundLocationExplicitly()
-                    }
-                )
-            }
-        }
-    }
-
-    private fun requestBackgroundLocationExplicitly() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val hasBg = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (!hasBg) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    // Direct user to app details settings to select "Allow all the time"
-                    try {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", packageName, null)
-                        }
-                        startActivity(intent)
-                        Toast.makeText(
-                            this,
-                            "Wybierz Uprawnienia -> Lokalizacja -> Zezwalaj zawsze",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } catch (e: Exception) {
-                        // Fallback
-                    }
-                }
+            GeoTrackerTheme {
+                MainAppScreen(viewModel = viewModel)
             }
         }
     }
 }
 
 @Composable
-fun MainAppContent(
-    viewModel: TrackerViewModel,
-    onRequestBackgroundPermission: () -> Unit
-) {
-    var currentTab by remember { mutableStateOf(MainTab.HOME) }
-    var showBgLocationDialog by remember { mutableStateOf(false) }
-
-    val liveState by viewModel.liveState.collectAsStateWithLifecycle()
-    val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
-    val sessions by viewModel.allSessions.collectAsStateWithLifecycle()
-    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
-    val latestSession by viewModel.latestSession.collectAsStateWithLifecycle()
-    val currentTodaySession = activeSession ?: latestSession
-    val todayPlaces by viewModel.todayPlaces.collectAsStateWithLifecycle()
-    val todayTrips by viewModel.todayTrips.collectAsStateWithLifecycle()
-
-    val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
-    val selectedPoints by viewModel.selectedPoints.collectAsStateWithLifecycle()
-    val selectedTrips by viewModel.selectedTrips.collectAsStateWithLifecycle()
-    val selectedPlaces by viewModel.selectedPlaces.collectAsStateWithLifecycle()
-    val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
-    val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
-    val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
-
-    // Permissions launcher
-    val permissionsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        val fineGranted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val coarseGranted = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-
-        if (fineGranted || coarseGranted) {
-            viewModel.startTracking()
-            // Check if background location might be requested
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                showBgLocationDialog = true
-            }
-        }
-    }
-
-    val backgroundPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        // Background permission result
-    }
-
-    if (showBgLocationDialog) {
-        AlertDialog(
-            onDismissRequest = { showBgLocationDialog = false },
-            title = { Text("Lokalizacja w tle") },
-            text = {
-                Text(
-                    "Aby aplikacja mogła rejestrować Twoją trasę przez cały dzień przy wygaszonym ekranie lub podczas korzystania z innych aplikacji, Android wymaga ustawienia uprawnienia do lokalizacji na „Zezwalaj zawsze”."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showBgLocationDialog = false
-                        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-                            backgroundPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                        } else {
-                            onRequestBackgroundPermission()
-                        }
-                    }
-                ) {
-                    Text("Ustaw „Zezwalaj zawsze”")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBgLocationDialog = false }) {
-                    Text("Pomiń")
-                }
-            }
-        )
-    }
-
+fun MainAppScreen(viewModel: TrackerViewModel) {
     val context = LocalContext.current
-    val onStartTrackingClick = {
-        val hasFine = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
 
-        if (hasFine || hasCoarse) {
-            viewModel.startTracking()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val hasBg = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!hasBg) {
-                    showBgLocationDialog = true
-                }
-            }
-        } else {
-            val permissions = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionsLauncher.launch(permissions.toTypedArray())
-        }
-    }
+    val liveState by viewModel.liveState.collectAsState()
+    val recentPoints by viewModel.recentPoints.collectAsState()
+    val todayPlaces by viewModel.todayPlaces.collectAsState()
+    val todayTrips by viewModel.todayTrips.collectAsState()
+    val currentTodaySession by viewModel.currentTodaySession.collectAsState()
+    val sessions by viewModel.allSessions.collectAsState()
+    val selectedSessionId by viewModel.selectedSessionId.collectAsState()
+    val navigationState by viewModel.navigationState.collectAsState()
+    val isFloatingBarActive by viewModel.isFloatingBarActive.collectAsState()
 
-    // Detail Screen takes over if a session is selected
-    if (selectedSession != null) {
-        DayDetailScreen(
-            session = selectedSession!!,
-            points = selectedPoints,
-            trips = selectedTrips,
-            places = selectedPlaces,
-            timelineEvents = timelineEvents,
-            onBackClick = { viewModel.selectSession(null) },
-            onAddWaypoint = { sessionId, name, category, note, lat, lon ->
-                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon)
-            },
-            onUpdateOdometers = { sessionId, startKm, endKm ->
-                viewModel.updateSessionOdometers(sessionId, startKm, endKm)
-            },
-            onUpdatePlaceName = { placeId, newName ->
-                viewModel.updatePlaceName(placeId, newName)
-            },
-            onStartRoute = { sessionId ->
-                viewModel.activateRoute(sessionId)
-                viewModel.selectSession(null)
-                currentTab = MainTab.HOME
-            },
-            onAddBatchWaypoints = { sessionId, points ->
-                viewModel.addBatchWaypoints(sessionId, points)
-            },
-            onGeocodeAddress = { query ->
-                viewModel.searchAddress(query)
-            }
-        )
-    } else {
-        Scaffold(
-            bottomBar = {
-                NavigationBar(
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                ) {
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.HOME,
-                        onClick = { currentTab = MainTab.HOME },
-                        icon = {
-                            Icon(
-                                imageVector = if (currentTab == MainTab.HOME) Icons.Filled.MyLocation else Icons.Outlined.MyLocation,
-                                contentDescription = "Śledzenie"
-                            )
-                        },
-                        label = { Text("Śledzenie") },
-                        modifier = Modifier.testTag("nav_home")
-                    )
-
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.HISTORY,
-                        onClick = { currentTab = MainTab.HISTORY },
-                        icon = {
-                            Icon(
-                                imageVector = if (currentTab == MainTab.HISTORY) Icons.Filled.History else Icons.Outlined.History,
-                                contentDescription = "Historia"
-                            )
-                        },
-                        label = { Text("Historia") },
-                        modifier = Modifier.testTag("nav_history")
-                    )
-                }
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
+    Scaffold(
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color(0xFF0F172A),
+                contentColor = Color.White,
+                tonalElevation = 8.dp
             ) {
+                NavigationBarItem(
+                    selected = currentTab == MainTab.HOME && selectedSessionId == null,
+                    onClick = {
+                        viewModel.selectSession(null)
+                        currentTab = MainTab.HOME
+                    },
+                    icon = { Icon(imageVector = Icons.Default.Home, contentDescription = "Główny") },
+                    label = { Text("Główny") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF38BDF8),
+                        selectedTextColor = Color(0xFF38BDF8),
+                        unselectedIconColor = Color(0xFF94A3B8),
+                        unselectedTextColor = Color(0xFF94A3B8)
+                    )
+                )
+                NavigationBarItem(
+                    selected = currentTab == MainTab.HISTORY || selectedSessionId != null,
+                    onClick = { currentTab = MainTab.HISTORY },
+                    icon = { Icon(imageVector = Icons.Default.History, contentDescription = "Historia") },
+                    label = { Text("Historia") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF38BDF8),
+                        selectedTextColor = Color(0xFF38BDF8),
+                        unselectedIconColor = Color(0xFF94A3B8),
+                        unselectedTextColor = Color(0xFF94A3B8)
+                    )
+                )
+            }
+        }
+    ) { innerPadding ->
+        SurfaceContainer(
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            if (selectedSessionId != null) {
+                DayDetailScreen(
+                    viewModel = viewModel,
+                    onBackClick = { viewModel.selectSession(null) },
+                    onStartRoute = { sessionId ->
+                        viewModel.activateRoute(sessionId)
+                        viewModel.selectSession(null)
+                        currentTab = MainTab.HOME
+                    }
+                )
+            } else {
                 when (currentTab) {
                     MainTab.HOME -> {
                         HomeScreen(
                             liveState = liveState,
                             recentPoints = recentPoints,
                             todayPlaces = todayPlaces,
-                            todayTrips = todayTrips,
                             activeSession = currentTodaySession,
                             isFloatingBarActive = isFloatingBarActive,
                             navigationState = navigationState,
-                            onStartClick = onStartTrackingClick,
+                            onStartClick = { viewModel.startTracking() },
                             onStopClick = { viewModel.stopTracking() },
                             onPauseClick = { viewModel.pauseTracking() },
                             onResumeClick = { viewModel.resumeTracking() },
@@ -320,13 +154,7 @@ fun MainAppContent(
                             onSelectStop = { viewModel.selectStop(it) },
                             onStopRouteGuidance = { viewModel.stopRouteGuidance() },
                             onReoptimizeRoute = {
-                                viewModel.reoptimizeRemainingStops { res ->
-                                    if (res != null) {
-                                        android.widget.Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(java.util.Locale.getDefault(), "%.1f km", res.distanceSavedMeters / 1000.0)}", android.widget.Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        android.widget.Toast.makeText(context, "Trasa jest już optymalna.", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                viewModel.reoptimizeRemainingStops()
                             },
                             onOpenExternalMap = { lat, lon, label ->
                                 try {
@@ -342,6 +170,13 @@ fun MainAppContent(
                                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                                     })
                                 }
+                            },
+                            onShareLiveLink = {
+                                val currentLat = liveState.currentLatitude ?: 52.2297
+                                val currentLon = liveState.currentLongitude ?: 21.0122
+                                val routeName = currentTodaySession?.formattedDate ?: "Moja Trasa GPS"
+                                val shareText = "🛰️ Śledź moją trasę na żywo ($routeName) w czasie rzeczywistym!\nOtwórz w przeglądarce telefonu lub PC:\nhttps://maps.google.com/?q=$currentLat,$currentLon\nAktualna pozycja: $currentLat, $currentLon"
+                                RouteExporter.shareTextSummary(context, shareText)
                             }
                         )
                     }
@@ -358,10 +193,7 @@ fun MainAppContent(
                                 currentTab = MainTab.HOME
                             },
                             onDeleteSession = { sessionId ->
-                                viewModel.deleteSession(sessionId)
-                            },
-                            onSeedSampleDay = {
-                                viewModel.seedSampleDay()
+                                viewModel.selectSession(null)
                             }
                         )
                     }
@@ -369,4 +201,16 @@ fun MainAppContent(
             }
         }
     }
+}
+
+@Composable
+fun SurfaceContainer(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxSize(),
+        color = Color(0xFF0F172A),
+        content = content
+    )
 }

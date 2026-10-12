@@ -11,11 +11,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/**
- * Optymalizator tras z wykorzystaniem NVIDIA cuOpt Cloud REST API
- * (Geokodowanie -> Macierz odległości/czasu -> NVIDIA cuOpt -> Zoptymalizowana kolejność -> Google Maps).
- * W przypadku braku klucza NVIDIA_API_KEY lub błędu sieci, automatycznie wykonuje fallback do algorytmu lokalnego (TSP 2-Opt).
- */
 object CuOptOptimizer {
 
     private const val TAG = "CuOptOptimizer"
@@ -44,7 +39,6 @@ object CuOptOptimizer {
         }
 
         try {
-            // Krok 1 & 2: Macierz odległości / kosztów (Cost Matrix) między punktami
             val allLocations = mutableListOf<Pair<Double, Double>>()
             if (startLat != null && startLon != null) {
                 allLocations.add(Pair(startLat, startLon))
@@ -66,7 +60,6 @@ object CuOptOptimizer {
                 }
             }
 
-            // Krok 3: Budowanie payloadu JSON dla NVIDIA cuOpt REST API
             val jsonPayload = JSONObject().apply {
                 val costMatrixJson = JSONArray()
                 for (row in costMatrix) {
@@ -76,7 +69,6 @@ object CuOptOptimizer {
                 }
                 put("cost_matrix", JSONArray().put(costMatrixJson))
 
-                // Definicja floty pojazdów i zadań (VRP)
                 val fleetJson = JSONObject().apply {
                     put("vehicle_types", JSONArray().put(JSONObject().apply {
                         put("type_id", 0)
@@ -110,8 +102,7 @@ object CuOptOptimizer {
             if (response.isSuccessful && response.body != null) {
                 val responseStr = response.body!!.string()
                 val jsonResponse = JSONObject(responseStr)
-                
-                // Parsowanie odpowiedzi z NVIDIA cuOpt
+
                 val responseData = jsonResponse.optJSONObject("response")
                 val routeData = responseData?.optJSONArray("route")
                 if (routeData != null && routeData.length() > 0) {
@@ -119,7 +110,6 @@ object CuOptOptimizer {
                     val stopSeq = vehicleRoute.optJSONArray("sequence")
                     if (stopSeq != null) {
                         val optimizedPoints = mutableListOf<PhotoLocationData>()
-                        val startIndex = if (startLat != null) 1 else 0
                         for (s in 0 until stopSeq.length()) {
                             val locIndex = stopSeq.getInt(s)
                             val originalPointIndex = if (startLat != null) locIndex - 1 else locIndex

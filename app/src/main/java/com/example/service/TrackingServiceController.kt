@@ -6,32 +6,28 @@ import androidx.core.content.ContextCompat
 
 object TrackingServiceController {
 
-    fun startService(context: Context) {
+    fun startTracking(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_START
         }
-        try {
-            ContextCompat.startForegroundService(context, intent)
-        } catch (_: Exception) {
-            context.startService(intent)
-        }
+        ContextCompat.startForegroundService(context, intent)
     }
 
-    fun stopService(context: Context) {
+    fun stopTracking(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_STOP
         }
         context.startService(intent)
     }
 
-    fun pauseService(context: Context) {
+    fun pauseTracking(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_PAUSE
         }
         context.startService(intent)
     }
 
-    fun resumeService(context: Context) {
+    fun resumeTracking(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_RESUME
         }

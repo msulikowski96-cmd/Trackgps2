@@ -1,6 +1,6 @@
 {
-  "name": "Dziennik Tras",
-  "description": "Aplikacja do całodziennego śledzenia lokalizacji GPS, automatycznego wykrywania podróży i odwiedzonych miejsc z interaktywną mapą i historią.",
+  "name": "Dziennik Tras GPS",
+  "description": "Rejestrator tras GPS, optymalizacja cuOpt, Nawigacja Punkt po Punkcie, Mapy Google i udostępnianie trasy na żywo.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
