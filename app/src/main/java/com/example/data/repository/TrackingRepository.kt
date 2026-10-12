@@ -169,7 +169,7 @@ class TrackingRepository(private val context: Context) {
     }
 
     suspend fun updatePlaceName(placeId: Long, newName: String) {
-        val places = db.placeDao()
+        db.placeDao().updatePlaceName(placeId, newName)
     }
 
     suspend fun optimizeSessionRoute(

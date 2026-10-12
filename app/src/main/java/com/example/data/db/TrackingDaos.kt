@@ -71,6 +71,9 @@ interface PlaceDao {
     @Query("UPDATE places SET sequenceOrder = :sequenceOrder WHERE id = :placeId")
     suspend fun updatePlaceSequence(placeId: Long, sequenceOrder: Int)
 
+    @Query("UPDATE places SET name = :name WHERE id = :placeId")
+    suspend fun updatePlaceName(placeId: Long, name: String)
+
     @Query("DELETE FROM places WHERE id = :placeId")
     suspend fun deletePlaceById(placeId: Long)
 }
