@@ -17,15 +17,12 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20
-    versionName = "20.0"
+    versionCode = 18
+    versionName = "18.0"
     val nvidiaKey = System.getenv("NVIDIA_API_KEY") ?: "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"
     buildConfigField("String", "NVIDIA_API_KEY", "\"$nvidiaKey\"")
     val geminiKey = System.getenv("GEMINI_API_KEY") ?: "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"
     buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
-    val mapsKey = System.getenv("MAPS_API_KEY") ?: "YOUR_API_KEY_HERE"
-    manifestPlaceholders["MAPS_API_KEY"] = mapsKey
-    buildConfigField("String", "MAPS_API_KEY", "\"$mapsKey\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -134,8 +131,6 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
-  implementation(libs.play.services.maps)
-  implementation(libs.maps.compose)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
