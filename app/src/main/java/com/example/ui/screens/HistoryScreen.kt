@@ -386,6 +386,10 @@ fun HistoryScreen(
                 }
             }
 
+            item {
+                com.example.ui.components.MileageReportCard(sessions = sessions)
+            }
+
             items(sessions, key = { it.id }) { session ->
                 DaySessionCard(
                     session = session,

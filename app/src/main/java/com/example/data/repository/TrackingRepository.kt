@@ -35,7 +35,7 @@ class TrackingRepository(private val context: Context) {
         photos: List<PhotoLocationData>
     ): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
         val date = Date(now)
         val dateStr = dateFormat.format(date) + "_" + now // unique suffix
@@ -160,7 +160,7 @@ class TrackingRepository(private val context: Context) {
 
     suspend fun getOrCreateTodaySession(startOdometerKm: Double? = null): DaySessionEntity = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayString = dateFormat.format(Date(now))
 
         val existingToday = dao.getSessionByDate(todayString)
@@ -220,7 +220,7 @@ class TrackingRepository(private val context: Context) {
         }
 
         val now = System.currentTimeMillis()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
         val date = Date(now)
 
@@ -579,7 +579,7 @@ class TrackingRepository(private val context: Context) {
     suspend fun seedSampleDay(): Long = withContext(Dispatchers.IO) {
         val baseTime = 1788768300000L // 2026-09-07 08:05:00
         val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val date = Date(baseTime)
 
         val session = DaySessionEntity(
