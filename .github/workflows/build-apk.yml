@@ -40,3 +40,4 @@ jobs:
         with:
           name: dziennik-tras-v18-apk
           path: app/build/outputs/apk/debug/*.apk
+          
