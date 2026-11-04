@@ -81,6 +81,18 @@ class LocationTrackingService : Service() {
     private var currentIntervalMs = 4000L
     private var simBearing = 45.0
 
+    private var liveGeocodeJob: Job? = null
+    private var lastLiveGeocodeLocation: Location? = null
+    private var lastLiveGeocodeAt = 0L
+
+    /** Nowy adres pobieramy po przejechaniu ok. 150 m albo co 2 minuty (gdy coś się zmieniło). */
+    private fun shouldRefreshLiveAddress(location: Location, now: Long): Boolean {
+        if (liveGeocodeJob?.isActive == true) return false
+        val last = lastLiveGeocodeLocation ?: return true
+        val moved = last.distanceTo(location)
+        return moved >= 150f || (now - lastLiveGeocodeAt >= 120_000L && moved >= 20f)
+    }
+
     override fun onCreate() {
         super.onCreate()
         repository = TrackingRepository(applicationContext)
@@ -171,6 +183,7 @@ class LocationTrackingService : Service() {
         if (isTracking) return
         isTracking = true
         isPaused = false
+        lastLiveGeocodeLocation = null
 
         acquireWakeLock()
 
@@ -494,12 +507,17 @@ class LocationTrackingService : Service() {
                 )
             }
 
-            // Reverse geocode asynchronously in background without blocking UI updates
-            launch(Dispatchers.IO) {
-                try {
-                    val addressName = repository.geocoder.getPlaceName(location.latitude, location.longitude)
-                    _liveState.update { it.copy(currentAddress = addressName) }
-                } catch (_: Exception) {}
+            // Adres bieżący: pytamy Nominatim tylko co jakiś czas (zasady OSM: maks. 1 zapytanie/s),
+            // a nie przy każdym odczycie GPS.
+            if (shouldRefreshLiveAddress(location, now)) {
+                lastLiveGeocodeLocation = location
+                lastLiveGeocodeAt = now
+                liveGeocodeJob = launch(Dispatchers.IO) {
+                    try {
+                        val addressName = repository.geocoder.getPlaceName(location.latitude, location.longitude)
+                        _liveState.update { it.copy(currentAddress = addressName) }
+                    } catch (_: Exception) {}
+                }
             }
         }
     }

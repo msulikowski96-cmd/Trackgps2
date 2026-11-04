@@ -692,6 +692,14 @@ fun TrackingMap(
             }
         }
 
+        // Wymagane przez licencję ODbL oznaczenie źródła danych mapy
+        MapAttribution(
+            mapTheme = mapTheme,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
+        )
+
         // Prawa kolumna przycisków: Przybliż (+), Oddal (-), Centruj pozycję / trasę
         Column(
             modifier = Modifier
@@ -1106,7 +1114,7 @@ private fun MapTilesLayer(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(tileUrl)
-                            .addHeader("User-Agent", "DziennikTrasGeoTracker/9.0 (Android; Compose)")
+                            .addHeader("User-Agent", com.example.data.location.ReverseGeocoder.USER_AGENT)
                             .crossfade(true)
                             .build(),
                         contentDescription = null,
@@ -1119,6 +1127,38 @@ private fun MapTilesLayer(
             }
         }
     }
+}
+
+/**
+ * Podpis źródła mapy (© OpenStreetMap). Kliknięcie otwiera stronę z informacją o licencji.
+ */
+@Composable
+private fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val text = when (mapTheme) {
+        MapVisualTheme.LIGHT -> "© OpenStreetMap"
+        MapVisualTheme.DARK -> "© OpenStreetMap © CARTO"
+        MapVisualTheme.TERRAIN -> "© OpenStreetMap, SRTM | © OpenTopoMap"
+    }
+    Text(
+        text = text,
+        fontSize = 9.sp,
+        color = Color(0xFF1E293B),
+        modifier = modifier
+            .background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+            .clickable {
+                try {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://www.openstreetmap.org/copyright")
+                        )
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+    )
 }
 
 /**

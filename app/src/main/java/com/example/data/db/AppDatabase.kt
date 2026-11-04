@@ -44,7 +44,9 @@ abstract class AppDatabase : RoomDatabase() {
                     "day_tracker_database"
                 )
                     .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration()
+                    // Kasujemy dane tylko przy cofnięciu wersji aplikacji. Każda nowa wersja bazy
+                    // musi mieć migrację - inaczej użytkownik straciłby historię tras.
+                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                 INSTANCE = instance
                 instance

@@ -433,7 +433,7 @@ fun HomeScreen(
             }
         }
 
-        // Karta: Pływający mini-pasek nad innymi aplikacjami (np. Mapy Google)
+        // Karta: Pływający mini-pasek nad innymi aplikacjami (np. nawigacją)
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -499,7 +499,7 @@ fun HomeScreen(
                             }
                         }
                         Text(
-                            text = "Mały widget z prędkością, pauzą i punktem unoszący się nad Mapami Google",
+                            text = "Mały widget z prędkością, pauzą i punktem unoszący się nad nawigacją",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
                             color = if (isFloatingBarActive) Color(0xFF94A3B8) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1144,7 +1144,7 @@ fun HomeScreen(
             },
             text = {
                 Text(
-                    "Aby mały pasek z prędkością, pauzą i punktem mógł unosić się nad Mapami Google lub innymi aplikacjami, Android wymaga uprawnienia 'Wyświetlanie nad innymi aplikacjami'.\n\nKliknij 'Otwórz ustawienia', znajdź aplikację Dziennik Tras i włącz zezwolenie."
+                    "Aby mały pasek z prędkością, pauzą i punktem mógł unosić się nad nawigacją lub innymi aplikacjami, Android wymaga uprawnienia 'Wyświetlanie nad innymi aplikacjami'.\n\nKliknij 'Otwórz ustawienia', znajdź aplikację Dziennik Tras i włącz zezwolenie."
                 )
             },
             confirmButton = {

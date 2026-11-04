@@ -34,7 +34,7 @@ import kotlin.math.abs
 
 /**
  * Usługa pływającego paska (Floating Overlay Window) unoszącego się nad innymi aplikacjami
- * (np. Google Maps, Yanosik, nawigacja) z uprawnieniem SYSTEM_ALERT_WINDOW.
+ * (np. OsmAnd, Organic Maps, Yanosik) z uprawnieniem SYSTEM_ALERT_WINDOW.
  */
 class FloatingBarService : Service() {
 

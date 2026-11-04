@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Optymalizator tras z wykorzystaniem NVIDIA cuOpt Cloud REST API
- * (Geokodowanie -> Macierz odległości/czasu -> NVIDIA cuOpt -> Zoptymalizowana kolejność -> Google Maps).
+ * (Geokodowanie -> Macierz odległości/czasu -> NVIDIA cuOpt -> Zoptymalizowana kolejność -> nawigacja OSM).
  * W przypadku braku klucza NVIDIA_API_KEY lub błędu sieci, automatycznie wykonuje fallback do algorytmu lokalnego (TSP 2-Opt).
  */
 object CuOptOptimizer {

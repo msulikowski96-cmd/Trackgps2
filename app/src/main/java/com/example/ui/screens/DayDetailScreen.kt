@@ -710,7 +710,7 @@ fun DayDetailScreen(
                             }
                             Column {
                                 Text("Format KML (.kml)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                                Text("Google Earth, Google Moje Mapy", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("OsmAnd, Organic Maps, uMap", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

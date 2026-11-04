@@ -329,19 +329,7 @@ fun MainAppContent(
                                 }
                             },
                             onOpenExternalMap = { lat, lon, label ->
-                                try {
-                                    val uri = Uri.parse("google.navigation:q=$lat,$lon&mode=d")
-                                    val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                                        setPackage("com.google.android.apps.maps")
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    }
-                                    context.startActivity(mapIntent)
-                                } catch (_: Exception) {
-                                    val fallbackUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    })
-                                }
+                                com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
                             }
                         )
                     }

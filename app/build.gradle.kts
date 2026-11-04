@@ -1,12 +1,8 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
@@ -19,10 +15,9 @@ android {
     targetSdk = 36
     versionCode = 18
     versionName = "18.0"
-    val nvidiaKey = System.getenv("NVIDIA_API_KEY") ?: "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"
-    buildConfigField("String", "NVIDIA_API_KEY", "\"$nvidiaKey\"")
-    val geminiKey = System.getenv("GEMINI_API_KEY") ?: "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"
-    buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
+    // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
+    buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
+    buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -74,23 +69,31 @@ android {
   }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-  ignoreList.add("NVIDIA_API_KEY")
-  ignoreList.add("GEMINI_API_KEY")
+/**
+ * Odczytuje klucz API (kolejno): ze zmiennej środowiskowej, z pliku .env, z local.properties.
+ * Brak klucza = pusty tekst; aplikacja wtedy używa lokalnych algorytmów zamiast usług w chmurze.
+ */
+fun readSecret(name: String): String {
+  System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+  for (fileName in listOf(".env", "local.properties")) {
+    val file = rootProject.file(fileName)
+    if (!file.exists()) continue
+    file.readLines()
+      .map { it.trim() }
+      .firstOrNull { it.startsWith("$name=") }
+      ?.substringAfter("=")
+      ?.trim()
+      ?.trim('"')
+      ?.takeIf { it.isNotEmpty() }
+      ?.let { return it }
+  }
+  return ""
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -113,18 +116,6 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
-
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)

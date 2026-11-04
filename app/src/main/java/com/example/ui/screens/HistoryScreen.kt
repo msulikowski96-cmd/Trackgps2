@@ -733,13 +733,19 @@ fun PhotoToRouteDialog(
     ) { uri ->
         if (uri != null) {
             coroutineScope.launch {
+                if (com.example.BuildConfig.GEMINI_API_KEY.isBlank()) {
+                    Toast.makeText(context, "Skaner AI wymaga klucza GEMINI_API_KEY (plik .env).", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
                 isAnalyzingByAi = true
                 val base64 = getBase64FromUri(context, uri)
                 if (base64 != null) {
                     val parsed = viewModel?.parseAddressesFromImage(base64) ?: emptyList()
                     if (parsed.isNotEmpty()) {
+                        var notFound = 0
                         val newList = parsed.mapIndexed { idx, item ->
                             val coords = viewModel?.searchAddress(item.address)
+                            if (coords == null) notFound++
                             val lat = coords?.first ?: 52.2297
                             val lon = coords?.second ?: 21.0122
                             DialogLocalPhoto(
@@ -751,7 +757,12 @@ fun PhotoToRouteDialog(
                             )
                         }
                         photosList = photosList + newList
-                        Toast.makeText(context, "Skanowanie AI zakończone! Wykryto ${parsed.size} adresów.", Toast.LENGTH_LONG).show()
+                        val msg = if (notFound == 0) {
+                            "Skanowanie AI zakończone! Wykryto ${parsed.size} adresów."
+                        } else {
+                            "Wykryto ${parsed.size} adresów, ale $notFound nie znaleziono na mapie OSM - popraw je ręcznie."
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(context, "Nie znaleziono czytelnych adresów. Użyj opcji testowej!", Toast.LENGTH_LONG).show()
                     }

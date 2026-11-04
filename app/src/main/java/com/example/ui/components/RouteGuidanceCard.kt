@@ -72,29 +72,52 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.PlaceEntity
 import java.util.Locale
 
+/** Aplikacje nawigacyjne oparte na OpenStreetMap, w kolejności preferencji. */
+private val OSM_NAVIGATION_PACKAGES = listOf(
+    "net.osmand.plus",      // OsmAnd+
+    "net.osmand",           // OsmAnd
+    "app.organicmaps",      // Organic Maps
+    "app.comaps.fdroid",    // CoMaps (F-Droid)
+    "app.comaps",           // CoMaps
+    "com.mapswithme.maps.pro" // MAPS.ME
+)
+
 /**
- * Płynne otwieranie nawigacji zewnętrznej (Google Maps, Waze, Auto) dla danego punktu.
+ * Otwiera punkt docelowy w aplikacji nawigacyjnej opartej na OpenStreetMap
+ * (OsmAnd, Organic Maps, CoMaps). Gdy żadna nie jest zainstalowana,
+ * otwiera wyznaczanie trasy na openstreetmap.org w przeglądarce.
  */
 fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String) {
+    val coords = String.format(Locale.US, "%.6f,%.6f", lat, lon)
+    val geoUri = Uri.parse("geo:$coords?q=$coords(${Uri.encode(label)})")
+    val newTaskFlag = if (context is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK
+
+    val pm = context.packageManager
+    for (pkg in OSM_NAVIGATION_PACKAGES) {
+        val intent = Intent(Intent.ACTION_VIEW, geoUri).setPackage(pkg).addFlags(newTaskFlag)
+        if (intent.resolveActivity(pm) != null) {
+            try {
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // Spróbuj kolejnej aplikacji
+            }
+        }
+    }
+
     try {
-        val uri = Uri.parse("google.navigation:q=$lat,$lon&mode=d")
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            setPackage("com.google.android.apps.maps")
-        }
-        if (intent.resolveActivity(context.packageManager) != null) {
-            context.startActivity(intent)
-        } else {
-            val genericUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")
-            val genericIntent = Intent(Intent.ACTION_VIEW, genericUri)
-            context.startActivity(genericIntent)
-        }
-    } catch (e: Exception) {
-        try {
-            val webUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lon")
-            context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
-        } catch (ex: Exception) {
-            Toast.makeText(context, "Brak aplikacji map w systemie.", Toast.LENGTH_SHORT).show()
-        }
+        val webUri = Uri.parse(
+            "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B" +
+                Uri.encode(coords) + "#map=16/${coords.replace(',', '/')}"
+        )
+        context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(newTaskFlag))
+        Toast.makeText(
+            context,
+            "Zainstaluj OsmAnd lub Organic Maps, aby nawigować głosowo.",
+            Toast.LENGTH_LONG
+        ).show()
+    } catch (_: Exception) {
+        Toast.makeText(context, "Brak aplikacji map ani przeglądarki w systemie.", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -305,7 +328,7 @@ fun RouteGuidanceCard(
                 }
             }
 
-            // Przyciski akcji: [Nawiguj w Google Maps] oraz [Osiągnięto / Następny]
+            // Przyciski akcji: [Nawiguj (OSM)] oraz [Osiągnięto / Następny]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -327,7 +350,7 @@ fun RouteGuidanceCard(
                     }
                 }
 
-                // Otwórz w Google Maps / aplikacji nawigacyjnej
+                // Otwórz w aplikacji nawigacyjnej OSM (OsmAnd / Organic Maps)
                 Button(
                     onClick = {
                         openNavigationInExternalApp(
