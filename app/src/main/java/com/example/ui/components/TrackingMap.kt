@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -169,7 +170,9 @@ fun TrackingMap(
     var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
     var activeStopIndex by remember { mutableIntStateOf(0) }
     var userInteracted by remember { mutableStateOf(false) }
-    var mapTheme by remember { mutableStateOf(MapVisualTheme.LIGHT) }
+    // W trybie ciemnym aplikacji mapa domyślnie też jest ciemna
+    val appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var mapTheme by remember { mutableStateOf(if (appIsDark) MapVisualTheme.DARK else MapVisualTheme.LIGHT) }
     val density = LocalDensity.current.density
 
     // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
@@ -1143,9 +1146,9 @@ private fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifi
     Text(
         text = text,
         fontSize = 9.sp,
-        color = Color(0xFF1E293B),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-            .background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
             .clickable {
                 try {
                     context.startActivity(

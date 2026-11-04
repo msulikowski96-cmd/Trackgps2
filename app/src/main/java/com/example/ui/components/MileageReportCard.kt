@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import com.example.ui.theme.appColors
 import androidx.compose.ui.unit.sp
 import com.example.data.export.MileageReportBuilder
 import com.example.data.export.RouteExporter
@@ -60,52 +62,19 @@ fun MileageReportCard(
     val monthIndex = months.indexOf(month)
     val report = remember(sessions, month) { MileageReportBuilder.build(sessions, month) }
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("mileage_report_card"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Description,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Raport przebiegu (kilometrówka)",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        "Miesięczne podsumowanie km z licznika i GPS – eksport do Excela",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+    AppCard(modifier = modifier.testTag("mileage_report_card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            CardHeader(
+                title = "Kilometrówka",
+                subtitle = "Miesięczny raport z licznika i GPS – eksport do Excela",
+                icon = Icons.Default.Description,
+                iconTint = MaterialTheme.appColors.success
+            )
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f), CircleShape),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -117,9 +86,9 @@ fun MileageReportCard(
                     Icon(Icons.Default.ChevronLeft, contentDescription = "Poprzedni miesiąc")
                 }
                 Text(
-                    text = MileageReportBuilder.monthLabel(month),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    text = MileageReportBuilder.monthLabel(month).replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(
                     onClick = { selectedMonth = months[monthIndex - 1] },
@@ -131,18 +100,20 @@ fun MileageReportCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MileageStat(label = "Dni", value = report.daysCount.toString())
-                MileageStat(
+                StatTile(label = "Dni", value = report.daysCount.toString(), modifier = Modifier.weight(0.7f))
+                StatTile(
                     label = "Z licznika",
-                    value = if (report.daysWithOdometer > 0) {
-                        MileageReportBuilder.formatKm(report.totalOdometerKm) + " km"
-                    } else "brak"
+                    value = if (report.daysWithOdometer > 0) MileageReportBuilder.formatKm(report.totalOdometerKm) else "–",
+                    caption = "km",
+                    modifier = Modifier.weight(1f)
                 )
-                MileageStat(
+                StatTile(
                     label = "Z GPS",
-                    value = MileageReportBuilder.formatKm(report.totalGpsKm) + " km"
+                    value = MileageReportBuilder.formatKm(report.totalGpsKm),
+                    caption = "km",
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -170,12 +141,12 @@ fun MileageReportCard(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("mileage_report_export_button"),
-                shape = RoundedCornerShape(12.dp)
+                    .height(48.dp)
+                    .testTag("mileage_report_export_button")
             ) {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Eksportuj raport (CSV)", fontWeight = FontWeight.Bold)
+                Text("Eksportuj raport (CSV)", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

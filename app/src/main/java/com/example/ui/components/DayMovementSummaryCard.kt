@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.TabularNumbers
+import com.example.ui.theme.appColors
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LiveTrackingState
@@ -151,74 +153,26 @@ fun DayMovementSummaryCard(
     } else 0.5f
     val stationaryFraction = 1f - transitFraction
 
-    ElevatedCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("day_movement_summary_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
+    val appColors = MaterialTheme.appColors
+
+    AppCard(
+        modifier = modifier.testTag("day_movement_summary_card")
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Nagłówek karty z ikoną i odznaką statusu
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = "Ruch i aktywność dnia",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = session?.formattedDate ?: "Podsumowanie bieżącego dnia",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            CardHeader(
+                title = "Ruch i aktywność dnia",
+                subtitle = session?.formattedDate ?: "Podsumowanie bieżącego dnia",
+                icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                iconTint = MaterialTheme.colorScheme.primary,
+                trailing = {
+                    if (liveState.isTrackingActive) {
+                        Pill(text = "Na żywo", color = appColors.success, leadingDot = true, pulsing = true)
                     }
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (liveState.isTrackingActive) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = if (liveState.isTrackingActive) "Na żywo" else "Podsumowanie",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (liveState.isTrackingActive) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
+            )
 
             // Główne kafelki kluczowych statystyk (Dystans & Czas w tranzycie)
             Row(
@@ -234,8 +188,8 @@ fun DayMovementSummaryCard(
                         String.format(Locale.getDefault(), "Licznik: %.1f km", it)
                     } ?: "Trasa GPS",
                     icon = Icons.Default.Route,
-                    accentColor = Color(0xFF2563EB),
-                    backgroundColor = Color(0xFF2563EB).copy(alpha = 0.08f)
+                    accentColor = appColors.info,
+                    backgroundColor = appColors.infoContainer
                 )
 
                 // 2. Czas w ruchu / tranzycie
@@ -245,8 +199,8 @@ fun DayMovementSummaryCard(
                     value = transitFormatted,
                     subtitle = "Aktywny tranzyt",
                     icon = Icons.Default.DirectionsCar,
-                    accentColor = Color(0xFF059669),
-                    backgroundColor = Color(0xFF059669).copy(alpha = 0.08f)
+                    accentColor = appColors.success,
+                    backgroundColor = appColors.successContainer
                 )
             }
 
@@ -262,8 +216,8 @@ fun DayMovementSummaryCard(
                     value = stationaryFormatted,
                     subtitle = "$placesCount ${if (placesCount == 1) "miejsce" else if (placesCount in 2..4) "miejsca" else "miejsc"}",
                     icon = Icons.Default.PauseCircle,
-                    accentColor = Color(0xFF7C3AED),
-                    backgroundColor = Color(0xFF7C3AED).copy(alpha = 0.08f)
+                    accentColor = appColors.place,
+                    backgroundColor = appColors.placeContainer
                 )
 
                 // Średnia prędkość w ruchu
@@ -273,8 +227,8 @@ fun DayMovementSummaryCard(
                     value = String.format(Locale.getDefault(), "%.1f km/h", avgTransitSpeedKmh),
                     subtitle = String.format(Locale.getDefault(), "Maks: %.1f km/h", maxTransitSpeedKmh),
                     icon = Icons.Default.Speed,
-                    accentColor = Color(0xFFD97706),
-                    backgroundColor = Color(0xFFD97706).copy(alpha = 0.08f)
+                    accentColor = appColors.warning,
+                    backgroundColor = appColors.warningContainer
                 )
             }
 
@@ -300,7 +254,7 @@ fun DayMovementSummaryCard(
                                 text = "Ruch ${(transitFraction * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF059669)
+                                color = appColors.success
                             )
                             Text(
                                 text = "•",
@@ -311,7 +265,7 @@ fun DayMovementSummaryCard(
                                 text = "Postoje ${(stationaryFraction * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF7C3AED)
+                                color = appColors.place
                             )
                         }
                     }
@@ -321,19 +275,19 @@ fun DayMovementSummaryCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(CircleShape)
                     ) {
                         Box(
                             modifier = Modifier
                                 .weight(transitFraction)
                                 .height(8.dp)
-                                .background(Color(0xFF059669))
+                                .background(appColors.success)
                         )
                         Box(
                             modifier = Modifier
                                 .weight(stationaryFraction)
                                 .height(8.dp)
-                                .background(Color(0xFF7C3AED))
+                                .background(appColors.place)
                         )
                     }
                 }
@@ -351,12 +305,12 @@ fun DayMovementSummaryCard(
                         val modeDurationMin = tripsList.sumOf { (it.endTime - it.startTime) / (60 * 1000L) }
 
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -370,10 +324,10 @@ fun DayMovementSummaryCard(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                     tint = when (mode) {
-                                        TransportMode.WALK -> Color(0xFF059669)
-                                        TransportMode.BICYCLE -> Color(0xFFD97706)
-                                        TransportMode.CAR -> Color(0xFF2563EB)
-                                        TransportMode.STATIONARY -> Color(0xFF6B7280)
+                                        TransportMode.WALK -> appColors.success
+                                        TransportMode.BICYCLE -> appColors.warning
+                                        TransportMode.CAR -> appColors.info
+                                        TransportMode.STATIONARY -> MaterialTheme.colorScheme.outline
                                     }
                                 )
                                 Column {
@@ -410,11 +364,11 @@ private fun SummaryHighlightTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = backgroundColor
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
@@ -425,8 +379,6 @@ private fun SummaryHighlightTile(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
                     color = accentColor
                 )
                 Icon(
@@ -438,9 +390,7 @@ private fun SummaryHighlightTile(
             }
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.sp,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TabularNumbers),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -448,7 +398,6 @@ private fun SummaryHighlightTile(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

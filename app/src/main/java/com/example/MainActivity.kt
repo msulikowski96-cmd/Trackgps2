@@ -17,6 +17,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -248,10 +249,22 @@ fun MainAppContent(
             }
         )
     } else {
+        val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+            selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Scaffold(
-            bottomBar = {
+            bottomBar = { androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.HorizontalDivider(
+                    color = com.example.ui.theme.LocalAppColors.current.cardBorder.copy(alpha = 0.7f)
+                )
                 NavigationBar(
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
                         selected = currentTab == MainTab.HOME,
@@ -263,7 +276,8 @@ fun MainAppContent(
                             )
                         },
                         label = { Text("Śledzenie") },
-                        modifier = Modifier.testTag("nav_home")
+                        modifier = Modifier.testTag("nav_home"),
+                        colors = navItemColors
                     )
 
                     NavigationBarItem(
@@ -276,10 +290,11 @@ fun MainAppContent(
                             )
                         },
                         label = { Text("Historia") },
-                        modifier = Modifier.testTag("nav_history")
+                        modifier = Modifier.testTag("nav_history"),
+                        colors = navItemColors
                     )
                 }
-            }
+            } }
         ) { innerPadding ->
             Box(
                 modifier = Modifier

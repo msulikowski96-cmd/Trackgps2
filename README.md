@@ -16,6 +16,13 @@ Aplikacja nie korzysta z Google Maps ani z żadnego klucza Google Maps API.
 
 Dane mapy © [współtwórcy OpenStreetMap](https://www.openstreetmap.org/copyright), licencja ODbL.
 
+## Wygląd
+
+- Własny motyw (indygo + chłodne szarości) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
+- Krój pisma [Inter](https://rsms.me/inter/) (licencja SIL OFL 1.1, tekst w `third_party/Inter-OFL.txt`).
+- Wspólne elementy interfejsu w `ui/components/DesignKit.kt`.
+- Podgląd ekranów bez telefonu: `gradle recordRoborazziDebug` zapisuje zrzuty w `app/build/screens/`.
+
 ## Budowanie
 
 Potrzebne: JDK 17+, Android SDK (API 36) i Gradle 9.3.1.

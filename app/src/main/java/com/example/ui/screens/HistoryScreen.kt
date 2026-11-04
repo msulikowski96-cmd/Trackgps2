@@ -75,6 +75,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.DaySessionEntity
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.Speed
+import com.example.ui.components.AppCard
+import com.example.ui.components.IconBadge
+import com.example.ui.components.Pill
+import com.example.ui.components.SectionTitle
+import com.example.ui.components.ValueWithUnit
+import com.example.ui.theme.TabularNumbers
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.appColors
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -156,238 +167,117 @@ fun HistoryScreen(
         )
     }
 
-    if (sessions.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    val appColors = MaterialTheme.appColors
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Nagłówek ekranu
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = "Brak zapisanych dni",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Rozpocznij śledzenie na ekranie głównym, utwórz nową trasę ze swoich zdjęć lub wygeneruj przykładowy dzień.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-
-                // Wklej adresy - tekst wieloliniowy
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showPasteAddressesDialog = true }
-                        .testTag("paste_addresses_empty_card"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (sessions.isEmpty()) "Brak zapisanych dni" else "${sessions.size} ${daysLabel(sessions.size)} w dzienniku",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentPaste,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Wklej listę adresów (tekst)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text("Wklej kilka linijek z adresami – aplikacja stworzy pineski", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-
-                // Elegant Photo Route card in empty state
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showPhotoRouteDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    Text(
+                        text = "Historia",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddAPhoto,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Nowa trasa ze zdjęć / AI", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text("Wybierz zdjęcia z telefonu lub gotowy zestaw", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                FilledTonalButton(
+                    onClick = onSeedSampleDay,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("seed_sample_button")
                 ) {
-                    Button(
-                        onClick = onSeedSampleDay,
-                        shape = RoundedCornerShape(12.dp),
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Przykład", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        // Pusty stan
+        if (sessions.isEmpty()) {
+            item {
+                AppCard {
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("seed_sample_button")
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Przykładowy dzień", fontSize = 12.sp)
+                        IconBadge(
+                            icon = Icons.Default.History,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 64.dp,
+                            iconSize = 32.dp
+                        )
+                        Text(
+                            text = "Tu pojawią się Twoje dni",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Włącz śledzenie na ekranie głównym albo utwórz trasę z adresów lub zdjęć.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
             }
         }
-    } else {
-        LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Zapisane dni (${sessions.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FilledTonalButton(
-                        onClick = onSeedSampleDay,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Dodaj przykładowy dzień", fontSize = 12.sp)
-                    }
-                }
-            }
 
-            // Paste addresses banner at top of history
-            item {
-                Card(
+        // Szybkie tworzenie trasy
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CreateRouteTile(
+                    title = "Wklej adresy",
+                    subtitle = "Każda linijka to osobny punkt",
+                    icon = Icons.Default.ContentPaste,
+                    tint = appColors.info,
+                    onClick = { showPasteAddressesDialog = true },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showPasteAddressesDialog = true }
-                        .testTag("paste_addresses_banner_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentPaste,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Wklej listę adresów (tekst)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                            Text("Wklej kilka linijek z adresami – aplikacja sama wstawi je jako osobne punkty", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-            }
-
-            // Photo Route banner at top of history
-            item {
-                Card(
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(if (sessions.isEmpty()) "paste_addresses_empty_card" else "paste_addresses_banner_card")
+                )
+                CreateRouteTile(
+                    title = "Trasa ze zdjęć",
+                    subtitle = "Lokalizacje zdjęć lub skan AI",
+                    icon = Icons.Default.AddAPhoto,
+                    tint = appColors.place,
+                    onClick = { showPhotoRouteDialog = true },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showPhotoRouteDialog = true },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddAPhoto,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Utwórz trasę ze zdjęć / AI", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                            Text("Aplikacja doda lokalizacje zdjęć do nowej trasy i stworzy pineski", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
             }
+        }
 
+        if (sessions.isNotEmpty()) {
             item {
                 com.example.ui.components.MileageReportCard(sessions = sessions)
+            }
+
+            item {
+                SectionTitle(title = "Zapisane dni", modifier = Modifier.padding(top = 8.dp))
             }
 
             items(sessions, key = { it.id }) { session ->
@@ -397,11 +287,42 @@ fun HistoryScreen(
                     onDelete = { sessionToDelete = session }
                 )
             }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-            }
         }
+    }
+}
+
+private fun daysLabel(n: Int): String = when {
+    n == 1 -> "dzień"
+    else -> "dni"
+}
+
+@Composable
+private fun CreateRouteTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppCard(modifier = modifier, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon = icon, tint = tint)
+            Spacer(modifier = Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            minLines = 2
+        )
     }
 }
 
@@ -411,6 +332,7 @@ fun DaySessionCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val appColors = MaterialTheme.appColors
     val durationMillis = if (session.endTime != null) {
         session.endTime - session.startTime
     } else {
@@ -419,199 +341,144 @@ fun DaySessionCard(
     val hours = durationMillis / (1000 * 60 * 60)
     val minutes = (durationMillis / (1000 * 60)) % 60
     val durationText = when {
-        hours > 0 && minutes > 0 -> "$hours h $minutes min"
-        hours > 0 -> "$hours h"
-        else -> "$minutes min"
+        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
+        hours > 0 -> "${hours}h"
+        else -> "${minutes} min"
     }
-
     val distanceKm = session.totalDistanceMeters / 1000.0
-    val distanceText = String.format(Locale.getDefault(), "%.1f km", distanceKm)
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .testTag("day_session_card_${session.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    // Dzień tygodnia i numer dnia z daty "yyyy-MM-dd"
+    val date = remember(session.dateString) {
+        runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(session.dateString) }.getOrNull()
+    }
+    val dayNumber = date?.let { java.text.SimpleDateFormat("d", Locale("pl", "PL")).format(it) } ?: "–"
+    val weekday = date?.let {
+        java.text.SimpleDateFormat("EEE", Locale("pl", "PL")).format(it).trimEnd('.').uppercase()
+    } ?: ""
+
+    AppCard(
+        modifier = Modifier.testTag("day_session_card_${session.id}"),
+        onClick = onClick
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header Row: Date & Status & Delete Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Kafelek daty
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(52.dp)
             ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = weekday,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    )
+                    Text(
+                        text = dayNumber,
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TabularNumbers),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CalendarToday,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
                     Text(
                         text = session.formattedDate,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (session.isActive) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.15f)
-                        ) {
-                            Text(
-                                text = "W toku",
-                                color = Color(0xFF047857),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        Pill(text = "W toku", color = appColors.success, leadingDot = true, pulsing = true)
                     }
                 }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Usuń dzień",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // Stats Row: Duration, Distance, Trips, Places
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Duration
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.HourglassBottom, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF3B82F6))
-                        Text(text = "Czas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(text = durationText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-
-                // Distance
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Route, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF10B981))
-                        Text(text = "Dystans", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(text = distanceText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-
-                // Trips
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFFF59E0B))
-                        Text(text = "Podróże", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(text = "${session.tripCount}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-
-                // Places
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Place, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF8B5CF6))
-                        Text(text = "Miejsca", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(text = "${session.placeCount}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Odometer info badge if present
-            if (session.startOdometerKm != null || session.endOdometerKm != null) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DirectionsCar,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            val startStr = session.startOdometerKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "?"
-                            val endStr = session.endOdometerKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "?"
-                            Text(
-                                text = "Licznik: $startStr → $endStr km",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-
-                        session.odometerDistanceKm?.let { diff ->
-                            Text(
-                                text = String.format(Locale.getDefault(), "+%.1f km", diff),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF047857)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom prompt to view map & timeline
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Zobacz mapę i oś czasu",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
+                Spacer(modifier = Modifier.height(2.dp))
+                ValueWithUnit(
+                    value = String.format(Locale.getDefault(), "%.1f", distanceKm),
+                    unit = "km · $durationText",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    unitColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    valueStyle = MaterialTheme.typography.titleLarge
                 )
+            }
+
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Usuń dzień",
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SessionChip(Icons.Default.DirectionsCar, "${session.tripCount} ${tripsLabel(session.tripCount)}", appColors.info)
+            SessionChip(Icons.Default.Place, "${session.placeCount} ${placesLabel(session.placeCount)}", appColors.place)
+            val odo = session.odometerDistanceKm
+            if (odo != null) {
+                SessionChip(
+                    Icons.Default.Speed,
+                    String.format(Locale.getDefault(), "%.0f km", odo),
+                    appColors.success
                 )
             }
         }
     }
+}
+
+@Composable
+private fun SessionChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun tripsLabel(n: Int) = when {
+    n == 1 -> "podróż"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "podróże"
+    else -> "podróży"
+}
+
+private fun placesLabel(n: Int) = when {
+    n == 1 -> "miejsce"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "miejsca"
+    else -> "miejsc"
 }
 
 data class DialogLocalPhoto(

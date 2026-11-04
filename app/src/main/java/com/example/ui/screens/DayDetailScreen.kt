@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import com.example.ui.components.HeroDivider
+import com.example.ui.components.HeroStat
+import com.example.ui.components.HeroSurface
+import com.example.ui.components.OdometerSummaryCard
+import com.example.ui.components.Pill
+import com.example.ui.components.ValueWithUnit
+import com.example.ui.theme.appColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,7 +170,7 @@ fun DayDetailScreen(
         )
     }
 
-    val tabs = listOf("Oś czasu", "Wykres i Profil", "Podróże (${trips.size})", "Miejsca (${places.size})")
+    val tabs = listOf("Oś czasu", "Wykres", "Podróże ${trips.size}", "Miejsca ${places.size}")
 
     val durationMillis = if (session.endTime != null) {
         session.endTime - session.startTime
@@ -186,8 +194,7 @@ fun DayDetailScreen(
                     Column {
                         Text(
                             text = session.formattedDate,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleLarge
                         )
                         Text(
                             text = "$distanceFormatted • $durationFormatted",
@@ -216,7 +223,7 @@ fun DayDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -226,66 +233,90 @@ fun DayDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Action banner: Rozpocznij tę trasę
+            // Podsumowanie dnia + uruchomienie nawigacji
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
+                val c = MaterialTheme.appColors
+                val hm = remember { java.text.SimpleDateFormat("HH:mm", Locale.getDefault()) }
+                val timeRange = hm.format(java.util.Date(session.startTime)) +
+                    (session.endTime?.let { " – " + hm.format(java.util.Date(it)) } ?: "")
+                HeroSurface(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Uruchom trasę nawigacji",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                "Optymalne prowadzenie punkt po punkcie z nawigacją i pineskami GPS",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        Pill(
+                            text = if (session.isActive) "W toku" else "Zakończony",
+                            color = if (session.isActive) Color(0xFF6EE7B7) else c.heroContent,
+                            container = Color.White.copy(alpha = 0.14f),
+                            leadingDot = true,
+                            pulsing = session.isActive
+                        )
+                        Text(timeRange, style = MaterialTheme.typography.labelMedium, color = c.heroContentMuted)
+                    }
+                    Column {
+                        Text("DYSTANS DNIA", style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
+                        ValueWithUnit(
+                            value = String.format(Locale.getDefault(), "%.1f", distanceKm),
+                            unit = "km · $durationFormatted",
+                            color = c.heroContent,
+                            unitColor = c.heroContentMuted,
+                            valueStyle = MaterialTheme.typography.displayMedium
+                        )
+                    }
+                    Surface(shape = MaterialTheme.shapes.large, color = Color.White.copy(alpha = 0.08f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HeroStat(label = "Podróże", value = "${trips.size}", unit = "", modifier = Modifier.weight(1f))
+                            HeroDivider()
+                            HeroStat(label = "Miejsca", value = "${places.size}", unit = "", modifier = Modifier.weight(1f))
+                            HeroDivider()
+                            HeroStat(
+                                label = "Licznik",
+                                value = session.odometerDistanceKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "–",
+                                unit = if (session.odometerDistanceKm != null) "km" else "",
+                                modifier = Modifier.weight(1f)
                             )
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { onStartRoute(session.id) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = com.example.ui.theme.Indigo900
+                            )
                         ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
+                                contentDescription = "Rozpocznij",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Nawiguj trasą", style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (places.size > 2) {
                             Button(
-                                onClick = { onStartRoute(session.id) },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
-                                    contentDescription = "Rozpocznij"
+                                onClick = { onOptimizeRoute?.invoke(session.id) },
+                                modifier = Modifier.height(48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.14f),
+                                    contentColor = Color.White
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Nawiguj", fontWeight = FontWeight.Bold)
-                            }
-
-                            if (places.size > 2) {
-                                FilledTonalButton(
-                                    onClick = { onOptimizeRoute?.invoke(session.id) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Route,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("Optymalizuj (TSP)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
+                            ) {
+                                Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Optymalizuj", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -308,159 +339,20 @@ fun DayDetailScreen(
                 }
             }
 
-            // Odometer Section (Start / Koniec licznika km)
+            // Licznik kilometrów
             item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showOdometerDialog = true }
-                            .testTag("detail_odometer_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.DirectionsCar,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "Licznik kilometrów",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Stan licznika pojazdu z tego dnia",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = { showOdometerDialog = true },
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.testTag("detail_edit_odometer_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(text = "Edytuj", fontSize = 12.sp)
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = "START LICZNIKA",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = session.startOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (session.startOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (session.startOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = "KONIEC LICZNIKA",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = session.endOdometerKm?.let { String.format(Locale.getDefault(), "%.1f km", it) } ?: "Brak wpisu",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (session.endOdometerKm != null) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (session.endOdometerKm != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                                        )
-                                    }
-                                }
-                            }
-
-                            val odoDiff = session.odometerDistanceKm
-                            if (odoDiff != null) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.12f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Przejechano wg licznika:",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFF047857)
-                                        )
-                                        Text(
-                                            text = String.format(Locale.getDefault(), "%.1f km", odoDiff),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF047857)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                OdometerSummaryCard(
+                    startKm = session.startOdometerKm,
+                    endKm = session.endOdometerKm,
+                    diffKm = session.odometerDistanceKm,
+                    subtitle = "Stan licznika pojazdu z tego dnia",
+                    editLabel = "Edytuj",
+                    onEdit = { showOdometerDialog = true },
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .testTag("detail_odometer_card"),
+                    editButtonModifier = Modifier.testTag("detail_edit_odometer_button")
+                )
             }
 
             // Tabs Header
@@ -870,10 +762,11 @@ fun TimelineEventRow(event: TimelineEvent) {
         }
 
         // Timeline details card
-        ElevatedCard(
+        Card(
             modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
         ) {
             Column(
                 modifier = Modifier
@@ -1024,9 +917,9 @@ fun TripCard(trip: TripEntity) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
     ) {
         Column(
             modifier = Modifier
@@ -1139,9 +1032,9 @@ fun PlaceCard(place: PlaceEntity) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
     ) {
         Column(
             modifier = Modifier
