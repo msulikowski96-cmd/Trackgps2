@@ -9,12 +9,19 @@ Aplikacja nie korzysta z Google Maps ani z żadnego klucza Google Maps API.
 
 | Funkcja | Usługa |
 | --- | --- |
-| Podkład mapy | OpenStreetMap, CARTO (tryb ciemny), OpenTopoMap (teren) |
+| Podkład mapy | OpenStreetMap (w trybie ciemnym przyciemniany w aplikacji), OpenTopoMap (teren) |
 | Adres z pozycji i wyszukiwanie adresu | Nominatim (OSM), maks. 1 zapytanie/s |
 | Dopasowanie trasy do dróg | OSRM (dane OSM) |
 | Nawigacja głosowa | OsmAnd, Organic Maps lub CoMaps; bez nich openstreetmap.org |
 
 Dane mapy © [współtwórcy OpenStreetMap](https://www.openstreetmap.org/copyright), licencja ODbL.
+
+## Grupa – wspólna mapa
+
+Zakładka **Grupa**: tworzysz grupę (dostajesz 6-znakowy kod) albo dołączasz kodem od znajomego.
+Każda osoba widzi pozostałe na mapie w swoim telefonie; pozycja jest wysyłana co ok. 15 s,
+gdy śledzenie jest włączone. Udostępnianie można wyłączyć jednym przełącznikiem.
+Serwer: Supabase (schemat w `supabase/migrations/`).
 
 ## Wygląd
 

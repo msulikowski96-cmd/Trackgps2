@@ -103,6 +103,7 @@ import com.example.ui.components.AppCard
 import com.example.ui.components.CardHeader
 import com.example.ui.components.HeroDivider
 import com.example.ui.components.HeroStat
+import com.example.ui.components.heroDecoration
 import com.example.ui.components.OdometerSummaryCard
 import com.example.ui.components.IconBadge
 import com.example.ui.components.Pill
@@ -696,23 +697,9 @@ private fun TrackingHeroCard(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .background(c.heroGradient)
+            .heroDecoration()
             .then(if (paused) Modifier.testTag("pause_status_banner") else Modifier)
     ) {
-        // Dekoracyjne okręgi w tle
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 80.dp, y = (-90).dp)
-                .size(240.dp)
-                .background(Color.White.copy(alpha = 0.06f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 40.dp, y = 60.dp)
-                .size(150.dp)
-                .background(Color.White.copy(alpha = 0.04f), CircleShape)
-        )
 
         Column(
             modifier = Modifier.padding(20.dp),

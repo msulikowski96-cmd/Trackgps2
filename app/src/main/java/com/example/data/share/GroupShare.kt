@@ -1,0 +1,257 @@
+package com.example.data.share
+
+import android.content.Context
+import android.location.Location
+import android.util.Base64
+import android.util.Log
+import com.example.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** Członek grupy i jego ostatnia znana pozycja. */
+data class GroupMember(
+    val deviceId: String,
+    val name: String,
+    val isMe: Boolean,
+    val sharing: Boolean,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Float?,
+    val speedKmh: Double?,
+    val bearing: Float?,
+    /** Ile sekund temu przyszła pozycja (null = brak pozycji). */
+    val locationAgeSeconds: Int?,
+) {
+    val hasLocation: Boolean get() = latitude != null && longitude != null
+}
+
+data class GroupInfo(val id: String, val name: String, val joinCode: String)
+
+data class GroupSnapshot(val info: GroupInfo, val members: List<GroupMember>)
+
+/** Błąd z serwera grup z gotowym komunikatem po polsku. */
+class GroupShareException(val code: String, message: String) : Exception(message)
+
+/**
+ * Udostępnianie lokalizacji w grupach (serwer Supabase, funkcje RPC).
+ *
+ * Telefon ma własny identyfikator i sekret (zapisane lokalnie). Serwer zna tylko
+ * skrót sekretu, więc nikt inny nie może wysyłać pozycji ani czytać grup w imieniu tego telefonu.
+ */
+class GroupShareRepository private constructor(private val context: Context) {
+
+    companion object {
+        private const val TAG = "GroupShare"
+        private const val PREFS = "group_share"
+        private const val PUSH_INTERVAL_MS = 15_000L
+
+        @Volatile private var instance: GroupShareRepository? = null
+
+        fun get(context: Context): GroupShareRepository =
+            instance ?: synchronized(this) {
+                instance ?: GroupShareRepository(context.applicationContext).also { instance = it }
+            }
+
+        private val http = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+
+        /** Komunikaty błędów serwera po polsku. */
+        fun messageFor(code: String): String = when (code) {
+            "group_not_found" -> "Nie ma grupy o takim kodzie. Sprawdź kod i spróbuj ponownie."
+            "group_full" -> "Ta grupa jest pełna (maks. 30 osób)."
+            "too_many_groups" -> "Możesz należeć najwyżej do 5 grup."
+            "not_a_member" -> "Nie należysz już do tej grupy."
+            "unauthorized" -> "Błąd uwierzytelnienia telefonu."
+            "network" -> "Brak połączenia z serwerem. Sprawdź internet."
+            else -> "Coś poszło nie tak ($code)."
+        }
+    }
+
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val pushMutex = Mutex()
+    private var lastPushAt = 0L
+
+    // --- Tożsamość telefonu i ustawienia ---
+
+    val deviceId: String
+        get() = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+
+    private val secret: String
+        get() = prefs.getString("secret", null) ?: run {
+            val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING).also {
+                prefs.edit().putString("secret", it).apply()
+            }
+        }
+
+    var displayName: String
+        get() = prefs.getString("display_name", "") ?: ""
+        set(value) = prefs.edit().putString("display_name", value.trim().take(40)).apply()
+
+    /** Czy wysyłać swoją pozycję grupie (gdy śledzenie jest włączone). */
+    var sharingEnabled: Boolean
+        get() = prefs.getBoolean("sharing", true)
+        private set(value) = prefs.edit().putBoolean("sharing", value).apply()
+
+    val currentGroup: GroupInfo?
+        get() {
+            val id = prefs.getString("group_id", null) ?: return null
+            return GroupInfo(id, prefs.getString("group_name", "") ?: "", prefs.getString("group_code", "") ?: "")
+        }
+
+    private fun saveGroup(info: GroupInfo?) {
+        prefs.edit().apply {
+            if (info == null) {
+                remove("group_id"); remove("group_name"); remove("group_code")
+            } else {
+                putString("group_id", info.id); putString("group_name", info.name); putString("group_code", info.joinCode)
+            }
+        }.apply()
+    }
+
+    // --- Operacje na grupach ---
+
+    suspend fun createGroup(groupName: String): GroupInfo {
+        val json = rpcObject(
+            "create_group",
+            auth().put("p_display_name", displayName).put("p_group_name", groupName)
+        )
+        return json.toGroupInfo().also { saveGroup(it) }
+    }
+
+    suspend fun joinGroup(code: String): GroupInfo {
+        val json = rpcObject(
+            "join_group",
+            auth().put("p_display_name", displayName).put("p_code", code.trim().uppercase())
+        )
+        return json.toGroupInfo().also { saveGroup(it) }
+    }
+
+    suspend fun leaveGroup() {
+        val group = currentGroup ?: return
+        try {
+            rpc("leave_group", auth().put("p_group_id", group.id))
+        } finally {
+            saveGroup(null)
+        }
+    }
+
+    suspend fun fetchGroup(): GroupSnapshot? {
+        val group = currentGroup ?: return null
+        val json = try {
+            rpcObject("get_group", auth().put("p_group_id", group.id))
+        } catch (e: GroupShareException) {
+            if (e.code == "not_a_member") saveGroup(null)
+            throw e
+        }
+        val info = json.toGroupInfo().also { saveGroup(it) }
+        val arr = json.optJSONArray("members") ?: JSONArray()
+        val members = (0 until arr.length()).map { i ->
+            val m = arr.getJSONObject(i)
+            GroupMember(
+                deviceId = m.getString("device_id"),
+                name = m.optString("display_name", "?"),
+                isMe = m.optBoolean("is_me"),
+                sharing = m.optBoolean("sharing", true),
+                latitude = m.optDoubleOrNull("lat"),
+                longitude = m.optDoubleOrNull("lon"),
+                accuracyMeters = m.optDoubleOrNull("accuracy")?.toFloat(),
+                speedKmh = m.optDoubleOrNull("speed")?.let { it * 3.6 },
+                bearing = m.optDoubleOrNull("bearing")?.toFloat(),
+                locationAgeSeconds = if (m.isNull("location_age_s")) null else m.optInt("location_age_s"),
+            )
+        }
+        return GroupSnapshot(info, members)
+    }
+
+    suspend fun setSharing(enabled: Boolean) {
+        sharingEnabled = enabled
+        if (currentGroup != null || !enabled) {
+            try {
+                rpc("set_sharing", auth().put("p_sharing", enabled))
+            } catch (e: Exception) {
+                Log.w(TAG, "set_sharing failed: ${e.message}")
+            }
+        }
+        if (enabled) lastPushAt = 0L
+    }
+
+    /** Wysyła pozycję do grupy najwyżej co 15 s. Bezpieczne do wołania przy każdym odczycie GPS. */
+    suspend fun maybePushLocation(location: Location) {
+        if (currentGroup == null || !sharingEnabled) return
+        if (location.hasAccuracy() && location.accuracy > 100f) return
+        val now = System.currentTimeMillis()
+        if (now - lastPushAt < PUSH_INTERVAL_MS) return
+        if (!pushMutex.tryLock()) return
+        try {
+            lastPushAt = now
+            rpc(
+                "update_location",
+                auth()
+                    .put("p_lat", location.latitude)
+                    .put("p_lon", location.longitude)
+                    .put("p_accuracy", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
+                    .put("p_speed", if (location.hasSpeed()) location.speed.toDouble() else JSONObject.NULL)
+                    .put("p_bearing", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "update_location failed: ${e.message}")
+        } finally {
+            pushMutex.unlock()
+        }
+    }
+
+    // --- HTTP ---
+
+    private fun auth() = JSONObject().put("p_device_id", deviceId).put("p_secret", secret)
+
+    private suspend fun rpcObject(fn: String, body: JSONObject): JSONObject =
+        JSONObject(rpc(fn, body).ifBlank { "{}" })
+
+    private suspend fun rpc(fn: String, body: JSONObject): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/$fn")
+            .header("apikey", BuildConfig.SUPABASE_KEY)
+            .header("Content-Type", "application/json")
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: Exception) {
+            throw GroupShareException("network", messageFor("network"))
+        }
+        response.use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) {
+                val code = runCatching { JSONObject(text).optString("message") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "http_${r.code}"
+                throw GroupShareException(code, messageFor(code))
+            }
+            text
+        }
+    }
+
+    private fun JSONObject.toGroupInfo() = GroupInfo(
+        id = getString("id"),
+        name = optString("name"),
+        joinCode = optString("join_code"),
+    )
+
+    private fun JSONObject.optDoubleOrNull(key: String): Double? =
+        if (!has(key) || isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
+}

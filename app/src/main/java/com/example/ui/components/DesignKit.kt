@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import java.util.Locale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -397,21 +398,16 @@ fun HeroSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.appColors.heroGradient)
+            .heroDecoration()
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 80.dp, y = (-90).dp)
-                .size(240.dp)
-                .background(Color.White.copy(alpha = 0.06f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 40.dp, y = 60.dp)
-                .size(150.dp)
-                .background(Color.White.copy(alpha = 0.04f), CircleShape)
-        )
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
     }
+}
+
+/** Ozdobne, półprzezroczyste koła w tle karty z gradientem (nie wpływają na jej rozmiar). */
+fun Modifier.heroDecoration(): Modifier = this.drawBehind {
+    val big = 120.dp.toPx()
+    drawCircle(Color.White.copy(alpha = 0.06f), radius = big, center = androidx.compose.ui.geometry.Offset(size.width + 80.dp.toPx() - big, -90.dp.toPx() + big))
+    val small = 75.dp.toPx()
+    drawCircle(Color.White.copy(alpha = 0.04f), radius = small, center = androidx.compose.ui.geometry.Offset(size.width + 40.dp.toPx() - small, size.height + 60.dp.toPx() - small))
 }

@@ -13,8 +13,17 @@
   3. `gradle assembleRelease testDebugUnitTest` → `app/build/outputs/apk/release/app-release.apk`.
 - Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
 
+## Serwer grup (Supabase)
+- Projekt Supabase `dziennik-tras` (ref `nkdogeurlyakivlaappt`, eu-central-1). Schemat: `supabase/migrations/`.
+- Dostęp tylko przez funkcje RPC (`create_group`, `join_group`, `get_group`, `update_location`, …);
+  tabele mają RLS bez polityk. Każde wywołanie sprawdza id + sekret urządzenia.
+- Klucz `sb_publishable_…` jest publiczny z założenia, więc może być domyślną wartością w `build.gradle.kts`.
+- Zmiany w bazie: nowy plik w `supabase/migrations/`. Jeśli narzędzie MCP nie dostanie potwierdzenia
+  od użytkownika, wyślij mu plik SQL do wklejenia w SQL Editor.
+
 ## Mapy
-- Tylko OpenStreetMap (kafelki OSM/CARTO/OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
+- Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
+- Tryb ciemny mapy = zwykłe kafelki OSM z filtrem `DarkMapColorFilter` (CARTO wymaga klucza API – nie używać).
 - Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`).
 
 ## Wygląd

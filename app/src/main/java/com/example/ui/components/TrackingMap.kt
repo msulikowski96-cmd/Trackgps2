@@ -1074,10 +1074,10 @@ fun TrackingMap(
 }
 
 /**
- * Warstwa renderująca kafelki mapy OpenStreetMap / CartoDB w standardzie Web Mercator.
+ * Warstwa renderująca kafelki mapy OpenStreetMap w standardzie Web Mercator.
  */
 @Composable
-private fun MapTilesLayer(
+internal fun MapTilesLayer(
     centerLat: Double,
     centerLon: Double,
     zoom: Double,
@@ -1110,7 +1110,7 @@ private fun MapTilesLayer(
 
                     val tileUrl = when (mapTheme) {
                         MapVisualTheme.LIGHT -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
-                        MapVisualTheme.DARK -> "https://a.basemaps.cartocdn.com/dark_all/$intZoom/$normalizedTileX/$tileY.png"
+                        MapVisualTheme.DARK -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
                         MapVisualTheme.TERRAIN -> "https://a.tile.opentopomap.org/$intZoom/$normalizedTileX/$tileY.png"
                     }
 
@@ -1122,6 +1122,8 @@ private fun MapTilesLayer(
                             .build(),
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
+                        // Tryb ciemny: zwykłe kafelki OSM przyciemniane w aplikacji (bez zewnętrznych, płatnych serwerów)
+                        colorFilter = if (mapTheme == MapVisualTheme.DARK) DarkMapColorFilter else null,
                         modifier = Modifier
                             .offset { IntOffset(tileScreenX, tileScreenY) }
                             .size((256 * scaleFactor).dp / LocalDensity.current.density)
@@ -1136,11 +1138,11 @@ private fun MapTilesLayer(
  * Podpis źródła mapy (© OpenStreetMap). Kliknięcie otwiera stronę z informacją o licencji.
  */
 @Composable
-private fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
+internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val text = when (mapTheme) {
         MapVisualTheme.LIGHT -> "© OpenStreetMap"
-        MapVisualTheme.DARK -> "© OpenStreetMap © CARTO"
+        MapVisualTheme.DARK -> "© OpenStreetMap"
         MapVisualTheme.TERRAIN -> "© OpenStreetMap, SRTM | © OpenTopoMap"
     }
     Text(
@@ -1500,22 +1502,49 @@ fun extractStopPins(
 // Matematyka Web Mercator (EPSG:3857) dla kafelków mapowych
 // -------------------------------------------------------------
 
-private fun lonToWorldPixelX(lon: Double, zoom: Double): Double {
+internal fun lonToWorldPixelX(lon: Double, zoom: Double): Double {
     return (lon + 180.0) / 360.0 * 256.0 * 2.0.pow(zoom)
 }
 
-private fun latToWorldPixelY(lat: Double, zoom: Double): Double {
+internal fun latToWorldPixelY(lat: Double, zoom: Double): Double {
     val sinLat = sin(Math.toRadians(lat)).coerceIn(-0.9999, 0.9999)
     val y = 0.5 - ln((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * PI)
     return y * 256.0 * 2.0.pow(zoom)
 }
 
-private fun worldPixelXToLon(px: Double, zoom: Double): Double {
+internal fun worldPixelXToLon(px: Double, zoom: Double): Double {
     return px / (256.0 * 2.0.pow(zoom)) * 360.0 - 180.0
 }
 
-private fun worldPixelYToLat(py: Double, zoom: Double): Double {
+internal fun worldPixelYToLat(py: Double, zoom: Double): Double {
     val y = py / (256.0 * 2.0.pow(zoom))
     val n = PI - 2.0 * PI * y
     return Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(n)))
+}
+
+
+/**
+ * Filtr "ciemnej mapy": odwraca jasność kafelka OSM, zachowując odcienie
+ * (odpowiednik CSS `invert(1) hue-rotate(180deg)`), i lekko go przygasza.
+ */
+internal val DarkMapColorFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    // Macierz obrotu barwy o 180° (wg specyfikacji CSS filter effects)
+    val h = floatArrayOf(
+        -0.574f, 1.430f, 0.144f,
+        0.426f, 0.430f, 0.144f,
+        0.426f, 1.430f, -0.856f
+    )
+    // jasność 95% i kontrast 90% (jak "brightness(.95) contrast(.9)"), żeby mapa nie raziła w nocy
+    val k = 0.95f * 0.9f
+    val offset = 255f * k + 255f * 0.05f
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                -h[0] * k, -h[1] * k, -h[2] * k, 0f, offset,
+                -h[3] * k, -h[4] * k, -h[5] * k, 0f, offset,
+                -h[6] * k, -h[7] * k, -h[8] * k, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
 }

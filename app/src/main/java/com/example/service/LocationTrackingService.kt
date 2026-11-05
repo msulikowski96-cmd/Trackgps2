@@ -24,6 +24,7 @@ import com.example.data.location.TripAndPlaceDetector
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
 import com.example.data.repository.TrackingRepository
+import com.example.data.share.GroupShareRepository
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -51,6 +52,19 @@ class LocationTrackingService : Service() {
         const val ACTION_RESUME = "ACTION_RESUME"
         const val ACTION_SIMULATE_STEP = "ACTION_SIMULATE_STEP"
         const val ACTION_TOGGLE_AUTO_SIMULATION = "ACTION_TOGGLE_AUTO_SIMULATION"
+        /** Wznowienie trwającego dnia (po restarcie telefonu lub zamknięciu aplikacji przez system). */
+        const val ACTION_RESUME_SESSION = "ACTION_RESUME_SESSION"
+
+        private const val STATE_PREFS = "tracking_state"
+        private const val KEY_PAUSED = "paused"
+
+        fun isPausedPersisted(context: android.content.Context): Boolean =
+            context.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY_PAUSED, false)
+
+        private fun persistPaused(context: android.content.Context, paused: Boolean) {
+            context.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PAUSED, paused).apply()
+        }
 
         private const val NOTIFICATION_CHANNEL_ID = "gps_tracking_channel"
         private const val NOTIFICATION_ID = 1001
@@ -138,6 +152,13 @@ class LocationTrackingService : Service() {
             ACTION_TOGGLE_AUTO_SIMULATION -> {
                 toggleAutoSimulation()
             }
+            // null = system uruchomił usługę ponownie po jej zamknięciu (START_STICKY)
+            null, ACTION_RESUME_SESSION -> {
+                if (!isTracking) {
+                    startForegroundNotification("Wznawianie śledzenia", "Przywracanie trwającego dnia…")
+                    resumeActiveSession()
+                }
+            }
         }
         return START_STICKY
     }
@@ -145,6 +166,7 @@ class LocationTrackingService : Service() {
     private fun pauseTracking() {
         if (!isTracking || isPaused) return
         isPaused = true
+        persistPaused(this, true)
         isStationaryState = true
         val now = System.currentTimeMillis()
         _liveState.update {
@@ -164,6 +186,7 @@ class LocationTrackingService : Service() {
     private fun resumeTracking() {
         if (!isTracking || !isPaused) return
         isPaused = false
+        persistPaused(this, false)
         stationaryAnchor = lastLocation
         stationaryCounterSeconds = 0
         _liveState.update {
@@ -183,6 +206,7 @@ class LocationTrackingService : Service() {
         if (isTracking) return
         isTracking = true
         isPaused = false
+        persistPaused(this, false)
         lastLiveGeocodeLocation = null
 
         acquireWakeLock()
@@ -235,7 +259,57 @@ class LocationTrackingService : Service() {
         }
     }
 
+    /**
+     * Przywraca trwający dzień z bazy (dystans, czas, ślad) i znowu włącza GPS.
+     * Gdy nie ma aktywnego dnia, usługa się zamyka.
+     */
+    private fun resumeActiveSession() {
+        serviceScope.launch {
+            val session = try { repository.getActiveSession() } catch (_: Exception) { null }
+            if (session == null || isTracking) {
+                if (!isTracking) {
+                    try {
+                        ServiceCompat.stopForeground(this@LocationTrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    } catch (_: Exception) {}
+                    stopSelf()
+                }
+                return@launch
+            }
+
+            isTracking = true
+            isPaused = isPausedPersisted(this@LocationTrackingService)
+            currentSessionId = session.id
+            lastLiveGeocodeLocation = null
+            acquireWakeLock()
+
+            val savedPoints = try { repository.getPointsForSessionSync(session.id) } catch (_: Exception) { emptyList() }
+            val last = savedPoints.lastOrNull()
+            _recentPoints.value = savedPoints.takeLast(500)
+            _liveState.update {
+                LiveTrackingState(
+                    isTrackingActive = true,
+                    isPaused = isPaused,
+                    pauseStartTimeMillis = if (isPaused) System.currentTimeMillis() else null,
+                    currentSessionId = session.id,
+                    currentLatitude = last?.latitude,
+                    currentLongitude = last?.longitude,
+                    startTimeMillis = session.startTime,
+                    lastUpdateMillis = last?.timestamp,
+                    totalDistanceMeters = session.totalDistanceMeters,
+                    visitedPlacesCount = session.placeCount,
+                    pointsCount = savedPoints.size,
+                    trackingDurationMillis = System.currentTimeMillis() - session.startTime
+                )
+            }
+            Log.i("LocationTrackingService", "Wznowiono dzień ${session.id} (${savedPoints.size} punktów)")
+
+            requestGpsUpdates(intervalMs = 4000L)
+            startTicker()
+        }
+    }
+
     private fun stopTracking() {
+        persistPaused(this, false)
         if (!isTracking && currentSessionId == null) {
             stopSelf()
             return
@@ -375,6 +449,13 @@ class LocationTrackingService : Service() {
     private fun handleNewLocation(location: Location) {
         val sessionId = currentSessionId ?: return
         val now = System.currentTimeMillis()
+
+        // Udostępnianie pozycji grupie (najwyżej co 15 s, także w czasie pauzy)
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                GroupShareRepository.get(applicationContext).maybePushLocation(location)
+            } catch (_: Exception) {}
+        }
 
         // 0. Gdy trasa jest wstrzymana (pauza): aktualizujemy jedynie pozycję dla mapy, bez zapisu do bazy i bez naliczania km
         if (isPaused) {

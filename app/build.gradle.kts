@@ -18,6 +18,15 @@ android {
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
     buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
+    // Serwer grup (Supabase). Klucz "publishable" jest z założenia publiczny – dostęp chronią funkcje w bazie.
+    buildConfigField(
+      "String", "SUPABASE_URL",
+      "\"${readSecret("SUPABASE_URL").ifEmpty { "https://nkdogeurlyakivlaappt.supabase.co" }}\""
+    )
+    buildConfigField(
+      "String", "SUPABASE_KEY",
+      "\"${readSecret("SUPABASE_KEY").ifEmpty { "sb_publishable_UCBuyPJV1w9n0u7lKYb2VA__nAzj96U" }}\""
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

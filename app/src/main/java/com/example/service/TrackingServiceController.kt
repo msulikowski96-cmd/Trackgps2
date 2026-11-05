@@ -17,6 +17,14 @@ object TrackingServiceController {
         }
     }
 
+    /** Wznawia trwający dzień (np. po restarcie telefonu). Może rzucić wyjątek, gdy Android zabroni startu w tle. */
+    fun resumeSession(context: Context) {
+        val intent = Intent(context, LocationTrackingService::class.java).apply {
+            action = LocationTrackingService.ACTION_RESUME_SESSION
+        }
+        ContextCompat.startForegroundService(context, intent)
+    }
+
     fun stopService(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).apply {
             action = LocationTrackingService.ACTION_STOP

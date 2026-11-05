@@ -24,6 +24,10 @@ ANDROID_HOME=/root/android-sdk gradle --no-daemon --max-workers=2 recordRoborazz
 # zrzuty: app/build/verify/*.png ; potem usuń skopiowany plik z app/src/test
 ```
 
+Scenariusz grupy (drugi telefon „Ania” rozmawia z serwerem przez RPC), ciemna mapa i wznowienie
+usługi po jej zabiciu: `GroupDriveVerify.kt.template` – kopiuje się i uruchamia tak samo
+(`--tests 'com.example.verifydrive.GroupDriveVerify'`).
+
 ## Co robi skrypt
 - START (okno licznika pokazuje się tylko, gdy ostatni dzień nie ma licznika), kroki symulatora,
   pauza/wznów, STOP, historia, szczegóły dnia, „Nawiguj trasą” → panel nawigacji.
@@ -36,3 +40,6 @@ ANDROID_HOME=/root/android-sdk gradle --no-daemon --max-workers=2 recordRoborazz
 - `LiveTrackingState` jest statyczny w usłudze – przechodzi między przypadkami w jednym JVM.
 - Kwalifikator trybu nocnego: `w411dp-h1400dp-night-xhdpi` (kolejność ma znaczenie).
 - Kafelki potrzebują kilku sekund (`idleFor`) zanim pojawią się na zrzucie.
+- `delay()` w `LaunchedEffect` (np. odświeżanie grupy co 10 s) chodzi na wirtualnym zegarze Compose:
+  przesuń go `rule.mainClock.advanceTimeBy(11_000)`, samo czekanie nie wystarczy.
+- Uruchamiaj przypadki pojedynczo – stan usługi jest statyczny i przenosi się między nimi.

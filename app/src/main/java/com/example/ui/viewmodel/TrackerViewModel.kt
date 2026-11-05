@@ -151,6 +151,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        // Trwający dzień w bazie, ale usługa nie działa (np. system zamknął aplikację) -> wznów śledzenie
+        viewModelScope.launch {
+            val active = try { repository.getActiveSession() } catch (_: Exception) { null }
+            if (active != null && !LocationTrackingService.liveState.value.isTrackingActive) {
+                try {
+                    TrackingServiceController.resumeSession(getApplication())
+                } catch (e: Exception) {
+                    android.util.Log.w("TrackerViewModel", "Nie udało się wznowić śledzenia: ${e.message}")
+                }
+            }
+        }
+
         // Auto-seed sample day if history is empty so user can immediately evaluate timeline and map
         viewModelScope.launch {
             repository.allSessions.collect { list ->

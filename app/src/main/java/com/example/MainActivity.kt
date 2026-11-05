@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +56,7 @@ import com.example.ui.viewmodel.TrackerViewModel
 
 enum class MainTab {
     HOME,
+    GROUP,
     HISTORY
 }
 
@@ -281,6 +284,20 @@ fun MainAppContent(
                     )
 
                     NavigationBarItem(
+                        selected = currentTab == MainTab.GROUP,
+                        onClick = { currentTab = MainTab.GROUP },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.GROUP) Icons.Filled.Groups else Icons.Outlined.Groups,
+                                contentDescription = "Grupa"
+                            )
+                        },
+                        label = { Text("Grupa") },
+                        modifier = Modifier.testTag("nav_group"),
+                        colors = navItemColors
+                    )
+
+                    NavigationBarItem(
                         selected = currentTab == MainTab.HISTORY,
                         onClick = { currentTab = MainTab.HISTORY },
                         icon = {
@@ -346,6 +363,15 @@ fun MainAppContent(
                             onOpenExternalMap = { lat, lon, label ->
                                 com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
                             }
+                        )
+                    }
+                    MainTab.GROUP -> {
+                        val groupViewModel: com.example.ui.viewmodel.GroupViewModel =
+                            androidx.lifecycle.viewmodel.compose.viewModel()
+                        com.example.ui.screens.GroupScreen(
+                            viewModel = groupViewModel,
+                            liveState = liveState,
+                            onGoToTracking = { currentTab = MainTab.HOME }
                         )
                     }
                     MainTab.HISTORY -> {

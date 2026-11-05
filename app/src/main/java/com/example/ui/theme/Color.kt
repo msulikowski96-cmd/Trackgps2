@@ -105,3 +105,16 @@ val DarkAppColors = AppColors(
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightAppColors }
+
+/** Kolory znaczników członków grupy (każda osoba dostaje stały kolor). */
+val MemberColors = listOf(
+    Color(0xFF4F46E5), // indygo
+    Color(0xFF059669), // szmaragd
+    Color(0xFFDB2777), // róż
+    Color(0xFFD97706), // bursztyn
+    Color(0xFF0284C7), // błękit
+    Color(0xFF7C3AED), // fiolet
+    Color(0xFFDC2626), // czerwień
+    Color(0xFF0D9488), // morski
+)
+
