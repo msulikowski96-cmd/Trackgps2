@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Polityka prywatności – Dziennik Tras</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header><div class="logo">DT</div><h1>Polityka prywatności</h1></header>
+  <p class="muted">Aplikacja „Dziennik Tras” (Android, pakiet <code>com.dzienniktras.geotracker</code>).
+    Obowiązuje od 5 listopada 2026 r.</p>
+
+  <div class="card">
+    <strong>W skrócie:</strong>
+    <ul>
+      <li>Twoja trasa, postoje i kilometry są zapisywane <strong>tylko na Twoim telefonie</strong>.</li>
+      <li>Na serwer trafia wyłącznie to, co dotyczy funkcji <strong>Grupa</strong>: Twoje imię (pseudonim)
+        i bieżąca pozycja – i tylko wtedy, gdy należysz do grupy i masz włączone udostępnianie.</li>
+      <li>Nie wyświetlamy reklam, nie używamy narzędzi analitycznych i nie sprzedajemy danych.</li>
+      <li>Swoje dane z serwera usuniesz jednym przyciskiem w aplikacji.</li>
+    </ul>
+  </div>
+
+  <h2>1. Administrator danych i kontakt</h2>
+  <p>Administratorem danych jest twórca aplikacji Dziennik Tras. Kontakt w sprawach prywatności:
+    <a href="mailto:msulikowski96@gmail.com">msulikowski96@gmail.com</a>.</p>
+
+  <h2>2. Jakie dane przetwarza aplikacja</h2>
+  <h3>a) Dane zapisywane tylko na telefonie</h3>
+  <ul>
+    <li><strong>Lokalizacja (dokładna, także w tle)</strong> – punkty GPS trasy, gdy włączysz śledzenie dnia
+      przyciskiem START. Aplikacja zbiera lokalizację także wtedy, gdy jest zamknięta lub nieużywana,
+      dopóki śledzenie dnia nie zostanie zatrzymane przyciskiem STOP.</li>
+    <li>Wykryte podróże, postoje, odwiedzone miejsca, Twoje notatki i punkty, stany licznika pojazdu.</li>
+    <li>Zdjęcia, które sam wybierzesz do utworzenia trasy (aplikacja odczytuje z nich lokalizację).</li>
+  </ul>
+  <p>Te dane nie są wysyłane na żaden nasz serwer. Możesz je wyeksportować (GPX, KML, CSV) lub usunąć
+    w aplikacji; odinstalowanie aplikacji usuwa je z telefonu.</p>
+
+  <h3>b) Dane funkcji „Grupa” (serwer)</h3>
+  <p>Jeśli utworzysz grupę lub dołączysz do niej, na serwerze zapisywane są:</p>
+  <ul>
+    <li>losowy identyfikator telefonu i skrót (hash) sekretnego klucza tego telefonu – służą do
+      uwierzytelnienia, nie identyfikują Cię osobiście;</li>
+    <li>imię lub pseudonim, który podasz;</li>
+    <li>przynależność do grup (nazwa grupy, kod zaproszenia);</li>
+    <li>gdy masz włączone udostępnianie i śledzenie: <strong>ostatnia pozycja</strong> (szerokość i długość
+      geograficzna, dokładność, prędkość, kierunek) i czas jej wysłania – aktualizowana co ok. 15 sekund.
+      Serwer przechowuje tylko ostatnią pozycję, nie historię tras.</li>
+  </ul>
+  <p>Te dane widzą wyłącznie osoby należące do tej samej grupy. Po wyłączeniu udostępniania Twoja ostatnia
+    pozycja jest natychmiast usuwana z serwera.</p>
+
+  <h2>3. Podmioty przetwarzające (dostawcy usług)</h2>
+  <ul>
+    <li><strong>Supabase</strong> (serwer funkcji Grupa, centrum danych we Frankfurcie, UE) – przechowuje dane
+      opisane w punkcie 2b.</li>
+    <li><strong>MapTiler</strong> (mapy i wyszukiwanie adresów, dane OpenStreetMap) – aplikacja pobiera kafelki
+      mapy dla oglądanego obszaru oraz wysyła współrzędne lub wpisany adres, aby ustalić nazwę miejsca.</li>
+    <li><strong>OSRM / OpenStreetMap</strong> – tylko gdy sam włączysz na mapie opcję dopasowania trasy do dróg,
+      punkty trasy są wysyłane do usługi wyznaczania dróg.</li>
+  </ul>
+  <p>Wszystkie połączenia są szyfrowane (HTTPS).</p>
+
+  <h2>4. Cel i podstawa przetwarzania</h2>
+  <p>Dane przetwarzamy wyłącznie w celu działania funkcji aplikacji, z których korzystasz (art. 6 ust. 1
+    lit. b RODO – świadczenie usługi), a udostępnianie pozycji grupie – na podstawie Twojej zgody wyrażonej
+    przez włączenie udostępniania (art. 6 ust. 1 lit. a RODO), którą możesz w każdej chwili wycofać.</p>
+
+  <h2>5. Jak długo przechowujemy dane</h2>
+  <ul>
+    <li>Dane na telefonie – do czasu ich usunięcia przez Ciebie lub odinstalowania aplikacji.</li>
+    <li>Dane funkcji Grupa – do czasu opuszczenia grupy / usunięcia danych przyciskiem w aplikacji;
+      pozycja – do wyłączenia udostępniania. Puste grupy są usuwane automatycznie.</li>
+  </ul>
+
+  <h2>6. Twoje prawa</h2>
+  <p>Masz prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia,
+    sprzeciwu oraz wycofania zgody, a także skargi do Prezesa Urzędu Ochrony Danych Osobowych.
+    Jak usunąć dane – zobacz <a href="/usun-dane/">instrukcję</a>.</p>
+
+  <h2>7. Uprawnienia aplikacji</h2>
+  <ul>
+    <li><strong>Lokalizacja (także w tle)</strong> – zapis trasy dnia i udostępnianie pozycji grupie.</li>
+    <li><strong>Powiadomienia</strong> – stałe powiadomienie podczas śledzenia.</li>
+    <li><strong>Wyświetlanie nad innymi aplikacjami</strong> – opcjonalny mini-pasek z prędkością i pauzą.</li>
+    <li><strong>Uruchamianie po starcie telefonu</strong> – wznowienie trwającego zapisu dnia po restarcie.</li>
+  </ul>
+
+  <h2>8. Dzieci</h2>
+  <p>Aplikacja nie jest skierowana do dzieci poniżej 13 lat.</p>
+
+  <h2>9. Zmiany polityki</h2>
+  <p>O istotnych zmianach poinformujemy w aplikacji lub na tej stronie, podając datę aktualizacji.</p>
+
+  <p class="muted"><a href="/">Dziennik Tras</a></p>
+</main>
+</body>
+</html>

@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -169,7 +170,9 @@ fun TrackingMap(
     var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
     var activeStopIndex by remember { mutableIntStateOf(0) }
     var userInteracted by remember { mutableStateOf(false) }
-    var mapTheme by remember { mutableStateOf(MapVisualTheme.LIGHT) }
+    // W trybie ciemnym aplikacji mapa domyślnie też jest ciemna
+    val appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var mapTheme by remember { mutableStateOf(if (appIsDark) MapVisualTheme.DARK else MapVisualTheme.LIGHT) }
     val density = LocalDensity.current.density
 
     // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
@@ -692,6 +695,14 @@ fun TrackingMap(
             }
         }
 
+        // Wymagane przez licencję ODbL oznaczenie źródła danych mapy
+        MapAttribution(
+            mapTheme = mapTheme,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
+        )
+
         // Prawa kolumna przycisków: Przybliż (+), Oddal (-), Centruj pozycję / trasę
         Column(
             modifier = Modifier
@@ -1063,16 +1074,18 @@ fun TrackingMap(
 }
 
 /**
- * Warstwa renderująca kafelki mapy OpenStreetMap / CartoDB w standardzie Web Mercator.
+ * Warstwa renderująca kafelki mapy OpenStreetMap w standardzie Web Mercator.
  */
 @Composable
-private fun MapTilesLayer(
+internal fun MapTilesLayer(
     centerLat: Double,
     centerLon: Double,
     zoom: Double,
     widthPx: Float,
     heightPx: Float,
-    mapTheme: MapVisualTheme
+    mapTheme: MapVisualTheme,
+    tileStyle: com.example.data.location.MapProvider.Style = mapTheme.providerStyle,
+    tileFilter: androidx.compose.ui.graphics.ColorFilter? = if (mapTheme == MapVisualTheme.DARK) DarkMapColorFilter else null
 ) {
     val context = LocalContext.current
     val intZoom = floor(zoom).toInt().coerceIn(0, 18)
@@ -1097,20 +1110,23 @@ private fun MapTilesLayer(
                     val tileScreenX = ((tileX * 256.0 - centerWorldX) * scaleFactor + widthPx / 2f).toInt()
                     val tileScreenY = ((tileY * 256.0 - centerWorldY) * scaleFactor + heightPx / 2f).toInt()
 
-                    val tileUrl = when (mapTheme) {
-                        MapVisualTheme.LIGHT -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
-                        MapVisualTheme.DARK -> "https://a.basemaps.cartocdn.com/dark_all/$intZoom/$normalizedTileX/$tileY.png"
-                        MapVisualTheme.TERRAIN -> "https://a.tile.opentopomap.org/$intZoom/$normalizedTileX/$tileY.png"
-                    }
+                    val tileUrl = com.example.data.location.MapProvider.tileUrl(
+                        style = tileStyle,
+                        zoom = intZoom,
+                        x = normalizedTileX,
+                        y = tileY
+                    )
 
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(tileUrl)
-                            .addHeader("User-Agent", "DziennikTrasGeoTracker/9.0 (Android; Compose)")
+                            .addHeader("User-Agent", com.example.data.location.ReverseGeocoder.USER_AGENT)
                             .crossfade(true)
                             .build(),
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
+                        // Tryb ciemny: zwykłe kafelki OSM przyciemniane w aplikacji (bez zewnętrznych, płatnych serwerów)
+                        colorFilter = tileFilter,
                         modifier = Modifier
                             .offset { IntOffset(tileScreenX, tileScreenY) }
                             .size((256 * scaleFactor).dp / LocalDensity.current.density)
@@ -1119,6 +1135,34 @@ private fun MapTilesLayer(
             }
         }
     }
+}
+
+/**
+ * Podpis źródła mapy (© OpenStreetMap). Kliknięcie otwiera stronę z informacją o licencji.
+ */
+@Composable
+internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val text = com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
+    Text(
+        text = text,
+        fontSize = 9.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+            .clickable {
+                try {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(com.example.data.location.MapProvider.attributionUrl)
+                        )
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+    )
 }
 
 /**
@@ -1457,22 +1501,75 @@ fun extractStopPins(
 // Matematyka Web Mercator (EPSG:3857) dla kafelków mapowych
 // -------------------------------------------------------------
 
-private fun lonToWorldPixelX(lon: Double, zoom: Double): Double {
+internal fun lonToWorldPixelX(lon: Double, zoom: Double): Double {
     return (lon + 180.0) / 360.0 * 256.0 * 2.0.pow(zoom)
 }
 
-private fun latToWorldPixelY(lat: Double, zoom: Double): Double {
+internal fun latToWorldPixelY(lat: Double, zoom: Double): Double {
     val sinLat = sin(Math.toRadians(lat)).coerceIn(-0.9999, 0.9999)
     val y = 0.5 - ln((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * PI)
     return y * 256.0 * 2.0.pow(zoom)
 }
 
-private fun worldPixelXToLon(px: Double, zoom: Double): Double {
+internal fun worldPixelXToLon(px: Double, zoom: Double): Double {
     return px / (256.0 * 2.0.pow(zoom)) * 360.0 - 180.0
 }
 
-private fun worldPixelYToLat(py: Double, zoom: Double): Double {
+internal fun worldPixelYToLat(py: Double, zoom: Double): Double {
     val y = py / (256.0 * 2.0.pow(zoom))
     val n = PI - 2.0 * PI * y
     return Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(n)))
+}
+
+
+/**
+ * Filtr "ciemnej mapy": odwraca jasność kafelka OSM, zachowując odcienie
+ * (odpowiednik CSS `invert(1) hue-rotate(180deg)`), i lekko go przygasza.
+ */
+internal val DarkMapColorFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    // Macierz obrotu barwy o 180° (wg specyfikacji CSS filter effects)
+    val h = floatArrayOf(
+        -0.574f, 1.430f, 0.144f,
+        0.426f, 0.430f, 0.144f,
+        0.426f, 1.430f, -0.856f
+    )
+    // jasność 95% i kontrast 90% (jak "brightness(.95) contrast(.9)"), żeby mapa nie raziła w nocy
+    val k = 0.95f * 0.9f
+    val offset = 255f * k + 255f * 0.05f
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                -h[0] * k, -h[1] * k, -h[2] * k, 0f, offset,
+                -h[3] * k, -h[4] * k, -h[5] * k, 0f, offset,
+                -h[6] * k, -h[7] * k, -h[8] * k, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+}
+
+/** Rodzaj podkładu u dostawcy map (ciemny = jasny podkład przyciemniony filtrem). */
+internal val MapVisualTheme.providerStyle: com.example.data.location.MapProvider.Style
+    get() = if (this == MapVisualTheme.TERRAIN) com.example.data.location.MapProvider.Style.TERRAIN
+    else com.example.data.location.MapProvider.Style.STREETS
+
+/**
+ * Filtr "spokojnej mapy" dla kafelków OSM bez klucza MapTiler: mniej nasycone kolory
+ * i rozjaśnienie, żeby znaczniki osób wyraźnie odcinały się od podkładu.
+ */
+internal val CalmMapColorFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    val sat = 0.35f
+    val lr = 0.2126f * (1 - sat); val lg = 0.7152f * (1 - sat); val lb = 0.0722f * (1 - sat)
+    val k = 0.80f            // ile zostaje z oryginału
+    val lift = 255f * 0.20f  // rozjaśnienie w stronę bieli
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                k * (lr + sat), k * lg, k * lb, 0f, lift,
+                k * lr, k * (lg + sat), k * lb, 0f, lift,
+                k * lr, k * lg, k * (lb + sat), 0f, lift,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
 }

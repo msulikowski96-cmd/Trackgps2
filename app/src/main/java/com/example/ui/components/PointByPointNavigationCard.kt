@@ -72,7 +72,7 @@ import java.util.Locale
  * Dedykowany panel nawigacji punkt po punkcie (Turn-by-turn waypoint guidance HUD).
  * Prowadzi kierowcę lub kuriera po najbardziej optymalnej trasie, informuje o odległości,
  * czasie dojazdu (ETA), kierunku azymutu oraz umożliwia płynne przechodzenie do kolejnych punktów
- * lub uruchomienie nawigacji w Mapach Google.
+ * lub uruchomienie nawigacji w aplikacji OpenStreetMap (OsmAnd / Organic Maps).
  */
 @Composable
 fun PointByPointNavigationCard(
@@ -403,7 +403,7 @@ fun PointByPointNavigationCard(
                     )
                 }
 
-                // Otwórz w Google Maps (turn-by-turn głosowa nawigacja zewnętrzna)
+                // Otwórz w aplikacji OSM (turn-by-turn głosowa nawigacja zewnętrzna)
                 Button(
                     onClick = {
                         if (currentTarget != null) {
@@ -413,7 +413,7 @@ fun PointByPointNavigationCard(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("nav_google_maps_button"),
+                        .testTag("nav_external_map_button"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
                     contentPadding = PaddingValues(horizontal = 6.dp)
@@ -424,7 +424,7 @@ fun PointByPointNavigationCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mapy Google", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Nawiguj", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 // Poprzedni punkt

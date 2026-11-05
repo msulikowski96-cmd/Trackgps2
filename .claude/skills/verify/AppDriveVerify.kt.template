@@ -1,0 +1,197 @@
+package com.example.verifydrive
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.example.MainActivity
+import com.example.service.LocationTrackingService
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+
+/**
+ * Tymczasowy "kierowca" do weryfikacji: uruchamia prawdziwe MainActivity,
+ * klika jak użytkownik, przekazuje intencje do prawdziwej usługi śledzenia i robi zrzuty.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(qualifiers = "w411dp-h1400dp-xhdpi", sdk = [36])
+class AppDriveVerify {
+
+  @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+  private val out = "build/verify"
+  private val app get() = ApplicationProvider.getApplicationContext<Application>()
+  private var service: ServiceController<LocationTrackingService>? = null
+
+  private fun log(msg: String) = println("VERIFY: $msg")
+
+  private fun shot(name: String) {
+    rule.waitForIdle()
+    rule.onRoot().captureRoboImage("$out/$name.png")
+    log("screenshot $name.png")
+  }
+
+  /** Przekazuje intencje wysłane przez aplikację do prawdziwej usługi LocationTrackingService. */
+  private fun pumpServices() {
+    val shadowApp = shadowOf(app)
+    while (true) {
+      val intent: Intent = shadowApp.nextStartedService ?: break
+      log("service intent -> ${intent.action}")
+      val ctrl = service ?: Robolectric.buildService(LocationTrackingService::class.java, intent).create().also { service = it }
+      ctrl.get().onStartCommand(intent, 0, 1)
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+  }
+
+  private fun idleFor(ms: Long) {
+    val end = System.currentTimeMillis() + ms
+    while (System.currentTimeMillis() < end) {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+      rule.waitForIdle()
+      Thread.sleep(100)
+    }
+  }
+
+  @Test
+  fun drive_tracking_flow() {
+    shadowOf(app).grantPermissions(
+      Manifest.permission.ACCESS_FINE_LOCATION,
+      Manifest.permission.ACCESS_COARSE_LOCATION,
+      Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+      Manifest.permission.POST_NOTIFICATIONS
+    )
+
+    // 1. Ekran startowy
+    shot("01_home_idle")
+
+    // 2. START -> pytanie o licznik -> "Start bez wpisywania"
+    rule.onNodeWithTag("start_stop_button").performClick()
+    rule.waitForIdle()
+    if (rule.onAllNodesWithText("Start bez wpisywania").fetchSemanticsNodes().isNotEmpty()) {
+      shot("02_start_prompt")
+      rule.onNodeWithText("Start bez wpisywania").performClick()
+      rule.waitForIdle()
+    } else log("START: no odometer prompt shown")
+    pumpServices()
+    idleFor(1500)
+    shot("03_tracking_started")
+
+    // 3. Kilka kroków symulatora (ruch po Warszawie) -> dystans, adres z Nominatim
+    repeat(6) {
+      rule.onNodeWithTag("simulate_step_button").performScrollTo().performClick()
+      rule.waitForIdle()
+      pumpServices()
+      idleFor(300)
+    }
+    // poczekaj na adres z OSM (sieć + limit 1 zapytanie/s)
+    val deadline = System.currentTimeMillis() + 20_000
+    while (System.currentTimeMillis() < deadline) {
+      idleFor(500)
+      val hasCoords = rule.onAllNodesWithText("Współrzędne", substring = true).fetchSemanticsNodes().isNotEmpty()
+      val waiting = rule.onAllNodesWithText("Oczekiwanie na pozycję", substring = true).fetchSemanticsNodes().isNotEmpty()
+      if (!waiting && !hasCoords) break
+    }
+    rule.onRoot().performScrollToTop()
+    shot("04_tracking_moved")
+    rule.onNodeWithText("Aktualna lokalizacja").performScrollTo()
+    shot("05_location_card")
+
+    // 4. Pauza -> dialog -> "Tylko pauza"
+    rule.onNodeWithTag("pause_route_button").performScrollTo().performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText("Tylko pauza").performClick()
+    pumpServices()
+    idleFor(800)
+    shot("06_paused")
+
+    // 5. Wznów
+    rule.onNodeWithTag("resume_route_button").performClick()
+    pumpServices()
+    idleFor(800)
+
+    // 6. STOP -> "Zakończ bez wpisywania"
+    rule.onNodeWithTag("start_stop_button").performScrollTo().performClick()
+    rule.waitForIdle()
+    if (rule.onAllNodesWithText("Zakończ bez wpisywania").fetchSemanticsNodes().isNotEmpty()) {
+      shot("06b_stop_prompt")
+      rule.onNodeWithText("Zakończ bez wpisywania").performClick()
+    } else log("STOP: no odometer prompt shown")
+    pumpServices()
+    idleFor(1500)
+    shot("07_stopped")
+
+    // 7. Historia
+    rule.onNodeWithTag("nav_history").performClick()
+    idleFor(1000)
+    shot("08_history")
+  }
+
+  @Test
+  fun drive_history_detail_and_navigation() {
+    // Historia -> przykładowy dzień -> szczegóły -> Nawiguj trasą -> panel nawigacji -> przycisk zewnętrznej nawigacji
+    rule.onNodeWithTag("nav_history").performClick()
+    idleFor(500)
+    shot("10_history_first_launch")
+    log("sessions on first launch: " + rule.onAllNodes(hasTestTag("day_session_card_1")).fetchSemanticsNodes().size)
+
+    rule.onNodeWithTag("day_session_card_1").performClick()
+    idleFor(2000)
+    shot("12_day_detail")
+
+    rule.onNodeWithText("Nawiguj trasą").performClick()
+    idleFor(1500)
+    shot("13_route_guidance")
+
+    // Probe: przycisk zewnętrznej nawigacji -> jaka intencja wychodzi z aplikacji?
+    rule.onNodeWithTag("nav_external_map_button").performScrollTo().performClick()
+    rule.waitForIdle()
+    val started = shadowOf(app).nextStartedActivity ?: shadowOf(rule.activity).nextStartedActivity
+    log("external nav intent: action=${started?.action} data=${started?.data} pkg=${started?.`package`}")
+
+    // Probe: kliknięcie podpisu © OpenStreetMap
+    rule.onAllNodesWithText("© OpenStreetMap", substring = true).fetchSemanticsNodes().size.let { log("attribution nodes: $it") }
+    rule.onAllNodesWithText("© OpenStreetMap", substring = true)[0].performScrollTo().performClick()
+    rule.waitForIdle()
+    val attr = shadowOf(app).nextStartedActivity ?: shadowOf(rule.activity).nextStartedActivity
+    log("attribution intent: action=${attr?.action} data=${attr?.data}")
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h1400dp-night-xhdpi")
+  fun drive_dark_mode() {
+    idleFor(800)
+    shot("20_dark_home")
+    rule.onNodeWithTag("nav_history").performClick()
+    idleFor(1500)
+    shot("21_dark_history")
+    rule.onNodeWithTag("day_session_card_1").performClick()
+    idleFor(2000)
+    shot("22_dark_day_detail")
+    idleFor(10000)
+    shot("23_dark_day_detail_after_10s")
+  }
+}
+
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.performScrollToTop() = this

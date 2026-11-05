@@ -1,0 +1,45 @@
+# Dziennik Tras – instrukcje dla Claude
+
+## Język
+- Z użytkownikiem rozmawiaj zawsze po polsku.
+
+## Budowanie APK
+- APK buduj **wyłącznie lokalnie** w sesji (nie w GitHub Actions) i wysyłaj plik użytkownikowi w czacie.
+- Nie polegaj na workflow `.github/workflows/build-apk.yml` i nie zgłaszaj jego błędów (`startup_failure`) jako problemu.
+- Kroki:
+  1. Android SDK (API 36, build-tools 36.0.0) i Gradle 9.3.1 (wersja z `gradle/wrapper/gradle-wrapper.properties`).
+  2. `local.properties` z `sdk.dir=...` oraz `debug.keystore` w katalogu głównym (oba w `.gitignore`), np.:
+     `keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"`
+  3. `gradle assembleRelease testDebugUnitTest` → `app/build/outputs/apk/release/app-release.apk`.
+- Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `MAPTILER_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
+
+## Wydanie do Sklepu Play
+- Paczka do sklepu: `gradle bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`, podpisana
+  **kluczem przesyłania** z `keystore.properties` + `dziennik-tras-upload.jks` (katalog główny, poza gitem).
+  Plików klucza nie ma w repo – poproś użytkownika o ich przesłanie. Nigdy nie generuj nowego klucza przesyłania.
+- Paczkę do sklepu buduj **bez** kluczy NVIDIA/Gemini (`env -u GEMINI_API_KEY -u NVIDIA_API_KEY ...`), za to z `MAPTILER_KEY`
+  (bez niego mapy idą z serwerów OSM, których zasady nie pozwalają na publikowane aplikacje).
+- APK do bezpośredniej instalacji u użytkownika: `gradle assembleRelease -Psideload` (klucz `debug.keystore`,
+  zgodny z wcześniej instalowanymi APK).
+- Przy każdym wydaniu podnieś `versionCode` w `app/build.gradle.kts`.
+- Instrukcja publikacji, teksty karty i formularze: `play-store/README.md`; grafiki: `play-store/graphics/`.
+- Strona z polityką prywatności: `site/` → Netlify, projekt `dziennik-tras`
+  (https://dziennik-tras.netlify.app/prywatnosc/). Po zmianach w `site/` wdróż ponownie przez Netlify MCP.
+- Narzędzia testowe (symulator, przykładowe dane) są widoczne tylko w wersji debug (`showDebugTools`).
+
+## Serwer grup (Supabase)
+- Projekt Supabase `dziennik-tras` (ref `nkdogeurlyakivlaappt`, eu-central-1). Schemat: `supabase/migrations/`.
+- Dostęp tylko przez funkcje RPC (`create_group`, `join_group`, `get_group`, `update_location`, …);
+  tabele mają RLS bez polityk. Każde wywołanie sprawdza id + sekret urządzenia.
+- Klucz `sb_publishable_…` jest publiczny z założenia, więc może być domyślną wartością w `build.gradle.kts`.
+- Zmiany w bazie: nowy plik w `supabase/migrations/`. Jeśli narzędzie MCP nie dostanie potwierdzenia
+  od użytkownika, wyślij mu plik SQL do wklejenia w SQL Editor.
+
+## Mapy
+- Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
+- Tryb ciemny mapy = zwykłe kafelki OSM z filtrem `DarkMapColorFilter` (CARTO wymaga klucza API – nie używać).
+- Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`).
+
+## Wygląd
+- Kolory i style z motywu (`ui/theme`, `MaterialTheme.appColors`) i elementy z `ui/components/DesignKit.kt` – bez nowych kolorów wpisanych na sztywno.
+- Podgląd ekranów: `gradle recordRoborazziDebug` → `app/build/screens/`; zrzuty do sklepu: `--tests 'com.example.StoreScreenshotsTest'` → `app/build/store/`.

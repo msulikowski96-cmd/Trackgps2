@@ -1,0 +1,57 @@
+package com.example.verifydrive
+
+import android.os.Looper
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import com.example.MainActivity
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(qualifiers = "pl-rPL-w411dp-h900dp-xhdpi", sdk = [36])
+class PlayDriveVerify {
+  @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+  private fun log(m: String) = println("VERIFY: $m")
+  private fun idle(ms: Long) { val e = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < e) { shadowOf(Looper.getMainLooper()).idle(); rule.waitForIdle(); Thread.sleep(100) } }
+  private fun has(t: String) = rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun disclosure_and_delete() {
+    // Bez uprawnień: START -> pytanie o licznik -> informacja o lokalizacji
+    rule.onNodeWithTag("start_stop_button").performClick(); idle(500)
+    log("start prompt shown: " + has("Start bez wpisywania"))
+    rule.onNodeWithText("Start bez wpisywania").performClick(); idle(500)
+    log("disclosure shown: " + has("Dostęp do lokalizacji") + " / mentions background: " + has("także gdy aplikacja jest zamknięta"))
+    rule.onRoot().captureRoboImage("build/verify/50_disclosure.png")
+    rule.onNodeWithTag("location_disclosure_accept").performClick(); idle(500)
+    val req = shadowOf(rule.activity).lastRequestedPermission
+    log("permission request after accept: " + req?.requestedPermissions?.joinToString())
+    log("simulator visible in this (debug) build: " + rule.onAllNodesWithTag("simulate_step_button").fetchSemanticsNodes().isNotEmpty())
+
+    // Grupa -> imię -> usuń dane z serwera
+    rule.onNodeWithTag("nav_group").performClick(); idle(500)
+    rule.onNodeWithTag("group_name_field").performTextInput("Tester"); rule.onNodeWithTag("group_name_save").performClick(); idle(500)
+    rule.onNodeWithTag("group_delete_data").performScrollTo().performClick(); idle(300)
+    rule.onNodeWithTag("group_delete_confirm").performClick(); idle(5000)
+    val err = rule.onAllNodesWithTag("group_error").fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("")
+    log("after delete: error=$err nameCardVisible=" + rule.onAllNodesWithTag("group_name_card").fetchSemanticsNodes().isNotEmpty())
+    rule.onRoot().captureRoboImage("build/verify/51_after_delete.png")
+  }
+}

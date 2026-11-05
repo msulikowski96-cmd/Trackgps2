@@ -17,6 +17,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -24,8 +25,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +56,7 @@ import com.example.ui.viewmodel.TrackerViewModel
 
 enum class MainTab {
     HOME,
+    GROUP,
     HISTORY
 }
 
@@ -112,6 +116,7 @@ fun MainAppContent(
 ) {
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var showBgLocationDialog by remember { mutableStateOf(false) }
+    var showLocationDisclosure by remember { mutableStateOf(false) }
 
     val liveState by viewModel.liveState.collectAsStateWithLifecycle()
     val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
@@ -158,7 +163,9 @@ fun MainAppContent(
             title = { Text("Lokalizacja w tle") },
             text = {
                 Text(
-                    "Aby aplikacja mogła rejestrować Twoją trasę przez cały dzień przy wygaszonym ekranie lub podczas korzystania z innych aplikacji, Android wymaga ustawienia uprawnienia do lokalizacji na „Zezwalaj zawsze”."
+                    "Dziennik Tras zbiera dane o lokalizacji, aby rejestrować trasę, wykrywać postoje i liczyć kilometry, " +
+                        "także gdy aplikacja jest zamknięta lub nieużywana (np. przy wygaszonym ekranie). " +
+                        "Do tego Android wymaga ustawienia uprawnienia lokalizacji na „Zezwalaj zawsze”."
                 )
             },
             confirmButton = {
@@ -206,15 +213,46 @@ fun MainAppContent(
                 }
             }
         } else {
-            val permissions = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionsLauncher.launch(permissions.toTypedArray())
+            // Wymóg Google Play: najpierw wyraźna informacja, potem systemowa prośba o uprawnienie
+            showLocationDisclosure = true
         }
+    }
+
+    if (showLocationDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showLocationDisclosure = false },
+            icon = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+            title = { Text("Dostęp do lokalizacji") },
+            text = {
+                Text(
+                    "Dziennik Tras zbiera dane o lokalizacji, aby rejestrować przejechaną trasę, wykrywać postoje " +
+                        "i odwiedzone miejsca oraz liczyć kilometry – także gdy aplikacja jest zamknięta lub nieużywana, " +
+                        "dopóki śledzenie dnia jest włączone.\n\n" +
+                        "Trasa jest zapisywana tylko na Twoim telefonie. Jeśli dołączysz do grupy i włączysz udostępnianie, " +
+                        "Twoja bieżąca pozycja będzie widoczna dla osób z tej grupy.\n\n" +
+                        "Śledzenie możesz zatrzymać w każdej chwili przyciskiem STOP."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationDisclosure = false
+                        val permissions = mutableListOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        permissionsLauncher.launch(permissions.toTypedArray())
+                    },
+                    modifier = Modifier.testTag("location_disclosure_accept")
+                ) { Text("Rozumiem, dalej") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationDisclosure = false }) { Text("Nie teraz") }
+            }
+        )
     }
 
     // Detail Screen takes over if a session is selected
@@ -248,10 +286,22 @@ fun MainAppContent(
             }
         )
     } else {
+        val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+            selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Scaffold(
-            bottomBar = {
+            bottomBar = { androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.HorizontalDivider(
+                    color = com.example.ui.theme.LocalAppColors.current.cardBorder.copy(alpha = 0.7f)
+                )
                 NavigationBar(
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
                         selected = currentTab == MainTab.HOME,
@@ -263,7 +313,22 @@ fun MainAppContent(
                             )
                         },
                         label = { Text("Śledzenie") },
-                        modifier = Modifier.testTag("nav_home")
+                        modifier = Modifier.testTag("nav_home"),
+                        colors = navItemColors
+                    )
+
+                    NavigationBarItem(
+                        selected = currentTab == MainTab.GROUP,
+                        onClick = { currentTab = MainTab.GROUP },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.GROUP) Icons.Filled.Groups else Icons.Outlined.Groups,
+                                contentDescription = "Grupa"
+                            )
+                        },
+                        label = { Text("Grupa") },
+                        modifier = Modifier.testTag("nav_group"),
+                        colors = navItemColors
                     )
 
                     NavigationBarItem(
@@ -276,10 +341,11 @@ fun MainAppContent(
                             )
                         },
                         label = { Text("Historia") },
-                        modifier = Modifier.testTag("nav_history")
+                        modifier = Modifier.testTag("nav_history"),
+                        colors = navItemColors
                     )
                 }
-            }
+            } }
         ) { innerPadding ->
             Box(
                 modifier = Modifier
@@ -329,20 +395,17 @@ fun MainAppContent(
                                 }
                             },
                             onOpenExternalMap = { lat, lon, label ->
-                                try {
-                                    val uri = Uri.parse("google.navigation:q=$lat,$lon&mode=d")
-                                    val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                                        setPackage("com.google.android.apps.maps")
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    }
-                                    context.startActivity(mapIntent)
-                                } catch (_: Exception) {
-                                    val fallbackUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(${Uri.encode(label)})")
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    })
-                                }
+                                com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
                             }
+                        )
+                    }
+                    MainTab.GROUP -> {
+                        val groupViewModel: com.example.ui.viewmodel.GroupViewModel =
+                            androidx.lifecycle.viewmodel.compose.viewModel()
+                        com.example.ui.screens.GroupScreen(
+                            viewModel = groupViewModel,
+                            liveState = liveState,
+                            onGoToTracking = { currentTab = MainTab.HOME }
                         )
                     }
                     MainTab.HISTORY -> {
