@@ -13,11 +13,13 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 18
-    versionName = "18.0"
+    versionCode = 19
+    versionName = "19.0"
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
     buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
+    // Mapy i adresy MapTiler (dane OSM). Bez klucza aplikacja używa publicznych serwerów OSM.
+    buildConfigField("String", "MAPTILER_KEY", "\"${readSecret("MAPTILER_KEY")}\"")
     // Serwer grup (Supabase). Klucz "publishable" jest z założenia publiczny – dostęp chronią funkcje w bazie.
     buildConfigField(
       "String", "SUPABASE_URL",
@@ -32,13 +34,19 @@ android {
   }
 
   signingConfigs {
+    // Klucz przesyłania do Google Play. Plik keystore.properties (poza repozytorium) wskazuje
+    // plik .jks i hasła; ścieżkę można też podać w zmiennej PLAY_KEYSTORE_PROPERTIES.
+    // Bez niego (albo z -Psideload) wydanie podpisuje się kluczem testowym debug.keystore.
     create("release") {
-      val customPath = System.getenv("KEYSTORE_PATH")
-      if (customPath != null && file(customPath).exists()) {
-        storeFile = file(customPath)
-        storePassword = System.getenv("STORE_PASSWORD")
-        keyAlias = "upload"
-        keyPassword = System.getenv("KEY_PASSWORD")
+      val propsFile = (System.getenv("PLAY_KEYSTORE_PROPERTIES")?.let { file(it) })
+        ?: rootProject.file("keystore.properties")
+      val useUploadKey = propsFile.exists() && !project.hasProperty("sideload")
+      if (useUploadKey) {
+        val props = java.util.Properties().apply { propsFile.inputStream().use { load(it) } }
+        storeFile = propsFile.parentFile.resolve(props.getProperty("storeFile"))
+        storePassword = props.getProperty("storePassword")
+        keyAlias = props.getProperty("keyAlias")
+        keyPassword = props.getProperty("keyPassword")
       } else {
         storeFile = file("${rootDir}/debug.keystore")
         storePassword = "android"

@@ -163,14 +163,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // Auto-seed sample day if history is empty so user can immediately evaluate timeline and map
-        viewModelScope.launch {
-            repository.allSessions.collect { list ->
-                if (list.isEmpty()) {
-                    repository.seedSampleDay()
-                }
-            }
-        }
 
         // Keep todayPlaces and todayTrips updated for the active or latest session
         viewModelScope.launch {

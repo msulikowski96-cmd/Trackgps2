@@ -116,6 +116,7 @@ fun MainAppContent(
 ) {
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var showBgLocationDialog by remember { mutableStateOf(false) }
+    var showLocationDisclosure by remember { mutableStateOf(false) }
 
     val liveState by viewModel.liveState.collectAsStateWithLifecycle()
     val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
@@ -162,7 +163,9 @@ fun MainAppContent(
             title = { Text("Lokalizacja w tle") },
             text = {
                 Text(
-                    "Aby aplikacja mogła rejestrować Twoją trasę przez cały dzień przy wygaszonym ekranie lub podczas korzystania z innych aplikacji, Android wymaga ustawienia uprawnienia do lokalizacji na „Zezwalaj zawsze”."
+                    "Dziennik Tras zbiera dane o lokalizacji, aby rejestrować trasę, wykrywać postoje i liczyć kilometry, " +
+                        "także gdy aplikacja jest zamknięta lub nieużywana (np. przy wygaszonym ekranie). " +
+                        "Do tego Android wymaga ustawienia uprawnienia lokalizacji na „Zezwalaj zawsze”."
                 )
             },
             confirmButton = {
@@ -210,15 +213,46 @@ fun MainAppContent(
                 }
             }
         } else {
-            val permissions = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionsLauncher.launch(permissions.toTypedArray())
+            // Wymóg Google Play: najpierw wyraźna informacja, potem systemowa prośba o uprawnienie
+            showLocationDisclosure = true
         }
+    }
+
+    if (showLocationDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showLocationDisclosure = false },
+            icon = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+            title = { Text("Dostęp do lokalizacji") },
+            text = {
+                Text(
+                    "Dziennik Tras zbiera dane o lokalizacji, aby rejestrować przejechaną trasę, wykrywać postoje " +
+                        "i odwiedzone miejsca oraz liczyć kilometry – także gdy aplikacja jest zamknięta lub nieużywana, " +
+                        "dopóki śledzenie dnia jest włączone.\n\n" +
+                        "Trasa jest zapisywana tylko na Twoim telefonie. Jeśli dołączysz do grupy i włączysz udostępnianie, " +
+                        "Twoja bieżąca pozycja będzie widoczna dla osób z tej grupy.\n\n" +
+                        "Śledzenie możesz zatrzymać w każdej chwili przyciskiem STOP."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationDisclosure = false
+                        val permissions = mutableListOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        permissionsLauncher.launch(permissions.toTypedArray())
+                    },
+                    modifier = Modifier.testTag("location_disclosure_accept")
+                ) { Text("Rozumiem, dalej") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationDisclosure = false }) { Text("Nie teraz") }
+            }
+        )
     }
 
     // Detail Screen takes over if a session is selected

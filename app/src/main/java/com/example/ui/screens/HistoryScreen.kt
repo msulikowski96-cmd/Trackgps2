@@ -194,14 +194,16 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                FilledTonalButton(
-                    onClick = onSeedSampleDay,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("seed_sample_button")
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Przykład", style = MaterialTheme.typography.labelLarge)
+                if (com.example.BuildConfig.DEBUG) {
+                    FilledTonalButton(
+                        onClick = onSeedSampleDay,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("seed_sample_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Przykład", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
@@ -631,7 +633,7 @@ fun PhotoToRouteDialog(
                         }
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     } else {
-                        Toast.makeText(context, "Nie znaleziono czytelnych adresów. Użyj opcji testowej!", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Nie znaleziono czytelnych adresów na zdjęciu.", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     Toast.makeText(context, "Nie można odczytać zdjęcia.", Toast.LENGTH_SHORT).show()
@@ -658,7 +660,7 @@ fun PhotoToRouteDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Dodaj zdjęcia z koordynatami, skanuj screenshoty z adresami za pomocą sztucznej inteligencji, lub przetestuj gotowy zestaw.",
+                    text = "Dodaj zdjęcia z lokalizacją albo zeskanuj zrzut ekranu z adresami (AI).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -722,42 +724,44 @@ fun PhotoToRouteDialog(
                             Text("Skanuj screen", fontSize = 10.sp)
                         }
 
-                        // Mock cargo/delivery scanner
-                        FilledTonalButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    isAnalyzingByAi = true
-                                    // Simulated high-fidelity AI courier/delivery document extraction
-                                    val parsed = listOf(
-                                        com.example.ui.viewmodel.ParsedAddress("Magazyn Centralny", "ul. Marszałkowska 104, Warszawa"),
-                                        com.example.ui.viewmodel.ParsedAddress("Odbiorca Sukiennice", "Rynek Główny 2, Kraków"),
-                                        com.example.ui.viewmodel.ParsedAddress("Sklep Świdnicka", "ul. Świdnicka 12, Wrocław"),
-                                        com.example.ui.viewmodel.ParsedAddress("Punkt Długi Targ", "Długi Targ 24, Gdańsk")
-                                    )
-                                    val newList = parsed.mapIndexed { idx, item ->
-                                        val coords = viewModel?.searchAddress(item.address)
-                                        val lat = coords?.first ?: 52.2297
-                                        val lon = coords?.second ?: 21.0122
-                                        DialogLocalPhoto(
-                                            uriString = "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop",
-                                            name = item.name,
-                                            address = item.address,
-                                            latitude = lat,
-                                            longitude = lon
+                        if (com.example.BuildConfig.DEBUG) {
+                            // Mock cargo/delivery scanner
+                            FilledTonalButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        isAnalyzingByAi = true
+                                        // Simulated high-fidelity AI courier/delivery document extraction
+                                        val parsed = listOf(
+                                            com.example.ui.viewmodel.ParsedAddress("Magazyn Centralny", "ul. Marszałkowska 104, Warszawa"),
+                                            com.example.ui.viewmodel.ParsedAddress("Odbiorca Sukiennice", "Rynek Główny 2, Kraków"),
+                                            com.example.ui.viewmodel.ParsedAddress("Sklep Świdnicka", "ul. Świdnicka 12, Wrocław"),
+                                            com.example.ui.viewmodel.ParsedAddress("Punkt Długi Targ", "Długi Targ 24, Gdańsk")
                                         )
+                                        val newList = parsed.mapIndexed { idx, item ->
+                                            val coords = viewModel?.searchAddress(item.address)
+                                            val lat = coords?.first ?: 52.2297
+                                            val lon = coords?.second ?: 21.0122
+                                            DialogLocalPhoto(
+                                                uriString = "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop",
+                                                name = item.name,
+                                                address = item.address,
+                                                latitude = lat,
+                                                longitude = lon
+                                            )
+                                        }
+                                        photosList = photosList + newList
+                                        Toast.makeText(context, "AI Skaner: Pomyślnie przetworzono listę przewozową i wyznaczono pineski!", Toast.LENGTH_LONG).show()
+                                        isAnalyzingByAi = false
                                     }
-                                    photosList = photosList + newList
-                                    Toast.makeText(context, "AI Skaner: Pomyślnie przetworzono listę przewozową i wyznaczono pineski!", Toast.LENGTH_LONG).show()
-                                    isAnalyzingByAi = false
-                                }
-                            },
-                            modifier = Modifier.weight(1.1f),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Przykładowy list", fontSize = 10.sp)
+                                },
+                                modifier = Modifier.weight(1.1f),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Przykładowy list", fontSize = 10.sp)
+                            }
                         }
                     }
 
@@ -781,54 +785,56 @@ fun PhotoToRouteDialog(
                             Text("Wgraj zdjęcia", fontSize = 10.sp)
                         }
 
-                        // Quick Poland scenic places loader
-                        OutlinedButton(
-                            onClick = {
-                                photosList = listOf(
-                                    DialogLocalPhoto(
-                                        uriString = "https://images.unsplash.com/photo-1512813583145-baaa340ef29f?w=600&auto=format&fit=crop",
-                                        name = "Zamek Królewski",
-                                        address = "Plac Zamkowy, Warszawa",
-                                        latitude = 52.2479,
-                                        longitude = 21.0136
-                                    ),
-                                    DialogLocalPhoto(
-                                        uriString = "https://images.unsplash.com/photo-1589279003513-467d320f47eb?w=600&auto=format&fit=crop",
-                                        name = "Sukiennice & Rynek",
-                                        address = "Rynek Główny, Kraków",
-                                        latitude = 50.0617,
-                                        longitude = 19.9373
-                                    ),
-                                    DialogLocalPhoto(
-                                        uriString = "https://images.unsplash.com/photo-1596436889106-be35e843f974?w=600&auto=format&fit=crop",
-                                        name = "Katedra i Ostrów Tumski",
-                                        address = "Ostrów Tumski, Wrocław",
-                                        latitude = 51.1143,
-                                        longitude = 17.0462
-                                    ),
-                                    DialogLocalPhoto(
-                                        uriString = "https://images.unsplash.com/photo-1560969184-10fe8719e047?w=600&auto=format&fit=crop",
-                                        name = "Żuraw & Motława",
-                                        address = "Długi Targ, Gdańsk",
-                                        latitude = 54.3485,
-                                        longitude = 18.6532
-                                    ),
-                                    DialogLocalPhoto(
-                                        uriString = "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&auto=format&fit=crop",
-                                        name = "Krupówki & Tatry",
-                                        address = "Krupówki, Zakopane",
-                                        latitude = 49.2992,
-                                        longitude = 19.9495
+                        if (com.example.BuildConfig.DEBUG) {
+                            // Quick Poland scenic places loader
+                            OutlinedButton(
+                                onClick = {
+                                    photosList = listOf(
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1512813583145-baaa340ef29f?w=600&auto=format&fit=crop",
+                                            name = "Zamek Królewski",
+                                            address = "Plac Zamkowy, Warszawa",
+                                            latitude = 52.2479,
+                                            longitude = 21.0136
+                                        ),
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1589279003513-467d320f47eb?w=600&auto=format&fit=crop",
+                                            name = "Sukiennice & Rynek",
+                                            address = "Rynek Główny, Kraków",
+                                            latitude = 50.0617,
+                                            longitude = 19.9373
+                                        ),
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1596436889106-be35e843f974?w=600&auto=format&fit=crop",
+                                            name = "Katedra i Ostrów Tumski",
+                                            address = "Ostrów Tumski, Wrocław",
+                                            latitude = 51.1143,
+                                            longitude = 17.0462
+                                        ),
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1560969184-10fe8719e047?w=600&auto=format&fit=crop",
+                                            name = "Żuraw & Motława",
+                                            address = "Długi Targ, Gdańsk",
+                                            latitude = 54.3485,
+                                            longitude = 18.6532
+                                        ),
+                                        DialogLocalPhoto(
+                                            uriString = "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&auto=format&fit=crop",
+                                            name = "Krupówki & Tatry",
+                                            address = "Krupówki, Zakopane",
+                                            latitude = 49.2992,
+                                            longitude = 19.9495
+                                        )
                                     )
-                                )
-                            },
-                            modifier = Modifier.weight(1.1f),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Gotowy zestaw", fontSize = 10.sp)
+                                },
+                                modifier = Modifier.weight(1.1f),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Gotowy zestaw", fontSize = 10.sp)
+                            }
                         }
                     }
                 }

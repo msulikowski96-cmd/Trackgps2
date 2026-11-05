@@ -186,7 +186,8 @@ fun HomeScreen(
         if (liveState.isTrackingActive) {
             if (activeSession?.endOdometerKm == null) showStopPromptDialog = true else onStopClick()
         } else {
-            if (activeSession?.startOdometerKm == null) showStartPromptDialog = true else onStartClick()
+            // Każdy START to nowy dzień – zawsze pytamy o jego licznik
+            showStartPromptDialog = true
         }
     }
 
@@ -381,7 +382,7 @@ fun HomeScreen(
         }
 
         // Symulator ruchu (do testów bez GPS)
-        AnimatedVisibility(visible = liveState.isTrackingActive) {
+        AnimatedVisibility(visible = liveState.isTrackingActive && com.example.BuildConfig.DEBUG) {
             AppCard(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)) {
                 CardHeader(
                     title = "Symulator jazdy",

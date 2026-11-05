@@ -17,9 +17,10 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Geokodowanie oparte wyłącznie na OpenStreetMap (Nominatim).
+ * Geokodowanie na danych OpenStreetMap: przez MapTiler (gdy jest klucz – wersja do Sklepu Play)
+ * albo przez publiczny Nominatim (użytek prywatny).
  *
- * Przestrzega zasad publicznego serwera Nominatim:
+ * Przy Nominatim przestrzega zasad publicznego serwera:
  * - najwyżej 1 zapytanie na sekundę (wspólny limiter dla całej aplikacji),
  * - identyfikujący nagłówek User-Agent,
  * - pamięć podręczna wyników, żeby nie pytać o to samo miejsce kilka razy.
@@ -30,6 +31,7 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
         private const val TAG = "ReverseGeocoder"
         private const val NOMINATIM_BASE = "https://nominatim.openstreetmap.org"
         private const val MIN_REQUEST_INTERVAL_MS = 1100L
+        private const val MAPTILER_INTERVAL_MS = 250L
         private const val CACHE_SIZE = 500
 
         val USER_AGENT = "DziennikTras/${BuildConfig.VERSION_NAME} (Android; +https://github.com/msulikowski96-cmd/Trackgps2)"
@@ -58,7 +60,8 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
         val cacheKey = String.format(Locale.US, "%.4f,%.4f", latitude, longitude)
         reverseCache[cacheKey]?.let { return@withContext it }
 
-        val osmResult = reverseNominatim(latitude, longitude)
+        val osmResult = if (MapProvider.usesMapTiler) reverseMapTiler(latitude, longitude)
+        else reverseNominatim(latitude, longitude)
         if (!osmResult.isNullOrBlank()) {
             reverseCache[cacheKey] = osmResult
             return@withContext osmResult
@@ -75,6 +78,13 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
 
         val cacheKey = cleanQuery.lowercase(Locale.ROOT)
         searchCache[cacheKey]?.let { return@withContext it }
+
+        if (MapProvider.usesMapTiler) {
+            val body = fetch(MapProvider.searchUrl(cleanQuery), MAPTILER_INTERVAL_MS) ?: return@withContext null
+            val center = parseMapTilerCenter(body) ?: return@withContext null
+            searchCache[cacheKey] = center
+            return@withContext center
+        }
 
         val url = "$NOMINATIM_BASE/search".toHttpUrl().newBuilder()
             .addQueryParameter("format", "jsonv2")
@@ -100,6 +110,17 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
         }
     }
 
+    private suspend fun reverseMapTiler(latitude: Double, longitude: Double): String? {
+        val body = fetch(MapProvider.reverseGeocodeUrl(latitude, longitude), MAPTILER_INTERVAL_MS) ?: return null
+        return try {
+            val features = JSONObject(body).optJSONArray("features")
+            if (features == null || features.length() == 0) null else formatMapTilerFeature(features.getJSONObject(0))
+        } catch (e: Exception) {
+            Log.w(TAG, "MapTiler reverse parse failed: ${e.message}")
+            null
+        }
+    }
+
     private suspend fun reverseNominatim(latitude: Double, longitude: Double): String? {
         val url = "$NOMINATIM_BASE/reverse".toHttpUrl().newBuilder()
             .addQueryParameter("format", "jsonv2")
@@ -119,9 +140,9 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
         }
     }
 
-    /** Wysyła zapytanie z zachowaniem limitu 1 zapytanie / s. */
-    private suspend fun fetch(url: String): String? = rateLimitMutex.withLock {
-        val wait = lastRequestAt + MIN_REQUEST_INTERVAL_MS - System.currentTimeMillis()
+    /** Wysyła zapytanie z zachowaniem limitu (Nominatim: 1 zapytanie / s). */
+    private suspend fun fetch(url: String, minIntervalMs: Long = MIN_REQUEST_INTERVAL_MS): String? = rateLimitMutex.withLock {
+        val wait = lastRequestAt + minIntervalMs - System.currentTimeMillis()
         if (wait > 0) delay(wait)
         try {
             val request = Request.Builder()
@@ -165,4 +186,47 @@ internal fun formatReverseResult(json: JSONObject): String? {
         return displayName.split(",").take(3).joinToString(", ") { it.trim() }
     }
     return null
+}
+
+/**
+ * Krótka nazwa miejsca z wyniku geokodowania MapTiler (GeoJSON Feature):
+ * "Nazwa, Ulica 12, Miasto" albo pierwsze części pełnego adresu.
+ */
+internal fun formatMapTilerFeature(feature: JSONObject): String? {
+    val placeTypes = feature.optJSONArray("place_type")
+    val types = (0 until (placeTypes?.length() ?: 0)).map { placeTypes!!.optString(it) }
+    val text = feature.optString("text").takeIf { it.isNotBlank() }
+    val houseNumber = feature.optString("address").takeIf { it.isNotBlank() }
+
+    val context = feature.optJSONArray("context")
+    fun contextText(vararg prefixes: String): String? {
+        if (context == null) return null
+        for (prefix in prefixes) {
+            for (i in 0 until context.length()) {
+                val c = context.optJSONObject(i) ?: continue
+                if (c.optString("id").startsWith(prefix)) return c.optString("text").takeIf { it.isNotBlank() }
+            }
+        }
+        return null
+    }
+    val city = contextText("municipality", "place", "locality", "county")
+    val street = if (types.contains("poi")) contextText("street", "address") else null
+
+    val parts = mutableListOf<String>()
+    if (text != null) parts.add(if (houseNumber != null && !types.contains("poi")) "$text $houseNumber" else text)
+    if (street != null && street !in parts) parts.add(street)
+    if (city != null && city !in parts) parts.add(city)
+    if (parts.isNotEmpty()) return parts.joinToString(", ")
+
+    val placeName = feature.optString("place_name")
+    return placeName.takeIf { it.isNotBlank() }?.split(",")?.take(3)?.joinToString(", ") { it.trim() }
+}
+
+/** Współrzędne (lat, lon) pierwszego wyniku wyszukiwania MapTiler. */
+internal fun parseMapTilerCenter(body: String): Pair<Double, Double>? = try {
+    val f = JSONObject(body).optJSONArray("features")?.optJSONObject(0)
+    val c = f?.optJSONArray("center")
+    if (c == null || c.length() < 2) null else Pair(c.getDouble(1), c.getDouble(0))
+} catch (_: Exception) {
+    null
 }

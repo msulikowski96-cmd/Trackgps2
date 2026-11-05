@@ -1108,11 +1108,12 @@ internal fun MapTilesLayer(
                     val tileScreenX = ((tileX * 256.0 - centerWorldX) * scaleFactor + widthPx / 2f).toInt()
                     val tileScreenY = ((tileY * 256.0 - centerWorldY) * scaleFactor + heightPx / 2f).toInt()
 
-                    val tileUrl = when (mapTheme) {
-                        MapVisualTheme.LIGHT -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
-                        MapVisualTheme.DARK -> "https://tile.openstreetmap.org/$intZoom/$normalizedTileX/$tileY.png"
-                        MapVisualTheme.TERRAIN -> "https://a.tile.opentopomap.org/$intZoom/$normalizedTileX/$tileY.png"
-                    }
+                    val tileUrl = com.example.data.location.MapProvider.tileUrl(
+                        style = mapTheme.providerStyle,
+                        zoom = intZoom,
+                        x = normalizedTileX,
+                        y = tileY
+                    )
 
                     AsyncImage(
                         model = ImageRequest.Builder(context)
@@ -1140,11 +1141,7 @@ internal fun MapTilesLayer(
 @Composable
 internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val text = when (mapTheme) {
-        MapVisualTheme.LIGHT -> "© OpenStreetMap"
-        MapVisualTheme.DARK -> "© OpenStreetMap"
-        MapVisualTheme.TERRAIN -> "© OpenStreetMap, SRTM | © OpenTopoMap"
-    }
+    val text = com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
     Text(
         text = text,
         fontSize = 9.sp,
@@ -1156,7 +1153,7 @@ internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modif
                     context.startActivity(
                         android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://www.openstreetmap.org/copyright")
+                            android.net.Uri.parse(com.example.data.location.MapProvider.attributionUrl)
                         )
                     )
                 } catch (_: Exception) {
@@ -1548,3 +1545,8 @@ internal val DarkMapColorFilter: androidx.compose.ui.graphics.ColorFilter by laz
         )
     )
 }
+
+/** Rodzaj podkładu u dostawcy map (ciemny = jasny podkład przyciemniony filtrem). */
+internal val MapVisualTheme.providerStyle: com.example.data.location.MapProvider.Style
+    get() = if (this == MapVisualTheme.TERRAIN) com.example.data.location.MapProvider.Style.TERRAIN
+    else com.example.data.location.MapProvider.Style.STREETS
