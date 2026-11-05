@@ -26,6 +26,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +57,16 @@ data class MapMember(
     val isMe: Boolean,
     /** Pozycja starsza niż kilka minut – znacznik jest przygaszony. */
     val stale: Boolean,
+    /** Krótki opis świeżości pozycji pod imieniem, np. "teraz", "5 min". */
+    val ageLabel: String? = null,
 )
+
+/** Styl podkładu mapy grupy. */
+enum class GroupMapStyle(val label: String) {
+    CALM("Spokojna"),
+    DETAILED("Szczegółowa"),
+    TERRAIN("Teren"),
+}
 
 /**
  * Mapa grupy (kafelki OpenStreetMap): znacznik z inicjałem i imieniem dla każdej osoby.
@@ -66,7 +80,24 @@ fun GroupMap(
     onMemberClick: (String) -> Unit = {},
 ) {
     val appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val mapTheme = if (appIsDark) MapVisualTheme.DARK else MapVisualTheme.LIGHT
+    var style by rememberSaveable { mutableStateOf(GroupMapStyle.CALM) }
+    val mapTheme = when {
+        style == GroupMapStyle.TERRAIN -> MapVisualTheme.TERRAIN
+        appIsDark -> MapVisualTheme.DARK
+        else -> MapVisualTheme.LIGHT
+    }
+    val tileStyle = when (style) {
+        GroupMapStyle.CALM -> com.example.data.location.MapProvider.Style.CALM
+        GroupMapStyle.DETAILED -> com.example.data.location.MapProvider.Style.STREETS
+        GroupMapStyle.TERRAIN -> com.example.data.location.MapProvider.Style.TERRAIN
+    }
+    val tileFilter = when {
+        style == GroupMapStyle.TERRAIN -> null
+        appIsDark -> DarkMapColorFilter
+        // Jasny styl MapTiler jest już spokojny; kafelki OSM przygaszamy w aplikacji
+        style == GroupMapStyle.CALM && !com.example.data.location.MapProvider.usesMapTiler -> CalmMapColorFilter
+        else -> null
+    }
 
     var centerLat by remember { mutableDoubleStateOf(members.firstOrNull()?.latitude ?: 52.2297) }
     var centerLon by remember { mutableDoubleStateOf(members.firstOrNull()?.longitude ?: 21.0122) }
@@ -74,6 +105,8 @@ fun GroupMap(
     var userMoved by remember { mutableStateOf(false) }
     var mapWidthPx by remember { mutableFloatStateOf(1000f) }
     var mapHeightPx by remember { mutableFloatStateOf(1000f) }
+
+    val density = LocalDensity.current.density
 
     /** Ustawia środek i przybliżenie tak, żeby wszystkie osoby mieściły się na mapie (z marginesem). */
     fun fitAll() {
@@ -91,11 +124,18 @@ fun GroupMap(
         // Rozpiętość w pikselach "świata" przy zoomie 0, potem dobór zoomu do rozmiaru mapy
         val spanX = max(lonToWorldPixelX(maxLon, 0.0) - lonToWorldPixelX(minLon, 0.0), 1e-9)
         val spanY = max(latToWorldPixelY(minLat, 0.0) - latToWorldPixelY(maxLat, 0.0), 1e-9)
+        // Margines: u góry na pinezki, u dołu na etykiety i przełącznik stylu
+        val topInset = 56f * density
+        val bottomInset = 84f * density
         val usableW = mapWidthPx * 0.70
-        val usableH = mapHeightPx * 0.60 // miejsce na etykiety pod znacznikami
+        val usableH = (mapHeightPx - topInset - bottomInset).coerceAtLeast(mapHeightPx * 0.3f)
         val zx = ln(usableW / spanX) / ln(2.0)
         val zy = ln(usableH / spanY) / ln(2.0)
         zoom = minOf(zx, zy).toFloat().coerceIn(3f, 16.5f)
+        // Przesunięcie środka tak, żeby osoby były w wolnej części mapy (między marginesami)
+        val z = zoom.toDouble()
+        val midY = (latToWorldPixelY(minLat, z) + latToWorldPixelY(maxLat, z)) / 2.0
+        centerLat = worldPixelYToLat(midY + (bottomInset - topInset) / 2.0, z)
     }
 
     // Dopasowanie widoku do osób z grupy (np. po odświeżeniu pozycji)
@@ -111,9 +151,9 @@ fun GroupMap(
         userMoved = true
     }
 
-    val density = LocalDensity.current.density
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val meColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(
         modifier = modifier
@@ -154,7 +194,9 @@ fun GroupMap(
             zoom = zoom.toDouble(),
             widthPx = widthPx,
             heightPx = heightPx,
-            mapTheme = mapTheme
+            mapTheme = mapTheme,
+            tileStyle = tileStyle,
+            tileFilter = tileFilter
         )
 
         Canvas(
@@ -162,8 +204,10 @@ fun GroupMap(
                 .fillMaxSize()
                 .pointerInput(members) {
                     detectTapGestures { tap ->
-                        val hit = members.minByOrNull { (project(it.latitude, it.longitude) - tap).getDistance() }
-                        if (hit != null && (project(hit.latitude, hit.longitude) - tap).getDistance() < 40f * density) {
+                        fun hitPoint(m: MapMember): Offset =
+                            project(m.latitude, m.longitude) - if (m.isMe) Offset.Zero else Offset(0f, 24f * density)
+                        val hit = members.minByOrNull { (hitPoint(it) - tap).getDistance() }
+                        if (hit != null && (hitPoint(hit) - tap).getDistance() < 40f * density) {
                             onMemberClick(hit.id)
                         }
                     }
@@ -172,51 +216,112 @@ fun GroupMap(
             val textPaint = android.graphics.Paint().apply {
                 isAntiAlias = true
                 textAlign = android.graphics.Paint.Align.CENTER
-                isFakeBoldText = true
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             }
+            val dp = density
+
+            fun drawLabel(text: String, anchor: Offset, alpha: Float) {
+                textPaint.textSize = 12f * dp
+                val w = textPaint.measureText(text)
+                val pad = 7f * dp
+                val top = anchor.y + 4f * dp
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.12f * alpha),
+                    topLeft = Offset(anchor.x - w / 2 - pad, top + 1.5f * dp),
+                    size = androidx.compose.ui.geometry.Size(w + 2 * pad, 20f * dp),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * dp)
+                )
+                drawRoundRect(
+                    color = surfaceColor.copy(alpha = 0.96f * alpha),
+                    topLeft = Offset(anchor.x - w / 2 - pad, top),
+                    size = androidx.compose.ui.geometry.Size(w + 2 * pad, 20f * dp),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * dp)
+                )
+                textPaint.color = onSurface.copy(alpha = alpha).toArgbCompat()
+                drawContext.canvas.nativeCanvas.drawText(text, anchor.x, top + 14f * dp, textPaint)
+            }
+
             // Najpierw inni, na końcu "ja" (na wierzchu)
             members.sortedBy { it.isMe }.forEach { m ->
                 val p = project(m.latitude, m.longitude)
-                val alpha = if (m.stale) 0.55f else 1f
-                val r = 16f * density
-
-                // Cień i obwódka
-                drawCircle(Color.Black.copy(alpha = 0.18f * alpha), r + 3f * density, p + Offset(0f, 2f * density))
-                drawCircle(Color.White.copy(alpha = alpha), r + 2.5f * density, p)
-                drawCircle(m.color.copy(alpha = alpha), r, p)
                 if (m.isMe) {
-                    drawCircle(Color.White.copy(alpha = alpha), r + 7f * density, p, style = Stroke(width = 2f * density))
+                    // Własna pozycja: niebieska kropka z poświatą
+                    drawCircle(meColor.copy(alpha = 0.16f), 26f * dp, p)
+                    drawCircle(Color.Black.copy(alpha = 0.15f), 10.5f * dp, p + Offset(0f, 1.5f * dp))
+                    drawCircle(Color.White, 10f * dp, p)
+                    drawCircle(meColor, 7f * dp, p)
+                    drawLabel("Ty", p + Offset(0f, 12f * dp), 1f)
+                    return@forEach
                 }
+
+                val alpha = if (m.stale) 0.6f else 1f
+                val bodyColor = if (m.stale) lerp(m.color, com.example.ui.theme.Ink400, 0.55f) else m.color
+                val r = 15f * dp
+                val tip = 9f * dp
+                val head = p - Offset(0f, r + tip)
+
+                // Cień pod czubkiem pinezki
+                drawOval(
+                    color = Color.Black.copy(alpha = 0.22f * alpha),
+                    topLeft = p - Offset(7f * dp, 2.5f * dp),
+                    size = androidx.compose.ui.geometry.Size(14f * dp, 5f * dp)
+                )
+                // Kształt pinezki: koło + zwężenie do czubka
+                val pin = androidx.compose.ui.graphics.Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(head, r))
+                    moveTo(head.x - r * 0.62f, head.y + r * 0.78f)
+                    lineTo(p.x, p.y)
+                    lineTo(head.x + r * 0.62f, head.y + r * 0.78f)
+                    close()
+                }
+                drawPath(pin, Color.White.copy(alpha = alpha), style = Stroke(width = 5f * dp, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(pin, bodyColor.copy(alpha = alpha))
 
                 // Inicjał
                 textPaint.color = android.graphics.Color.WHITE
-                textPaint.textSize = 15f * density
                 textPaint.alpha = (alpha * 255).toInt()
+                textPaint.textSize = 14f * dp
                 val initial = m.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-                drawContext.canvas.nativeCanvas.drawText(initial, p.x, p.y + 5.3f * density, textPaint)
+                drawContext.canvas.nativeCanvas.drawText(initial, head.x, head.y + 5f * dp, textPaint)
 
-                // Etykieta z imieniem pod znacznikiem
-                val label = if (m.isMe) "Ty" else m.name
-                textPaint.textSize = 12f * density
-                val textWidth = textPaint.measureText(label)
-                val labelTop = p.y + r + 6f * density
-                val pad = 6f * density
-                drawRoundRect(
-                    color = surfaceColor.copy(alpha = 0.92f * alpha),
-                    topLeft = Offset(p.x - textWidth / 2 - pad, labelTop),
-                    size = androidx.compose.ui.geometry.Size(textWidth + 2 * pad, 18f * density),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(9f * density)
-                )
-                textPaint.color = onSurface.copy(alpha = alpha).toArgbCompat()
-                drawContext.canvas.nativeCanvas.drawText(label, p.x, labelTop + 13f * density, textPaint)
+                // Etykieta: imię i świeżość pozycji
+                val label = listOfNotNull(m.name, m.ageLabel).joinToString(" · ")
+                drawLabel(label, p, alpha)
+            }
+        }
+
+        // Przełącznik stylu mapy
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), CircleShape)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            GroupMapStyle.entries.forEach { option ->
+                val selected = option == style
+                Surface(
+                    onClick = { style = option },
+                    shape = CircleShape,
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    modifier = Modifier.testTag("group_map_style_${option.name.lowercase()}")
+                ) {
+                    Text(
+                        option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 
         MapAttribution(
             mapTheme = mapTheme,
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 6.dp)
+                .align(Alignment.TopEnd)
+                .padding(top = 6.dp, end = 8.dp)
         )
 
         // Przybliż / oddal / pokaż wszystkich

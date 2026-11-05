@@ -6,7 +6,7 @@ Wszystko, czego potrzeba do publikacji: pliki, gotowe teksty do wklejenia i kole
 
 | Co | Gdzie / stan |
 | --- | --- |
-| Paczka do sklepu (AAB) | `dziennik-tras-19.aab` – wysyłana w czacie (budowana lokalnie) |
+| Paczka do sklepu (AAB) | `dziennik-tras-20.aab` – wysyłana w czacie (budowana lokalnie) |
 | Klucz przesyłania | `dziennik-tras-upload.jks` + `keystore.properties` – **przechowuj bezpiecznie, poza repozytorium** |
 | Polityka prywatności | https://dziennik-tras.netlify.app/prywatnosc/ |
 | Usuwanie danych | https://dziennik-tras.netlify.app/usun-dane/ |
@@ -149,7 +149,7 @@ Konta osobiste utworzone po 13 listopada 2023 r. muszą przed publikacją produk
 **test zamknięty z co najmniej 12 testerami, którzy są zapisani nieprzerwanie przez 14 dni**.
 
 1. Testowanie → **Testy zamknięte** → Utwórz ścieżkę → dodaj listę testerów (adresy Gmail, min. 12).
-2. **Utwórz wersję** → prześlij `dziennik-tras-19.aab` → nazwa wersji `19.0` → informacje o wersji:
+2. **Utwórz wersję** → prześlij `dziennik-tras-20.aab` → nazwa wersji `20.0` → informacje o wersji:
    ```
    Pierwsza wersja: zapis trasy dnia, postoje, kilometrówka, historia, wspólna mapa grupy, tryb ciemny.
    ```

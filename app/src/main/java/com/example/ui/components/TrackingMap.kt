@@ -1083,7 +1083,9 @@ internal fun MapTilesLayer(
     zoom: Double,
     widthPx: Float,
     heightPx: Float,
-    mapTheme: MapVisualTheme
+    mapTheme: MapVisualTheme,
+    tileStyle: com.example.data.location.MapProvider.Style = mapTheme.providerStyle,
+    tileFilter: androidx.compose.ui.graphics.ColorFilter? = if (mapTheme == MapVisualTheme.DARK) DarkMapColorFilter else null
 ) {
     val context = LocalContext.current
     val intZoom = floor(zoom).toInt().coerceIn(0, 18)
@@ -1109,7 +1111,7 @@ internal fun MapTilesLayer(
                     val tileScreenY = ((tileY * 256.0 - centerWorldY) * scaleFactor + heightPx / 2f).toInt()
 
                     val tileUrl = com.example.data.location.MapProvider.tileUrl(
-                        style = mapTheme.providerStyle,
+                        style = tileStyle,
                         zoom = intZoom,
                         x = normalizedTileX,
                         y = tileY
@@ -1124,7 +1126,7 @@ internal fun MapTilesLayer(
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
                         // Tryb ciemny: zwykłe kafelki OSM przyciemniane w aplikacji (bez zewnętrznych, płatnych serwerów)
-                        colorFilter = if (mapTheme == MapVisualTheme.DARK) DarkMapColorFilter else null,
+                        colorFilter = tileFilter,
                         modifier = Modifier
                             .offset { IntOffset(tileScreenX, tileScreenY) }
                             .size((256 * scaleFactor).dp / LocalDensity.current.density)
@@ -1550,3 +1552,24 @@ internal val DarkMapColorFilter: androidx.compose.ui.graphics.ColorFilter by laz
 internal val MapVisualTheme.providerStyle: com.example.data.location.MapProvider.Style
     get() = if (this == MapVisualTheme.TERRAIN) com.example.data.location.MapProvider.Style.TERRAIN
     else com.example.data.location.MapProvider.Style.STREETS
+
+/**
+ * Filtr "spokojnej mapy" dla kafelków OSM bez klucza MapTiler: mniej nasycone kolory
+ * i rozjaśnienie, żeby znaczniki osób wyraźnie odcinały się od podkładu.
+ */
+internal val CalmMapColorFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    val sat = 0.35f
+    val lr = 0.2126f * (1 - sat); val lg = 0.7152f * (1 - sat); val lb = 0.0722f * (1 - sat)
+    val k = 0.80f            // ile zostaje z oryginału
+    val lift = 255f * 0.20f  // rozjaśnienie w stronę bieli
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                k * (lr + sat), k * lg, k * lb, 0f, lift,
+                k * lr, k * (lg + sat), k * lb, 0f, lift,
+                k * lr, k * lg, k * (lb + sat), 0f, lift,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+}

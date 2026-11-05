@@ -12,7 +12,8 @@ import com.example.BuildConfig
  */
 object MapProvider {
 
-    enum class Style { STREETS, TERRAIN }
+    /** STREETS – szczegółowa, CALM – jasna i spokojna (mapa grupy), TERRAIN – terenowa. */
+    enum class Style { STREETS, CALM, TERRAIN }
 
     private val mapTilerKey: String get() = BuildConfig.MAPTILER_KEY
 
@@ -21,12 +22,14 @@ object MapProvider {
     fun tileUrl(style: Style, zoom: Int, x: Int, y: Int): String = if (usesMapTiler) {
         val map = when (style) {
             Style.STREETS -> "streets-v2"
+            Style.CALM -> "streets-v2-light"
             Style.TERRAIN -> "outdoor-v2"
         }
         "https://api.maptiler.com/maps/$map/256/$zoom/$x/$y.png?key=$mapTilerKey"
     } else {
         when (style) {
-            Style.STREETS -> "https://tile.openstreetmap.org/$zoom/$x/$y.png"
+            // CALM bez klucza = zwykłe kafelki OSM przygaszone filtrem w aplikacji
+            Style.STREETS, Style.CALM -> "https://tile.openstreetmap.org/$zoom/$x/$y.png"
             Style.TERRAIN -> "https://a.tile.opentopomap.org/$zoom/$x/$y.png"
         }
     }

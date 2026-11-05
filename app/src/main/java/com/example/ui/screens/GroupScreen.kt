@@ -307,7 +307,8 @@ fun GroupScreenContent(
                         longitude = lon,
                         color = colors[m.deviceId] ?: MemberColors[0],
                         isMe = m.isMe,
-                        stale = !m.isMe && (m.locationAgeSeconds ?: 0) > STALE_AFTER_S
+                        stale = !m.isMe && (m.locationAgeSeconds ?: 0) > STALE_AFTER_S,
+                        ageLabel = if (m.isMe) null else shortAge(m.locationAgeSeconds)
                     )
                 }
 
@@ -571,4 +572,13 @@ private fun MemberRow(member: GroupMember, color: Color, myLat: Double?, myLon: 
             if (speedText != null) Pill(speedText, appColors.info)
         }
     }
+}
+
+/** Krótki opis, jak dawno przyszła pozycja (etykieta na mapie). */
+private fun shortAge(ageSeconds: Int?): String? = when {
+    ageSeconds == null -> null
+    ageSeconds < 60 -> "teraz"
+    ageSeconds < 3600 -> "${ageSeconds / 60} min"
+    ageSeconds < 86_400 -> "${ageSeconds / 3600} h"
+    else -> "> 1 d"
 }
