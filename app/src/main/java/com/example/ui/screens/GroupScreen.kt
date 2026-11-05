@@ -82,13 +82,70 @@ fun GroupScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(Unit) { viewModel.autoRefresh() }
+    GroupScreenContent(
+        state = state,
+        liveState = liveState,
+        actions = GroupActions(
+            saveName = viewModel::saveName,
+            createGroup = viewModel::createGroup,
+            joinGroup = viewModel::joinGroup,
+            leaveGroup = viewModel::leaveGroup,
+            setSharing = viewModel::setSharing,
+            deleteMyData = viewModel::deleteMyData,
+            clearError = viewModel::clearError,
+        ),
+        onGoToTracking = onGoToTracking,
+        modifier = modifier,
+    )
+}
+
+/** Akcje ekranu Grupa (oddzielone od ViewModelu, żeby ekran dało się podejrzeć z przykładowymi danymi). */
+data class GroupActions(
+    val saveName: (String) -> Unit = {},
+    val createGroup: (String) -> Unit = {},
+    val joinGroup: (String) -> Unit = {},
+    val leaveGroup: () -> Unit = {},
+    val setSharing: (Boolean) -> Unit = {},
+    val deleteMyData: () -> Unit = {},
+    val clearError: () -> Unit = {},
+)
+
+@Composable
+fun GroupScreenContent(
+    state: com.example.ui.viewmodel.GroupUiState,
+    liveState: LiveTrackingState,
+    actions: GroupActions,
+    onGoToTracking: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val appColors = MaterialTheme.appColors
 
-    LaunchedEffect(Unit) { viewModel.autoRefresh() }
-
     var focusId by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Usunąć dane z serwera?") },
+            text = {
+                Text(
+                    "Trwale usuniemy z serwera Twoje imię, ostatnią pozycję i członkostwo we wszystkich grupach. " +
+                        "Trasy zapisane w telefonie zostaną bez zmian."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmDelete = false; actions.deleteMyData() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("group_delete_confirm")
+                ) { Text("Usuń") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Anuluj") } }
+        )
+    }
 
     if (confirmLeave) {
         AlertDialog(
@@ -97,7 +154,7 @@ fun GroupScreen(
             text = { Text("Przestaniesz widzieć pozostałe osoby, a one przestaną widzieć Ciebie. Możesz dołączyć ponownie tym samym kodem.") },
             confirmButton = {
                 TextButton(
-                    onClick = { confirmLeave = false; viewModel.leaveGroup() },
+                    onClick = { confirmLeave = false; actions.leaveGroup() },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text("Opuść") }
             },
@@ -132,7 +189,7 @@ fun GroupScreen(
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = appColors.dangerContainer,
-                onClick = { viewModel.clearError() },
+                onClick = { actions.clearError() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_error")
@@ -142,13 +199,13 @@ fun GroupScreen(
         }
 
         when {
-            state.displayName.isBlank() -> NameCard(onSave = viewModel::saveName)
+            state.displayName.isBlank() -> NameCard(onSave = actions.saveName)
             state.group == null -> NoGroupContent(
                 busy = state.busy,
                 displayName = state.displayName,
-                onCreate = viewModel::createGroup,
-                onJoin = viewModel::joinGroup,
-                onEditName = { viewModel.saveName("") }
+                onCreate = actions.createGroup,
+                onJoin = actions.joinGroup,
+                onEditName = { actions.saveName("") }
             )
             else -> {
                 val group = state.group!!
@@ -210,7 +267,7 @@ fun GroupScreen(
                         }
                         Switch(
                             checked = state.sharingEnabled,
-                            onCheckedChange = { viewModel.setSharing(it) },
+                            onCheckedChange = { actions.setSharing(it) },
                             modifier = Modifier.testTag("group_sharing_switch")
                         )
                     }
@@ -296,6 +353,35 @@ fun GroupScreen(
                         .align(Alignment.CenterHorizontally)
                         .testTag("group_leave_button")
                 ) { Text("Opuść grupę") }
+            }
+        }
+
+        // Prywatność: polityka i usuwanie danych z serwera
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.example.data.share.GroupShareRepository.PRIVACY_POLICY_URL))
+                    )
+                } catch (_: Exception) {
+                }
+            }) { Text("Polityka prywatności", style = MaterialTheme.typography.labelMedium) }
+            if (state.displayName.isNotBlank() || state.group != null) {
+                Text("·", color = MaterialTheme.colorScheme.outline)
+                TextButton(
+                    onClick = { confirmDelete = true },
+                    modifier = Modifier.testTag("group_delete_data")
+                ) {
+                    Text(
+                        "Usuń moje dane z serwera",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

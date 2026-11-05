@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -42,7 +44,7 @@ android {
         ?: rootProject.file("keystore.properties")
       val useUploadKey = propsFile.exists() && !project.hasProperty("sideload")
       if (useUploadKey) {
-        val props = java.util.Properties().apply { propsFile.inputStream().use { load(it) } }
+        val props = Properties().apply { propsFile.inputStream().use { load(it) } }
         storeFile = propsFile.parentFile.resolve(props.getProperty("storeFile"))
         storePassword = props.getProperty("storePassword")
         keyAlias = props.getProperty("keyAlias")

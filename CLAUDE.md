@@ -11,7 +11,21 @@
   2. `local.properties` z `sdk.dir=...` oraz `debug.keystore` w katalogu głównym (oba w `.gitignore`), np.:
      `keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"`
   3. `gradle assembleRelease testDebugUnitTest` → `app/build/outputs/apk/release/app-release.apk`.
-- Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
+- Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `MAPTILER_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
+
+## Wydanie do Sklepu Play
+- Paczka do sklepu: `gradle bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`, podpisana
+  **kluczem przesyłania** z `keystore.properties` + `dziennik-tras-upload.jks` (katalog główny, poza gitem).
+  Plików klucza nie ma w repo – poproś użytkownika o ich przesłanie. Nigdy nie generuj nowego klucza przesyłania.
+- Paczkę do sklepu buduj **bez** kluczy NVIDIA/Gemini (`env -u GEMINI_API_KEY -u NVIDIA_API_KEY ...`), za to z `MAPTILER_KEY`
+  (bez niego mapy idą z serwerów OSM, których zasady nie pozwalają na publikowane aplikacje).
+- APK do bezpośredniej instalacji u użytkownika: `gradle assembleRelease -Psideload` (klucz `debug.keystore`,
+  zgodny z wcześniej instalowanymi APK).
+- Przy każdym wydaniu podnieś `versionCode` w `app/build.gradle.kts`.
+- Instrukcja publikacji, teksty karty i formularze: `play-store/README.md`; grafiki: `play-store/graphics/`.
+- Strona z polityką prywatności: `site/` → Netlify, projekt `dziennik-tras`
+  (https://dziennik-tras.netlify.app/prywatnosc/). Po zmianach w `site/` wdróż ponownie przez Netlify MCP.
+- Narzędzia testowe (symulator, przykładowe dane) są widoczne tylko w wersji debug (`showDebugTools`).
 
 ## Serwer grup (Supabase)
 - Projekt Supabase `dziennik-tras` (ref `nkdogeurlyakivlaappt`, eu-central-1). Schemat: `supabase/migrations/`.
@@ -28,4 +42,4 @@
 
 ## Wygląd
 - Kolory i style z motywu (`ui/theme`, `MaterialTheme.appColors`) i elementy z `ui/components/DesignKit.kt` – bez nowych kolorów wpisanych na sztywno.
-- Podgląd ekranów: `gradle recordRoborazziDebug` → `app/build/screens/`.
+- Podgląd ekranów: `gradle recordRoborazziDebug` → `app/build/screens/`; zrzuty do sklepu: `--tests 'com.example.StoreScreenshotsTest'` → `app/build/store/`.

@@ -72,7 +72,10 @@ fun GroupMap(
     var centerLon by remember { mutableDoubleStateOf(members.firstOrNull()?.longitude ?: 21.0122) }
     var zoom by remember { mutableFloatStateOf(13f) }
     var userMoved by remember { mutableStateOf(false) }
+    var mapWidthPx by remember { mutableFloatStateOf(1000f) }
+    var mapHeightPx by remember { mutableFloatStateOf(1000f) }
 
+    /** Ustawia środek i przybliżenie tak, żeby wszystkie osoby mieściły się na mapie (z marginesem). */
     fun fitAll() {
         if (members.isEmpty()) return
         val minLat = members.minOf { it.latitude }
@@ -81,9 +84,18 @@ fun GroupMap(
         val maxLon = members.maxOf { it.longitude }
         centerLat = (minLat + maxLat) / 2.0
         centerLon = (minLon + maxLon) / 2.0
-        val maxDiff = max(max(maxLat - minLat, maxLon - minLon), 0.002)
-        zoom = if (members.size == 1) 15f
-        else (14.8f - (ln(maxDiff / 0.005) / ln(2.0)).toFloat()).coerceIn(3f, 16f)
+        if (members.size == 1) {
+            zoom = 15f
+            return
+        }
+        // Rozpiętość w pikselach "świata" przy zoomie 0, potem dobór zoomu do rozmiaru mapy
+        val spanX = max(lonToWorldPixelX(maxLon, 0.0) - lonToWorldPixelX(minLon, 0.0), 1e-9)
+        val spanY = max(latToWorldPixelY(minLat, 0.0) - latToWorldPixelY(maxLat, 0.0), 1e-9)
+        val usableW = mapWidthPx * 0.70
+        val usableH = mapHeightPx * 0.60 // miejsce na etykiety pod znacznikami
+        val zx = ln(usableW / spanX) / ln(2.0)
+        val zy = ln(usableH / spanY) / ln(2.0)
+        zoom = minOf(zx, zy).toFloat().coerceIn(3f, 16.5f)
     }
 
     // Dopasowanie widoku do osób z grupy (np. po odświeżeniu pozycji)
@@ -123,6 +135,11 @@ fun GroupMap(
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
+        LaunchedEffect(widthPx, heightPx) {
+            mapWidthPx = widthPx
+            mapHeightPx = heightPx
+            if (!userMoved && focusMemberId == null) fitAll()
+        }
 
         fun project(lat: Double, lon: Double): Offset {
             val z = zoom.toDouble()

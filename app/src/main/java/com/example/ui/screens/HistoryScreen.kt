@@ -98,7 +98,9 @@ fun HistoryScreen(
     onSessionClick: (Long) -> Unit,
     onStartNavigatingSession: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit,
-    onSeedSampleDay: () -> Unit
+    onSeedSampleDay: () -> Unit,
+    /** Narzędzia testowe (przykładowy dzień) – tylko w wersji debug. */
+    showDebugTools: Boolean = com.example.BuildConfig.DEBUG
 ) {
     var sessionToDelete by remember { mutableStateOf<DaySessionEntity?>(null) }
     var showPhotoRouteDialog by remember { mutableStateOf(false) }
@@ -194,7 +196,7 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                if (com.example.BuildConfig.DEBUG) {
+                if (showDebugTools) {
                     FilledTonalButton(
                         onClick = onSeedSampleDay,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -262,7 +264,7 @@ fun HistoryScreen(
                 )
                 CreateRouteTile(
                     title = "Trasa ze zdjęć",
-                    subtitle = "Lokalizacje zdjęć lub skan AI",
+                    subtitle = "Lokalizacje z Twoich zdjęć",
                     icon = Icons.Default.AddAPhoto,
                     tint = appColors.place,
                     onClick = { showPhotoRouteDialog = true },
@@ -708,20 +710,23 @@ fun PhotoToRouteDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // AI Screenshot Scanner
-                        Button(
-                            onClick = {
-                                screenshotLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("Skanuj screen", fontSize = 10.sp)
+                        // Skaner AI tylko, gdy wersja ma klucz Gemini
+                        if (com.example.BuildConfig.GEMINI_API_KEY.isNotBlank()) {
+                            // AI Screenshot Scanner
+                            Button(
+                                onClick = {
+                                    screenshotLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Skanuj screen", fontSize = 10.sp)
+                            }
                         }
 
                         if (com.example.BuildConfig.DEBUG) {

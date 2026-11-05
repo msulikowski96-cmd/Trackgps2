@@ -9,8 +9,8 @@ Aplikacja nie korzysta z Google Maps ani z żadnego klucza Google Maps API.
 
 | Funkcja | Usługa |
 | --- | --- |
-| Podkład mapy | OpenStreetMap (w trybie ciemnym przyciemniany w aplikacji), OpenTopoMap (teren) |
-| Adres z pozycji i wyszukiwanie adresu | Nominatim (OSM), maks. 1 zapytanie/s |
+| Podkład mapy | MapTiler (dane OSM) z kluczem `MAPTILER_KEY`, bez klucza OpenStreetMap; w trybie ciemnym przyciemniany w aplikacji |
+| Adres z pozycji i wyszukiwanie adresu | MapTiler Geocoding albo Nominatim (OSM, maks. 1 zapytanie/s) |
 | Dopasowanie trasy do dróg | OSRM (dane OSM) |
 | Nawigacja głosowa | OsmAnd, Organic Maps lub CoMaps; bez nich openstreetmap.org |
 
@@ -43,3 +43,8 @@ gradle testDebugUnitTest
 APK budują też GitHub Actions przy każdym pushu (zakładka **Actions**, artefakt `dziennik-tras-v18-apk`).
 Klucze dla CI ustawia się w **Settings → Secrets and variables → Actions**:
 `GEMINI_API_KEY`, `NVIDIA_API_KEY`.
+
+## Sklep Play
+
+Instrukcja publikacji, gotowe teksty i grafiki: [`play-store/`](play-store/README.md).
+Polityka prywatności: https://dziennik-tras.netlify.app/prywatnosc/

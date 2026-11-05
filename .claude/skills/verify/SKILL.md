@@ -28,6 +28,9 @@ Scenariusz grupy (drugi telefon „Ania” rozmawia z serwerem przez RPC), ciemn
 usługi po jej zabiciu: `GroupDriveVerify.kt.template` – kopiuje się i uruchamia tak samo
 (`--tests 'com.example.verifydrive.GroupDriveVerify'`).
 
+`PlayDriveVerify.kt.template` – okno informacji o lokalizacji przed prośbą o uprawnienie oraz usuwanie
+danych z serwera (zakładka Grupa).
+
 ## Co robi skrypt
 - START (okno licznika pokazuje się tylko, gdy ostatni dzień nie ma licznika), kroki symulatora,
   pauza/wznów, STOP, historia, szczegóły dnia, „Nawiguj trasą” → panel nawigacji.

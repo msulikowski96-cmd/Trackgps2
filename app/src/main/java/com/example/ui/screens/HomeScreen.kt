@@ -146,7 +146,9 @@ fun HomeScreen(
     onSelectStop: (Int) -> Unit = {},
     onStopRouteGuidance: () -> Unit = {},
     onReoptimizeRoute: () -> Unit = {},
-    onOpenExternalMap: (Double, Double, String) -> Unit = { _, _, _ -> }
+    onOpenExternalMap: (Double, Double, String) -> Unit = { _, _, _ -> },
+    /** Narzędzia testowe (symulator) – tylko w wersji debug. */
+    showDebugTools: Boolean = com.example.BuildConfig.DEBUG
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -382,7 +384,7 @@ fun HomeScreen(
         }
 
         // Symulator ruchu (do testów bez GPS)
-        AnimatedVisibility(visible = liveState.isTrackingActive && com.example.BuildConfig.DEBUG) {
+        AnimatedVisibility(visible = liveState.isTrackingActive && showDebugTools) {
             AppCard(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)) {
                 CardHeader(
                     title = "Symulator jazdy",

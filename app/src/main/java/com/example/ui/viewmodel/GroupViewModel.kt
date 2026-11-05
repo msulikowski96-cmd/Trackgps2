@@ -60,6 +60,11 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(group = null, members = emptyList()) }
     }
 
+    fun deleteMyData() = runAction {
+        repo.deleteMyData()
+        _state.value = GroupUiState(displayName = "", group = null, sharingEnabled = repo.sharingEnabled)
+    }
+
     fun setSharing(enabled: Boolean) = runAction {
         repo.setSharing(enabled)
         _state.update { it.copy(sharingEnabled = enabled) }
@@ -98,7 +103,7 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: GroupShareException) {
                 _state.update { it.copy(error = e.message, group = repo.currentGroup) }
             } catch (e: Exception) {
-                _state.update { it.copy(error = "Coś poszło nie tak: ${e.message}") }
+                _state.update { it.copy(error = "Coś poszło nie tak. Spróbuj ponownie.") }
             } finally {
                 _state.update { it.copy(busy = false) }
             }

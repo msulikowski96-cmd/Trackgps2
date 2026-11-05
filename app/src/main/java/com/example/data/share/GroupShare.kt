@@ -55,6 +55,7 @@ class GroupShareRepository private constructor(private val context: Context) {
         private const val TAG = "GroupShare"
         private const val PREFS = "group_share"
         private const val PUSH_INTERVAL_MS = 15_000L
+        const val PRIVACY_POLICY_URL = "https://dziennik-tras.netlify.app/prywatnosc/"
 
         @Volatile private var instance: GroupShareRepository? = null
 
@@ -76,7 +77,7 @@ class GroupShareRepository private constructor(private val context: Context) {
             "not_a_member" -> "Nie należysz już do tej grupy."
             "unauthorized" -> "Błąd uwierzytelnienia telefonu."
             "network" -> "Brak połączenia z serwerem. Sprawdź internet."
-            else -> "Coś poszło nie tak ($code)."
+            else -> "Serwer grup jest chwilowo niedostępny. Spróbuj ponownie później."
         }
     }
 
@@ -179,6 +180,15 @@ class GroupShareRepository private constructor(private val context: Context) {
         return GroupSnapshot(info, members)
     }
 
+    /**
+     * Trwale usuwa z serwera wszystkie dane tego telefonu (imię, pozycję, członkostwa)
+     * i zaczyna od nowa z nowym identyfikatorem.
+     */
+    suspend fun deleteMyData() {
+        rpc("delete_my_data", auth())
+        prefs.edit().clear().apply()
+    }
+
     suspend fun setSharing(enabled: Boolean) {
         sharingEnabled = enabled
         if (currentGroup != null || !enabled) {
@@ -240,6 +250,7 @@ class GroupShareRepository private constructor(private val context: Context) {
             if (!r.isSuccessful) {
                 val code = runCatching { JSONObject(text).optString("message") }.getOrNull()
                     ?.takeIf { it.isNotBlank() } ?: "http_${r.code}"
+                Log.w(TAG, "$fn failed: HTTP ${r.code} $code")
                 throw GroupShareException(code, messageFor(code))
             }
             text
