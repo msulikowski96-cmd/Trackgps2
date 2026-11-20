@@ -343,6 +343,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Przejazdy i miejsca z podanych dni (statystyki tygodnia/miesiąca). */
+    suspend fun loadTripsAndPlaces(sessionIds: List<Long>) = repository.getTripsAndPlacesForSessions(sessionIds)
+
     fun deleteSession(sessionId: Long) {
         viewModelScope.launch {
             repository.deleteSession(sessionId)

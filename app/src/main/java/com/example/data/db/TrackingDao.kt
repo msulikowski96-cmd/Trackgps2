@@ -89,6 +89,12 @@ interface TrackingDao {
     @Query("SELECT * FROM trips WHERE sessionId = :sessionId ORDER BY startTime ASC")
     suspend fun getTripsForSessionSync(sessionId: Long): List<TripEntity>
 
+    @Query("SELECT * FROM trips WHERE sessionId IN (:sessionIds)")
+    suspend fun getTripsForSessions(sessionIds: List<Long>): List<TripEntity>
+
+    @Query("SELECT * FROM places WHERE sessionId IN (:sessionIds)")
+    suspend fun getPlacesForSessions(sessionIds: List<Long>): List<PlaceEntity>
+
     @Query("DELETE FROM trips WHERE sessionId = :sessionId")
     suspend fun deleteTripsForSession(sessionId: Long)
 

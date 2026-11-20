@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.max
 
 /** Osoba z grupy do pokazania na mapie. */
@@ -63,6 +64,9 @@ data class MapMember(
     val sos: Boolean = false,
 )
 
+/** Miejsce grupy (np. Dom) – rysowane jako okrąg o promieniu strefy. */
+data class MapPlace(val id: String, val name: String, val latitude: Double, val longitude: Double, val radiusMeters: Int)
+
 /** Styl podkładu mapy grupy. */
 enum class GroupMapStyle(val label: String) {
     CALM("Spokojna"),
@@ -78,6 +82,7 @@ enum class GroupMapStyle(val label: String) {
 fun GroupMap(
     members: List<MapMember>,
     modifier: Modifier = Modifier,
+    places: List<MapPlace> = emptyList(),
     focusMemberId: String? = null,
     onMemberClick: (String) -> Unit = {},
 ) {
@@ -156,6 +161,8 @@ fun GroupMap(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val meColor = MaterialTheme.colorScheme.primary
     val sosColor = com.example.ui.theme.LocalAppColors.current.danger
+    // Miejsca na jasnej mapie: kolor miejsc z jasnego motywu (mapa jest jasna także w trybie ciemnym)
+    val placeColor = com.example.ui.theme.Violet600
 
     // Miganie znaczników z SOS (animacja działa tylko, gdy ktoś ma alarm)
     val anySos = members.any { it.sos }
@@ -259,6 +266,28 @@ fun GroupMap(
                 )
                 textPaint.color = onSurface.copy(alpha = alpha).toArgbCompat()
                 drawContext.canvas.nativeCanvas.drawText(text, anchor.x, top + 14f * dp, textPaint)
+            }
+
+            // Miejsca grupy pod znacznikami osób
+            places.forEach { pl ->
+                val c = project(pl.latitude, pl.longitude)
+                val metersPerPx = 156543.03392 * kotlin.math.cos(Math.toRadians(pl.latitude)) / 2.0.pow(zoom.toDouble())
+                val rPx = (pl.radiusMeters / metersPerPx).toFloat().coerceAtLeast(6f * dp)
+                drawCircle(placeColor.copy(alpha = 0.12f), rPx, c)
+                drawCircle(placeColor.copy(alpha = 0.55f), rPx, c, style = Stroke(width = 1.5f * dp))
+                drawCircle(Color.White, 5f * dp, c)
+                drawCircle(placeColor, 3.5f * dp, c)
+                // Nazwa tylko po przybliżeniu – na oddalonej mapie zasłaniałaby osoby
+                if (rPx < 18f * dp) return@forEach
+                textPaint.textSize = 11f * dp
+                textPaint.color = placeColor.toArgbCompat()
+                val outline = android.graphics.Paint(textPaint).apply {
+                    this.style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 3f * dp
+                    color = android.graphics.Color.WHITE
+                }
+                drawContext.canvas.nativeCanvas.drawText(pl.name, c.x, c.y - 9f * dp, outline)
+                drawContext.canvas.nativeCanvas.drawText(pl.name, c.x, c.y - 9f * dp, textPaint)
             }
 
             // Najpierw inni, na końcu "ja" (na wierzchu)

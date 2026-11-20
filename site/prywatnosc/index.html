@@ -10,14 +10,14 @@
 <main>
   <header><div class="logo">DT</div><h1>Polityka prywatności</h1></header>
   <p class="muted">Aplikacja „Dziennik Tras” (Android, pakiet <code>com.dzienniktras.geotracker</code>).
-    Obowiązuje od 5 listopada 2026 r.</p>
+    Obowiązuje od 5 listopada 2026 r. Ostatnia aktualizacja: 20 listopada 2026 r. (bateria, miejsca i zdarzenia grupy).</p>
 
   <div class="card">
     <strong>W skrócie:</strong>
     <ul>
       <li>Twoja trasa, postoje i kilometry są zapisywane <strong>tylko na Twoim telefonie</strong>.</li>
       <li>Na serwer trafia wyłącznie to, co dotyczy funkcji <strong>Grupa</strong>: Twoje imię (pseudonim)
-        i bieżąca pozycja – i tylko wtedy, gdy należysz do grupy i masz włączone udostępnianie.</li>
+        bieżąca pozycja i poziom baterii – i tylko wtedy, gdy należysz do grupy i masz włączone udostępnianie.</li>
       <li>Nie wyświetlamy reklam, nie używamy narzędzi analitycznych i nie sprzedajemy danych.</li>
       <li>Swoje dane z serwera usuniesz jednym przyciskiem w aplikacji.</li>
     </ul>
@@ -49,6 +49,13 @@
     <li>gdy masz włączone udostępnianie i śledzenie: <strong>ostatnia pozycja</strong> (szerokość i długość
       geograficzna, dokładność, prędkość, kierunek) i czas jej wysłania – aktualizowana co ok. 15 sekund.
       Serwer przechowuje tylko ostatnią pozycję, nie historię tras.</li>
+    <li>wraz z pozycją: <strong>poziom baterii</strong> telefonu i informacja, czy się ładuje – żeby grupa
+      wiedziała, dlaczego ktoś może zniknąć z mapy;</li>
+    <li>stan alarmu <strong>SOS</strong>, jeśli go wyślesz (wygasa po 2 godzinach lub po odwołaniu);</li>
+    <li><strong>miejsca grupy</strong> dodane przez członków (nazwa, np. „Dom”, punkt na mapie i promień)
+      oraz to, czy jesteś teraz w którymś z nich;</li>
+    <li><strong>zdarzenia grupy</strong>: przyjazd do miejsca grupy, wyjazd z niego i spadek baterii poniżej 15%
+      (kto, kiedy, które miejsce) – przechowywane najwyżej 7 dni.</li>
   </ul>
   <p>Te dane widzą wyłącznie osoby należące do tej samej grupy. Po wyłączeniu udostępniania Twoja ostatnia
     pozycja jest natychmiast usuwana z serwera.</p>
@@ -73,7 +80,8 @@
   <ul>
     <li>Dane na telefonie – do czasu ich usunięcia przez Ciebie lub odinstalowania aplikacji.</li>
     <li>Dane funkcji Grupa – do czasu opuszczenia grupy / usunięcia danych przyciskiem w aplikacji;
-      pozycja – do wyłączenia udostępniania. Puste grupy są usuwane automatycznie.</li>
+      pozycja – do wyłączenia udostępniania; zdarzenia grupy – najwyżej 7 dni (po opuszczeniu grupy
+      Twoje zdarzenia w niej są usuwane od razu). Puste grupy są usuwane automatycznie.</li>
   </ul>
 
   <h2>6. Twoje prawa</h2>
@@ -84,7 +92,8 @@
   <h2>7. Uprawnienia aplikacji</h2>
   <ul>
     <li><strong>Lokalizacja (także w tle)</strong> – zapis trasy dnia i udostępnianie pozycji grupie.</li>
-    <li><strong>Powiadomienia</strong> – stałe powiadomienie podczas śledzenia.</li>
+    <li><strong>Powiadomienia</strong> – stałe powiadomienie podczas śledzenia oraz powiadomienia z grupy
+      (SOS, przyjazdy i wyjazdy, niski poziom baterii).</li>
     <li><strong>Wyświetlanie nad innymi aplikacjami</strong> – opcjonalny mini-pasek z prędkością i pauzą.</li>
     <li><strong>Uruchamianie po starcie telefonu</strong> – wznowienie trwającego zapisu dnia po restarcie.</li>
   </ul>

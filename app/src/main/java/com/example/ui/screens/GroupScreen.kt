@@ -62,6 +62,7 @@ import com.example.ui.components.HeroDivider
 import com.example.ui.components.HeroStat
 import com.example.ui.components.HeroSurface
 import com.example.ui.components.MapMember
+import com.example.ui.components.MapPlace
 import com.example.ui.components.Pill
 import com.example.ui.components.SectionTitle
 import com.example.ui.theme.appColors
@@ -97,6 +98,8 @@ fun GroupScreen(
             clearError = viewModel::clearError,
             sendSos = viewModel::sendSos,
             cancelSos = viewModel::cancelSos,
+            addPlace = viewModel::addPlace,
+            deletePlace = viewModel::deletePlace,
         ),
         onGoToTracking = onGoToTracking,
         modifier = modifier,
@@ -114,6 +117,8 @@ data class GroupActions(
     val clearError: () -> Unit = {},
     val sendSos: () -> Unit = {},
     val cancelSos: () -> Unit = {},
+    val addPlace: (name: String, latitude: Double, longitude: Double, radiusMeters: Int) -> Unit = { _, _, _, _ -> },
+    val deletePlace: (String) -> Unit = {},
 )
 
 @Composable
@@ -357,6 +362,7 @@ fun GroupScreenContent(
                 } else {
                     GroupMap(
                         members = mapMembers,
+                        places = state.places.map { MapPlace(it.id, it.name, it.latitude, it.longitude, it.radiusMeters) },
                         focusMemberId = focusId,
                         onMemberClick = { focusId = it },
                         modifier = Modifier
@@ -376,6 +382,26 @@ fun GroupScreenContent(
                         onClick = { if (m.hasLocation || m.isMe) focusId = m.deviceId }
                     )
                 }
+
+                // Przyjazdy, wyjazdy, niska bateria
+                GroupEventsCard(events = state.events)
+
+                // Miejsca grupy
+                GroupPlacesCard(
+                    places = state.places,
+                    members = state.members,
+                    myLat = myLat,
+                    myLon = myLon,
+                    busy = state.busy,
+                    onAdd = { name, radius ->
+                        if (myLat != null && myLon != null) actions.addPlace(name, myLat, myLon, radius)
+                    },
+                    onDelete = actions.deletePlace,
+                    onShow = { place ->
+                        // Pokaż osobę, która jest w tym miejscu, albo po prostu wróć do mapy
+                        state.members.firstOrNull { it.atPlace == place.name }?.let { focusId = it.deviceId }
+                    }
+                )
 
                 TextButton(
                     onClick = { confirmLeave = true },
@@ -559,11 +585,12 @@ private fun MemberRow(member: GroupMember, color: Color, myLat: Double?, myLon: 
         age < 86_400 -> "${age / 3600} h temu" to MaterialTheme.colorScheme.outline
         else -> "ponad dobę temu" to MaterialTheme.colorScheme.outline
     }
-    val distanceText = if (!member.isMe && member.hasLocation && myLat != null && myLon != null) {
+    val distanceText = if (!member.isMe && member.atPlace == null && member.hasLocation && myLat != null && myLon != null) {
         val d = TripAndPlaceDetector.calculateDistance(myLat, myLon, member.latitude!!, member.longitude!!)
         if (d < 1000) String.format(Locale.getDefault(), "%.0f m od Ciebie", d)
         else String.format(Locale.getDefault(), "%.1f km od Ciebie", d / 1000)
     } else null
+    val placeText = member.atPlace?.takeIf { !member.sos }?.let { if (member.isMe) "Jesteś w: $it" else "W miejscu: $it" }
     val speedText = member.speedKmh?.takeIf { it >= 3 && (age ?: Int.MAX_VALUE) < STALE_AFTER_S }
         ?.let { String.format(Locale.getDefault(), "%.0f km/h", it) }
 
@@ -594,14 +621,17 @@ private fun MemberRow(member: GroupMember, color: Color, myLat: Double?, myLon: 
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    listOfNotNull(status, distanceText).joinToString(" · "),
+                    listOfNotNull(placeText, status, distanceText).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = statusColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (speedText != null) Pill(speedText, appColors.info)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (speedText != null) Pill(speedText, appColors.info)
+                BatteryBadge(member)
+            }
         }
     }
 }

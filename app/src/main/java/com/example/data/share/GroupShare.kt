@@ -36,13 +36,52 @@ data class GroupMember(
     val sos: Boolean = false,
     /** Ile sekund temu wysłano SOS. */
     val sosAgeSeconds: Int? = null,
+    /** Poziom baterii w % (null = nieznany lub sprzed ponad 6 h). */
+    val battery: Int? = null,
+    val charging: Boolean? = null,
+    /** Nazwa miejsca grupy, w którym osoba teraz jest (np. „Dom”). */
+    val atPlace: String? = null,
 ) {
     val hasLocation: Boolean get() = latitude != null && longitude != null
+    val batteryLow: Boolean get() = battery != null && battery < LOW_BATTERY_PERCENT && charging != true
+
+    companion object {
+        const val LOW_BATTERY_PERCENT = 15
+    }
 }
 
 data class GroupInfo(val id: String, val name: String, val joinCode: String)
 
-data class GroupSnapshot(val info: GroupInfo, val members: List<GroupMember>)
+/** Miejsce zapisane w grupie (np. Dom, Praca) – przyjazd i wyjazd wykrywa serwer. */
+data class GroupPlace(val id: String, val name: String, val latitude: Double, val longitude: Double, val radiusMeters: Int)
+
+/** Zdarzenie w grupie: przyjazd, wyjazd albo niski poziom baterii. */
+data class GroupEvent(
+    val id: Long,
+    val kind: Kind,
+    val deviceId: String,
+    val name: String,
+    val placeName: String?,
+    val value: Int?,
+    val ageSeconds: Int,
+) {
+    enum class Kind { ARRIVE, LEAVE, BATTERY_LOW }
+
+    /** Opis po polsku, np. „Ania dotarła: Dom”. */
+    val text: String
+        get() = when (kind) {
+            Kind.ARRIVE -> "$name – przyjazd: ${placeName ?: "miejsce"}"
+            Kind.LEAVE -> "$name – wyjazd: ${placeName ?: "miejsce"}"
+            Kind.BATTERY_LOW -> "$name: niski poziom baterii${value?.let { " ($it%)" } ?: ""}"
+        }
+}
+
+data class GroupSnapshot(
+    val info: GroupInfo,
+    val members: List<GroupMember>,
+    val places: List<GroupPlace> = emptyList(),
+    val events: List<GroupEvent> = emptyList(),
+)
 
 /** Błąd z serwera grup z gotowym komunikatem po polsku. */
 class GroupShareException(val code: String, message: String) : Exception(message)
@@ -80,6 +119,7 @@ class GroupShareRepository private constructor(private val context: Context) {
             "group_not_found" -> "Nie ma grupy o takim kodzie. Sprawdź kod i spróbuj ponownie."
             "group_full" -> "Ta grupa jest pełna (maks. 30 osób)."
             "too_many_groups" -> "Możesz należeć najwyżej do 5 grup."
+            "too_many_places" -> "Grupa może mieć najwyżej 20 miejsc."
             "not_a_member" -> "Nie należysz już do tej grupy."
             "unauthorized" -> "Błąd uwierzytelnienia telefonu."
             "network" -> "Brak połączenia z serwerem. Sprawdź internet."
@@ -183,13 +223,60 @@ class GroupShareRepository private constructor(private val context: Context) {
                 locationAgeSeconds = if (m.isNull("location_age_s")) null else m.optInt("location_age_s"),
                 sos = m.optBoolean("sos", false),
                 sosAgeSeconds = if (!m.has("sos_age_s") || m.isNull("sos_age_s")) null else m.optInt("sos_age_s"),
+                battery = if (!m.has("battery") || m.isNull("battery")) null else m.optInt("battery"),
+                charging = if (!m.has("charging") || m.isNull("charging")) null else m.optBoolean("charging"),
+                atPlace = if (!m.has("at_place") || m.isNull("at_place")) null else m.optString("at_place").ifBlank { null },
+            )
+        }
+        val placesArr = json.optJSONArray("places") ?: JSONArray()
+        val places = (0 until placesArr.length()).map { i ->
+            val p = placesArr.getJSONObject(i)
+            GroupPlace(
+                id = p.getString("id"),
+                name = p.optString("name", "Miejsce"),
+                latitude = p.getDouble("lat"),
+                longitude = p.getDouble("lon"),
+                radiusMeters = p.optInt("radius_m", 150),
+            )
+        }
+        val eventsArr = json.optJSONArray("events") ?: JSONArray()
+        val events = (0 until eventsArr.length()).mapNotNull { i ->
+            val e = eventsArr.getJSONObject(i)
+            val kind = when (e.optString("kind")) {
+                "arrive" -> GroupEvent.Kind.ARRIVE
+                "leave" -> GroupEvent.Kind.LEAVE
+                "battery_low" -> GroupEvent.Kind.BATTERY_LOW
+                else -> return@mapNotNull null
+            }
+            GroupEvent(
+                id = e.getLong("id"),
+                kind = kind,
+                deviceId = e.optString("device_id"),
+                name = e.optString("display_name", "?"),
+                placeName = if (e.isNull("place_name")) null else e.optString("place_name"),
+                value = if (e.isNull("value")) null else e.optInt("value"),
+                ageSeconds = e.optInt("age_s", 0),
             )
         }
         // SOS wygasa na serwerze po 2 h – wyrównujemy stan lokalny (gdy serwer zna już SOS)
         val serverKnowsSos = (0 until arr.length()).any { arr.getJSONObject(it).has("sos") }
         val me = members.firstOrNull { it.isMe }
         if (serverKnowsSos && me != null && sosActive && !me.sos) sosActive = false
-        return GroupSnapshot(info, members)
+        return GroupSnapshot(info, members, places, events)
+    }
+
+    /** Dodaje miejsce grupy (np. Dom) w podanym punkcie. */
+    suspend fun addPlace(name: String, latitude: Double, longitude: Double, radiusMeters: Int) {
+        val group = currentGroup ?: return
+        rpc(
+            "add_place",
+            auth().put("p_group_id", group.id).put("p_name", name.trim().take(40))
+                .put("p_lat", latitude).put("p_lon", longitude).put("p_radius_m", radiusMeters)
+        )
+    }
+
+    suspend fun deletePlace(placeId: String) {
+        rpc("delete_place", auth().put("p_place_id", placeId))
     }
 
     /**
@@ -237,20 +324,42 @@ class GroupShareRepository private constructor(private val context: Context) {
         if (!pushMutex.tryLock()) return
         try {
             lastPushAt = now
-            rpc(
-                "update_location",
-                auth()
-                    .put("p_lat", location.latitude)
-                    .put("p_lon", location.longitude)
-                    .put("p_accuracy", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
-                    .put("p_speed", if (location.hasSpeed()) location.speed.toDouble() else JSONObject.NULL)
-                    .put("p_bearing", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
-            )
+            val body = auth()
+                .put("p_lat", location.latitude)
+                .put("p_lon", location.longitude)
+                .put("p_accuracy", if (location.hasAccuracy()) location.accuracy.toDouble() else JSONObject.NULL)
+                .put("p_speed", if (location.hasSpeed()) location.speed.toDouble() else JSONObject.NULL)
+                .put("p_bearing", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
+            val battery = if (serverSupportsBattery) readBattery() else null
+            if (battery != null) {
+                body.put("p_battery", battery.first).put("p_charging", battery.second)
+            }
+            try {
+                rpc("update_location", body)
+            } catch (e: GroupShareException) {
+                // Serwer bez aktualizacji (brak parametrów baterii) – wysyłamy samą pozycję
+                if (battery == null || e.code == "network" || e.code == "unauthorized") throw e
+                serverSupportsBattery = false
+                body.remove("p_battery"); body.remove("p_charging")
+                rpc("update_location", body)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "update_location failed: ${e.message}")
         } finally {
             pushMutex.unlock()
         }
+    }
+
+    /** false, gdy serwer nie zna jeszcze parametrów baterii (do restartu aplikacji). */
+    @Volatile private var serverSupportsBattery = true
+
+    /** Poziom baterii w % i czy telefon się ładuje. */
+    private fun readBattery(): Pair<Int, Boolean>? = try {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (level in 0..100) level to bm.isCharging else null
+    } catch (_: Exception) {
+        null
     }
 
     // --- HTTP ---

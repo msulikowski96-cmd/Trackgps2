@@ -68,11 +68,11 @@ class MainActivity : ComponentActivity() {
     private val openGroupRequests = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun handleOpenTab(intent: Intent?) {
-        if (intent?.getStringExtra(com.example.data.share.SosAlertNotifier.EXTRA_OPEN_TAB) ==
-            com.example.data.share.SosAlertNotifier.TAB_GROUP
+        if (intent?.getStringExtra(com.example.data.share.GroupNotifier.EXTRA_OPEN_TAB) ==
+            com.example.data.share.GroupNotifier.TAB_GROUP
         ) {
             openGroupRequests.intValue += 1
-            intent.removeExtra(com.example.data.share.SosAlertNotifier.EXTRA_OPEN_TAB)
+            intent.removeExtra(com.example.data.share.GroupNotifier.EXTRA_OPEN_TAB)
         }
     }
 
