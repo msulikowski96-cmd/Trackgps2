@@ -19,6 +19,8 @@ data class GroupUiState(
     val group: GroupInfo? = null,
     val members: List<GroupMember> = emptyList(),
     val sharingEnabled: Boolean = true,
+    /** Ten telefon ma włączony alarm SOS. */
+    val sosActive: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
     val lastRefreshMillis: Long? = null,
@@ -33,6 +35,7 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
             displayName = repo.displayName,
             group = repo.currentGroup,
             sharingEnabled = repo.sharingEnabled,
+            sosActive = repo.sosActive,
         )
     )
     val state: StateFlow<GroupUiState> = _state.asStateFlow()
@@ -58,6 +61,19 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
     fun leaveGroup() = runAction {
         repo.leaveGroup()
         _state.update { it.copy(group = null, members = emptyList()) }
+    }
+
+    /** Wysyła SOS do grupy – znacznik tej osoby zaczyna migać u wszystkich. */
+    fun sendSos() = runAction {
+        repo.setSos(true)
+        _state.update { it.copy(sosActive = true, sharingEnabled = true) }
+        refreshNow()
+    }
+
+    fun cancelSos() = runAction {
+        repo.setSos(false)
+        _state.update { it.copy(sosActive = false) }
+        refreshNow()
     }
 
     fun deleteMyData() = runAction {
@@ -90,8 +106,13 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun refreshNow() {
         val snap = repo.fetchGroup() ?: return
+        // Serwer jest źródłem prawdy (SOS wygasa po 2 h)
+        val mySos = snap.members.firstOrNull { it.isMe }?.sos ?: repo.sosActive
         _state.update {
-            it.copy(group = snap.info, members = snap.members, lastRefreshMillis = System.currentTimeMillis(), error = null)
+            it.copy(
+                group = snap.info, members = snap.members, sosActive = mySos,
+                lastRefreshMillis = System.currentTimeMillis(), error = null
+            )
         }
     }
 

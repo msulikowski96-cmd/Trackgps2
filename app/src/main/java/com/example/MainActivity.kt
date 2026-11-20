@@ -64,9 +64,28 @@ class MainActivity : ComponentActivity() {
 
     private val trackerViewModel: TrackerViewModel by viewModels()
 
+    /** Licznik próśb o otwarcie zakładki Grupa (np. z powiadomienia SOS). */
+    private val openGroupRequests = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private fun handleOpenTab(intent: Intent?) {
+        if (intent?.getStringExtra(com.example.data.share.SosAlertNotifier.EXTRA_OPEN_TAB) ==
+            com.example.data.share.SosAlertNotifier.TAB_GROUP
+        ) {
+            openGroupRequests.intValue += 1
+            intent.removeExtra(com.example.data.share.SosAlertNotifier.EXTRA_OPEN_TAB)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenTab(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleOpenTab(intent)
 
         setContent {
             MyApplicationTheme {
@@ -74,7 +93,8 @@ class MainActivity : ComponentActivity() {
                     viewModel = trackerViewModel,
                     onRequestBackgroundPermission = {
                         requestBackgroundLocationExplicitly()
-                    }
+                    },
+                    openGroupRequest = openGroupRequests.intValue
                 )
             }
         }
@@ -112,9 +132,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContent(
     viewModel: TrackerViewModel,
-    onRequestBackgroundPermission: () -> Unit
+    onRequestBackgroundPermission: () -> Unit,
+    openGroupRequest: Int = 0
 ) {
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    LaunchedEffect(openGroupRequest) {
+        if (openGroupRequest > 0) currentTab = MainTab.GROUP
+    }
     var showBgLocationDialog by remember { mutableStateOf(false) }
     var showLocationDisclosure by remember { mutableStateOf(false) }
 

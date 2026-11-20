@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,8 @@ data class MapMember(
     val stale: Boolean,
     /** Krótki opis świeżości pozycji pod imieniem, np. "teraz", "5 min". */
     val ageLabel: String? = null,
+    /** Osoba wysłała SOS – znacznik miga na czerwono. */
+    val sos: Boolean = false,
 )
 
 /** Styl podkładu mapy grupy. */
@@ -154,6 +157,25 @@ fun GroupMap(
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
     val meColor = MaterialTheme.colorScheme.primary
+    val sosColor = com.example.ui.theme.LocalAppColors.current.danger
+
+    // Miganie znaczników z SOS (animacja działa tylko, gdy ktoś ma alarm)
+    val anySos = members.any { it.sos }
+    val blink = if (anySos) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sosBlink")
+        val v by t.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(700),
+                androidx.compose.animation.core.RepeatMode.Restart
+            ),
+            label = "sosPhase"
+        )
+        v
+    } else 0f
+    // Pinezka "mruga": jasna w pierwszej połowie cyklu, przygaszona w drugiej
+    val blinkOn = blink < 0.5f
 
     BoxWithConstraints(
         modifier = modifier
@@ -242,20 +264,41 @@ fun GroupMap(
             }
 
             // Najpierw inni, na końcu "ja" (na wierzchu)
-            members.sortedBy { it.isMe }.forEach { m ->
+            members.sortedWith(compareBy<MapMember> { it.sos }.thenBy { it.isMe }).forEach { m ->
                 val p = project(m.latitude, m.longitude)
+                if (m.sos) {
+                    // Rozchodzące się czerwone kręgi wokół osoby z SOS
+                    val center = if (m.isMe) p else p - Offset(0f, 24f * dp)
+                    for (k in 0..1) {
+                        val phase = (blink + k * 0.5f) % 1f
+                        drawCircle(
+                            sosColor.copy(alpha = (1f - phase) * 0.55f),
+                            radius = (18f + 34f * phase) * dp,
+                            center = center
+                        )
+                    }
+                }
                 if (m.isMe) {
                     // Własna pozycja: niebieska kropka z poświatą
-                    drawCircle(meColor.copy(alpha = 0.16f), 26f * dp, p)
+                    val dotColor = if (m.sos) sosColor else meColor
+                    drawCircle(dotColor.copy(alpha = 0.16f), 26f * dp, p)
                     drawCircle(Color.Black.copy(alpha = 0.15f), 10.5f * dp, p + Offset(0f, 1.5f * dp))
                     drawCircle(Color.White, 10f * dp, p)
-                    drawCircle(meColor, 7f * dp, p)
-                    drawLabel("Ty", p + Offset(0f, 12f * dp), 1f)
+                    drawCircle(dotColor.copy(alpha = if (m.sos && !blinkOn) 0.45f else 1f), 7f * dp, p)
+                    drawLabel(if (m.sos) "Ty · SOS" else "Ty", p + Offset(0f, 12f * dp), 1f)
                     return@forEach
                 }
 
-                val alpha = if (m.stale) 0.6f else 1f
-                val bodyColor = if (m.stale) lerp(m.color, com.example.ui.theme.Ink400, 0.55f) else m.color
+                val alpha = when {
+                    m.sos -> if (blinkOn) 1f else 0.55f
+                    m.stale -> 0.6f
+                    else -> 1f
+                }
+                val bodyColor = when {
+                    m.sos -> sosColor
+                    m.stale -> lerp(m.color, com.example.ui.theme.Ink400, 0.55f)
+                    else -> m.color
+                }
                 val r = 15f * dp
                 val tip = 9f * dp
                 val head = p - Offset(0f, r + tip)
@@ -285,8 +328,8 @@ fun GroupMap(
                 drawContext.canvas.nativeCanvas.drawText(initial, head.x, head.y + 5f * dp, textPaint)
 
                 // Etykieta: imię i świeżość pozycji
-                val label = listOfNotNull(m.name, m.ageLabel).joinToString(" · ")
-                drawLabel(label, p, alpha)
+                val label = if (m.sos) "SOS · ${m.name}" else listOfNotNull(m.name, m.ageLabel).joinToString(" · ")
+                drawLabel(label, p, if (m.sos) 1f else alpha)
             }
         }
 
