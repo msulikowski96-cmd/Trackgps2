@@ -3,8 +3,11 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.share.GroupEvent
 import com.example.data.share.GroupInfo
 import com.example.data.share.GroupMember
+import com.example.data.share.GroupNotifier
+import com.example.data.share.GroupPlace
 import com.example.data.share.GroupShareException
 import com.example.data.share.GroupShareRepository
 import kotlinx.coroutines.delay
@@ -18,6 +21,10 @@ data class GroupUiState(
     val displayName: String = "",
     val group: GroupInfo? = null,
     val members: List<GroupMember> = emptyList(),
+    /** Miejsca grupy (Dom, Praca…). */
+    val places: List<GroupPlace> = emptyList(),
+    /** Ostatnie zdarzenia (24 h), najnowsze pierwsze. */
+    val events: List<GroupEvent> = emptyList(),
     val sharingEnabled: Boolean = true,
     /** Ten telefon ma włączony alarm SOS. */
     val sosActive: Boolean = false,
@@ -60,7 +67,7 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
 
     fun leaveGroup() = runAction {
         repo.leaveGroup()
-        _state.update { it.copy(group = null, members = emptyList()) }
+        _state.update { it.copy(group = null, members = emptyList(), places = emptyList(), events = emptyList()) }
     }
 
     /** Wysyła SOS do grupy – znacznik tej osoby zaczyna migać u wszystkich. */
@@ -73,6 +80,18 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelSos() = runAction {
         repo.setSos(false)
         _state.update { it.copy(sosActive = false) }
+        refreshNow()
+    }
+
+    /** Dodaje miejsce grupy w podanym punkcie (zwykle Twoja obecna pozycja). */
+    fun addPlace(name: String, latitude: Double, longitude: Double, radiusMeters: Int) = runAction {
+        repo.addPlace(name, latitude, longitude, radiusMeters)
+        refreshNow()
+    }
+
+    fun deletePlace(placeId: String) = runAction {
+        repo.deletePlace(placeId)
+        _state.update { st -> st.copy(places = st.places.filterNot { it.id == placeId }) }
         refreshNow()
     }
 
@@ -106,11 +125,13 @@ class GroupViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun refreshNow() {
         val snap = repo.fetchGroup() ?: return
+        GroupNotifier.process(getApplication(), snap)
         // Serwer jest źródłem prawdy (SOS wygasa po 2 h)
         val mySos = snap.members.firstOrNull { it.isMe }?.sos ?: repo.sosActive
         _state.update {
             it.copy(
                 group = snap.info, members = snap.members, sosActive = mySos,
+                places = snap.places, events = snap.events,
                 lastRefreshMillis = System.currentTimeMillis(), error = null
             )
         }

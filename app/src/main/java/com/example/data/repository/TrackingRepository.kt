@@ -138,6 +138,13 @@ class TrackingRepository(private val context: Context) {
         sessionId
     }
 
+    /** Przejazdy i miejsca z wielu dni naraz (do statystyk). */
+    suspend fun getTripsAndPlacesForSessions(sessionIds: List<Long>): Pair<List<TripEntity>, List<PlaceEntity>> =
+        withContext(Dispatchers.IO) {
+            if (sessionIds.isEmpty()) emptyList<TripEntity>() to emptyList()
+            else dao.getTripsForSessions(sessionIds) to dao.getPlacesForSessions(sessionIds)
+        }
+
     suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity> = withContext(Dispatchers.IO) {
         dao.getPlacesForSessionSync(sessionId)
     }

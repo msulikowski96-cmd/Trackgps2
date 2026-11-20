@@ -377,7 +377,7 @@ class LocationTrackingService : Service() {
             while (isActive && isTracking) {
                 if (repo.currentGroup != null) {
                     try {
-                        repo.fetchGroup()?.let { com.example.data.share.SosAlertNotifier.process(applicationContext, it) }
+                        repo.fetchGroup()?.let { com.example.data.share.GroupNotifier.process(applicationContext, it) }
                     } catch (_: Exception) {
                     }
                 }

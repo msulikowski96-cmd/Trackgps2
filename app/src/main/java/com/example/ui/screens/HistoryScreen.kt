@@ -277,6 +277,13 @@ fun HistoryScreen(
 
         if (sessions.isNotEmpty()) {
             item {
+                com.example.ui.components.TravelStatsCard(
+                    sessions = sessions,
+                    loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces }
+                )
+            }
+
+            item {
                 com.example.ui.components.MileageReportCard(sessions = sessions)
             }
 
