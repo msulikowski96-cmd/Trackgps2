@@ -36,15 +36,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -76,7 +77,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -126,10 +126,14 @@ data class CustomStopPin(
     val isOver15Min: Boolean = true
 )
 
+/**
+ * Styl mapy. Wszystkie style są jasne – także w trybie ciemnym aplikacji, bo odwrócone
+ * (ciemne) kafelki były nieczytelne.
+ */
 enum class MapVisualTheme(val label: String) {
-    LIGHT("Jasna"),
-    DARK("Ciemna"),
-    TERRAIN("Terenowa / Topo")
+    LIGHT("Szczegółowa"),
+    CALM("Spokojna"),
+    TERRAIN("Teren")
 }
 
 /**
@@ -170,9 +174,8 @@ fun TrackingMap(
     var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
     var activeStopIndex by remember { mutableIntStateOf(0) }
     var userInteracted by remember { mutableStateOf(false) }
-    // W trybie ciemnym aplikacji mapa domyślnie też jest ciemna
-    val appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    var mapTheme by remember { mutableStateOf(if (appIsDark) MapVisualTheme.DARK else MapVisualTheme.LIGHT) }
+    // Mapa zawsze jasna (również w trybie ciemnym aplikacji) – tak jest najczytelniejsza
+    var mapTheme by rememberSaveable { mutableStateOf(MapVisualTheme.LIGHT) }
     val density = LocalDensity.current.density
 
     // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
@@ -289,12 +292,12 @@ fun TrackingMap(
     // Kolory trasy zależnie od wybranego motywu
     val routeColor = when (mapTheme) {
         MapVisualTheme.LIGHT -> Color(0xFF1D4ED8) // Głęboki niebieski (Royal Cobalt)
-        MapVisualTheme.DARK -> Color(0xFF38BDF8)  // Jasny błękit neonowy
+        MapVisualTheme.CALM -> Color(0xFF1D4ED8)
         MapVisualTheme.TERRAIN -> Color(0xFF047857) // Szmaragd leśny
     }
     val routeGlowColor = when (mapTheme) {
         MapVisualTheme.LIGHT -> Color(0x662563EB)
-        MapVisualTheme.DARK -> Color(0x6638BDF8)
+        MapVisualTheme.CALM -> Color(0x662563EB)
         MapVisualTheme.TERRAIN -> Color(0x66059669)
     }
 
@@ -302,11 +305,7 @@ fun TrackingMap(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
-                when (mapTheme) {
-                    MapVisualTheme.LIGHT -> Color(0xFFE2E8F0)
-                    MapVisualTheme.DARK -> Color(0xFF0F172A)
-                    MapVisualTheme.TERRAIN -> Color(0xFFE6E2D3)
-                }
+                mapTheme.placeholderColor
             )
             .testTag("tracking_map_view")
             .clipToBounds()
@@ -503,7 +502,7 @@ fun TrackingMap(
                         pinPos = pinPos,
                         durationMinutes = pin.durationMinutes,
                         isSelected = isSelected || isActiveTarget,
-                        isDarkTheme = (mapTheme == MapVisualTheme.DARK),
+                        isDarkTheme = false,
                         density = density
                     )
                 } else {
@@ -655,8 +654,8 @@ fun TrackingMap(
                 IconButton(
                     onClick = {
                         mapTheme = when (mapTheme) {
-                            MapVisualTheme.LIGHT -> MapVisualTheme.DARK
-                            MapVisualTheme.DARK -> MapVisualTheme.TERRAIN
+                            MapVisualTheme.LIGHT -> MapVisualTheme.CALM
+                            MapVisualTheme.CALM -> MapVisualTheme.TERRAIN
                             MapVisualTheme.TERRAIN -> MapVisualTheme.LIGHT
                         }
                     },
@@ -664,11 +663,11 @@ fun TrackingMap(
                 ) {
                     Icon(
                         imageVector = when (mapTheme) {
-                            MapVisualTheme.LIGHT -> Icons.Default.LightMode
-                            MapVisualTheme.DARK -> Icons.Default.DarkMode
+                            MapVisualTheme.LIGHT -> Icons.Default.Map
+                            MapVisualTheme.CALM -> Icons.Default.Layers
                             MapVisualTheme.TERRAIN -> Icons.Default.Terrain
                         },
-                        contentDescription = "Zmień styl mapy",
+                        contentDescription = "Styl mapy: ${mapTheme.label}. Zmień styl",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -1085,7 +1084,8 @@ internal fun MapTilesLayer(
     heightPx: Float,
     mapTheme: MapVisualTheme,
     tileStyle: com.example.data.location.MapProvider.Style = mapTheme.providerStyle,
-    tileFilter: androidx.compose.ui.graphics.ColorFilter? = if (mapTheme == MapVisualTheme.DARK) DarkMapColorFilter else null
+    tileFilter: androidx.compose.ui.graphics.ColorFilter? =
+        if (mapTheme == MapVisualTheme.CALM && !com.example.data.location.MapProvider.usesMapTiler) CalmMapColorFilter else null
 ) {
     val context = LocalContext.current
     val intZoom = floor(zoom).toInt().coerceIn(0, 18)
@@ -1522,36 +1522,17 @@ internal fun worldPixelYToLat(py: Double, zoom: Double): Double {
 }
 
 
-/**
- * Filtr "ciemnej mapy": odwraca jasność kafelka OSM, zachowując odcienie
- * (odpowiednik CSS `invert(1) hue-rotate(180deg)`), i lekko go przygasza.
- */
-internal val DarkMapColorFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
-    // Macierz obrotu barwy o 180° (wg specyfikacji CSS filter effects)
-    val h = floatArrayOf(
-        -0.574f, 1.430f, 0.144f,
-        0.426f, 0.430f, 0.144f,
-        0.426f, 1.430f, -0.856f
-    )
-    // jasność 95% i kontrast 90% (jak "brightness(.95) contrast(.9)"), żeby mapa nie raziła w nocy
-    val k = 0.95f * 0.9f
-    val offset = 255f * k + 255f * 0.05f
-    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-        androidx.compose.ui.graphics.ColorMatrix(
-            floatArrayOf(
-                -h[0] * k, -h[1] * k, -h[2] * k, 0f, offset,
-                -h[3] * k, -h[4] * k, -h[5] * k, 0f, offset,
-                -h[6] * k, -h[7] * k, -h[8] * k, 0f, offset,
-                0f, 0f, 0f, 1f, 0f
-            )
-        )
-    )
-}
+/** Kolor tła mapy, zanim wczytają się kafelki (jasny jak sama mapa, także w trybie ciemnym). */
+internal val MapVisualTheme.placeholderColor: Color
+    get() = if (this == MapVisualTheme.TERRAIN) Color(0xFFE6E2D3) else Color(0xFFE2E8F0)
 
-/** Rodzaj podkładu u dostawcy map (ciemny = jasny podkład przyciemniony filtrem). */
+/** Rodzaj podkładu u dostawcy map. */
 internal val MapVisualTheme.providerStyle: com.example.data.location.MapProvider.Style
-    get() = if (this == MapVisualTheme.TERRAIN) com.example.data.location.MapProvider.Style.TERRAIN
-    else com.example.data.location.MapProvider.Style.STREETS
+    get() = when (this) {
+        MapVisualTheme.LIGHT -> com.example.data.location.MapProvider.Style.STREETS
+        MapVisualTheme.CALM -> com.example.data.location.MapProvider.Style.CALM
+        MapVisualTheme.TERRAIN -> com.example.data.location.MapProvider.Style.TERRAIN
+    }
 
 /**
  * Filtr "spokojnej mapy" dla kafelków OSM bez klucza MapTiler: mniej nasycone kolory

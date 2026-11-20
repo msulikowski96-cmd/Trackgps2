@@ -37,7 +37,7 @@
 
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
-- Tryb ciemny mapy = zwykłe kafelki OSM z filtrem `DarkMapColorFilter` (CARTO wymaga klucza API – nie używać).
+- Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.
 - Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`).
 
 ## Wygląd

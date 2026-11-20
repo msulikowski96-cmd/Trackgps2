@@ -230,4 +230,9 @@ class StoreScreenshotsTest {
     HomeScreen(liveState = live, recentPoints = points, todayPlaces = places, todayTrips = trips, activeSession = session,
       onStartClick = {}, onStopClick = {}, onSimulateClick = {}, showDebugTools = false)
   }
+
+  /** Tryb ciemny – zakładka Grupa (mapy są jasne także w trybie ciemnym). */
+  @Test fun s7_dark_group() = shot("7_tryb_ciemny_grupa", dark = true, tab = 1) {
+    GroupScreenContent(state = groupState, liveState = live, actions = GroupActions(), onGoToTracking = {})
+  }
 }

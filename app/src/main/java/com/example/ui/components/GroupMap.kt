@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -82,12 +81,12 @@ fun GroupMap(
     focusMemberId: String? = null,
     onMemberClick: (String) -> Unit = {},
 ) {
-    val appIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // Mapa zawsze jasna (również w trybie ciemnym aplikacji) – tak jest najczytelniejsza
     var style by rememberSaveable { mutableStateOf(GroupMapStyle.CALM) }
-    val mapTheme = when {
-        style == GroupMapStyle.TERRAIN -> MapVisualTheme.TERRAIN
-        appIsDark -> MapVisualTheme.DARK
-        else -> MapVisualTheme.LIGHT
+    val mapTheme = when (style) {
+        GroupMapStyle.CALM -> MapVisualTheme.CALM
+        GroupMapStyle.DETAILED -> MapVisualTheme.LIGHT
+        GroupMapStyle.TERRAIN -> MapVisualTheme.TERRAIN
     }
     val tileStyle = when (style) {
         GroupMapStyle.CALM -> com.example.data.location.MapProvider.Style.CALM
@@ -96,7 +95,6 @@ fun GroupMap(
     }
     val tileFilter = when {
         style == GroupMapStyle.TERRAIN -> null
-        appIsDark -> DarkMapColorFilter
         // Jasny styl MapTiler jest już spokojny; kafelki OSM przygaszamy w aplikacji
         style == GroupMapStyle.CALM && !com.example.data.location.MapProvider.usesMapTiler -> CalmMapColorFilter
         else -> null
@@ -129,7 +127,7 @@ fun GroupMap(
         val spanY = max(latToWorldPixelY(minLat, 0.0) - latToWorldPixelY(maxLat, 0.0), 1e-9)
         // Margines: u góry na pinezki, u dołu na etykiety i przełącznik stylu
         val topInset = 56f * density
-        val bottomInset = 84f * density
+        val bottomInset = 104f * density
         val usableW = mapWidthPx * 0.70
         val usableH = (mapHeightPx - topInset - bottomInset).coerceAtLeast(mapHeightPx * 0.3f)
         val zx = ln(usableW / spanX) / ln(2.0)
@@ -180,7 +178,7 @@ fun GroupMap(
     BoxWithConstraints(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(mapTheme.placeholderColor)
             .clipToBounds()
             .testTag("group_map")
             .pointerInput(Unit) {
