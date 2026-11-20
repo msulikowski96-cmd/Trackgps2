@@ -196,6 +196,19 @@ class StoreScreenshotsTest {
     GroupScreenContent(state = groupState, liveState = live, actions = GroupActions(), onGoToTracking = {})
   }
 
+  /** Ania wysłała SOS: migający czerwony znacznik, alarm na górze i lista z SOS na początku. */
+  @Test fun s6_group_sos() {
+    val state = groupState.copy(members = groupState.members.map {
+      if (it.deviceId == "a") it.copy(sos = true, sosAgeSeconds = 95) else it
+    })
+    shot("6_grupa_sos", tab = 1) {
+      GroupScreenContent(state = state, liveState = live, actions = GroupActions(), onGoToTracking = {})
+    }
+    // Druga klatka migania
+    rule.mainClock.advanceTimeBy(350)
+    rule.onRoot().captureRoboImage("build/store/6_grupa_sos_b.png")
+  }
+
   @Test fun s3_history() = shot("3_historia", tab = 2) {
     HistoryScreen(
       sessions = listOf(

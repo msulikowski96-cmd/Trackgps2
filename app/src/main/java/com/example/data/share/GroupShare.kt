@@ -32,6 +32,10 @@ data class GroupMember(
     val bearing: Float?,
     /** Ile sekund temu przyszła pozycja (null = brak pozycji). */
     val locationAgeSeconds: Int?,
+    /** Osoba wysłała SOS (alarm aktywny przez 2 h albo do odwołania). */
+    val sos: Boolean = false,
+    /** Ile sekund temu wysłano SOS. */
+    val sosAgeSeconds: Int? = null,
 ) {
     val hasLocation: Boolean get() = latitude != null && longitude != null
 }
@@ -55,6 +59,8 @@ class GroupShareRepository private constructor(private val context: Context) {
         private const val TAG = "GroupShare"
         private const val PREFS = "group_share"
         private const val PUSH_INTERVAL_MS = 15_000L
+        /** Przy aktywnym SOS pozycja idzie do grupy częściej. */
+        private const val SOS_PUSH_INTERVAL_MS = 5_000L
         const val PRIVACY_POLICY_URL = "https://dziennik-tras.netlify.app/prywatnosc/"
 
         @Volatile private var instance: GroupShareRepository? = null
@@ -175,8 +181,14 @@ class GroupShareRepository private constructor(private val context: Context) {
                 speedKmh = m.optDoubleOrNull("speed")?.let { it * 3.6 },
                 bearing = m.optDoubleOrNull("bearing")?.toFloat(),
                 locationAgeSeconds = if (m.isNull("location_age_s")) null else m.optInt("location_age_s"),
+                sos = m.optBoolean("sos", false),
+                sosAgeSeconds = if (!m.has("sos_age_s") || m.isNull("sos_age_s")) null else m.optInt("sos_age_s"),
             )
         }
+        // SOS wygasa na serwerze po 2 h – wyrównujemy stan lokalny (gdy serwer zna już SOS)
+        val serverKnowsSos = (0 until arr.length()).any { arr.getJSONObject(it).has("sos") }
+        val me = members.firstOrNull { it.isMe }
+        if (serverKnowsSos && me != null && sosActive && !me.sos) sosActive = false
         return GroupSnapshot(info, members)
     }
 
@@ -187,6 +199,21 @@ class GroupShareRepository private constructor(private val context: Context) {
     suspend fun deleteMyData() {
         rpc("delete_my_data", auth())
         prefs.edit().clear().apply()
+    }
+
+    /** Czy ten telefon ma włączony alarm SOS (zapamiętane lokalnie). */
+    var sosActive: Boolean
+        get() = prefs.getBoolean("sos", false)
+        private set(value) = prefs.edit().putBoolean("sos", value).apply()
+
+    /** Włącza / odwołuje SOS. Włączenie SOS włącza też udostępnianie pozycji. */
+    suspend fun setSos(active: Boolean) {
+        rpc("set_sos", auth().put("p_active", active))
+        sosActive = active
+        if (active) {
+            sharingEnabled = true
+            lastPushAt = 0L
+        }
     }
 
     suspend fun setSharing(enabled: Boolean) {
@@ -206,7 +233,7 @@ class GroupShareRepository private constructor(private val context: Context) {
         if (currentGroup == null || !sharingEnabled) return
         if (location.hasAccuracy() && location.accuracy > 100f) return
         val now = System.currentTimeMillis()
-        if (now - lastPushAt < PUSH_INTERVAL_MS) return
+        if (now - lastPushAt < (if (sosActive) SOS_PUSH_INTERVAL_MS else PUSH_INTERVAL_MS)) return
         if (!pushMutex.tryLock()) return
         try {
             lastPushAt = now

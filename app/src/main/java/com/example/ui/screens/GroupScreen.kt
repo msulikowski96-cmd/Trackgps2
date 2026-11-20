@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +95,8 @@ fun GroupScreen(
             setSharing = viewModel::setSharing,
             deleteMyData = viewModel::deleteMyData,
             clearError = viewModel::clearError,
+            sendSos = viewModel::sendSos,
+            cancelSos = viewModel::cancelSos,
         ),
         onGoToTracking = onGoToTracking,
         modifier = modifier,
@@ -109,6 +112,8 @@ data class GroupActions(
     val setSharing: (Boolean) -> Unit = {},
     val deleteMyData: () -> Unit = {},
     val clearError: () -> Unit = {},
+    val sendSos: () -> Unit = {},
+    val cancelSos: () -> Unit = {},
 )
 
 @Composable
@@ -210,6 +215,24 @@ fun GroupScreenContent(
             else -> {
                 val group = state.group!!
                 val sharingCount = state.members.count { it.sharing && it.hasLocation && !it.isMe }
+                val me = state.members.firstOrNull { it.isMe }
+                val myLat = liveState.currentLatitude.takeIf { liveState.isTrackingActive } ?: me?.latitude
+                val myLon = liveState.currentLongitude.takeIf { liveState.isTrackingActive } ?: me?.longitude
+
+                // Alarmy SOS innych osób – zawsze na samej górze
+                state.members.filter { it.sos && !it.isMe }.forEach { m ->
+                    SosAlertCard(
+                        member = m,
+                        myLat = myLat,
+                        myLon = myLon,
+                        onShow = { focusId = m.deviceId },
+                        onNavigate = {
+                            if (m.latitude != null && m.longitude != null) {
+                                com.example.ui.components.openNavigationInExternalApp(context, m.latitude, m.longitude, m.name)
+                            }
+                        }
+                    )
+                }
 
                 // Karta grupy z kodem zaproszenia
                 HeroSurface {
@@ -254,6 +277,15 @@ fun GroupScreenContent(
                     }
                 }
 
+                // Mój przycisk SOS
+                SosControlCard(
+                    active = state.sosActive,
+                    busy = state.busy,
+                    isTracking = liveState.isTrackingActive,
+                    onSend = actions.sendSos,
+                    onCancel = actions.cancelSos
+                )
+
                 // Udostępnianie własnej pozycji
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,9 +325,6 @@ fun GroupScreenContent(
                 // Mapa grupy
                 // Kolory w kolejności dołączenia – pierwsze 8 osób ma zawsze różne kolory
                 val colors = state.members.mapIndexed { i, m -> m.deviceId to MemberColors[i % MemberColors.size] }.toMap()
-                val me = state.members.firstOrNull { it.isMe }
-                val myLat = liveState.currentLatitude.takeIf { liveState.isTrackingActive } ?: me?.latitude
-                val myLon = liveState.currentLongitude.takeIf { liveState.isTrackingActive } ?: me?.longitude
                 val mapMembers = state.members.mapNotNull { m ->
                     val lat = if (m.isMe) myLat else m.latitude
                     val lon = if (m.isMe) myLon else m.longitude
@@ -308,7 +337,8 @@ fun GroupScreenContent(
                         color = colors[m.deviceId] ?: MemberColors[0],
                         isMe = m.isMe,
                         stale = !m.isMe && (m.locationAgeSeconds ?: 0) > STALE_AFTER_S,
-                        ageLabel = if (m.isMe) null else shortAge(m.locationAgeSeconds)
+                        ageLabel = if (m.isMe) null else shortAge(m.locationAgeSeconds),
+                        sos = m.sos
                     )
                 }
 
@@ -337,7 +367,7 @@ fun GroupScreenContent(
 
                 // Lista osób
                 SectionTitle(title = "Osoby (${state.members.size})")
-                state.members.sortedByDescending { it.isMe }.forEach { m ->
+                state.members.sortedWith(compareByDescending<GroupMember> { it.sos }.thenByDescending { it.isMe }).forEach { m ->
                     MemberRow(
                         member = m,
                         color = colors[m.deviceId] ?: MemberColors[0],
@@ -518,6 +548,8 @@ private fun MemberRow(member: GroupMember, color: Color, myLat: Double?, myLon: 
     val age = member.locationAgeSeconds
 
     val (status, statusColor) = when {
+        member.sos && member.isMe -> "Wysłałeś SOS" to appColors.danger
+        member.sos -> "SOS! Potrzebuje pomocy" to appColors.danger
         member.isMe -> "To Ty" to MaterialTheme.colorScheme.onSurfaceVariant
         !member.sharing -> "Nie udostępnia pozycji" to MaterialTheme.colorScheme.outline
         !member.hasLocation || age == null -> "Brak pozycji" to MaterialTheme.colorScheme.outline
@@ -581,4 +613,157 @@ private fun shortAge(ageSeconds: Int?): String? = when {
     ageSeconds < 3600 -> "${ageSeconds / 60} min"
     ageSeconds < 86_400 -> "${ageSeconds / 3600} h"
     else -> "> 1 d"
+}
+
+/** Czerwony baner: ktoś z grupy wysłał SOS. Pulsuje, żeby nie dało się go przeoczyć. */
+@Composable
+private fun SosAlertCard(
+    member: GroupMember,
+    myLat: Double?,
+    myLon: Double?,
+    onShow: () -> Unit,
+    onNavigate: () -> Unit,
+) {
+    val appColors = MaterialTheme.appColors
+    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "sosCard").animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(650),
+            androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "sosBorder"
+    )
+    val distance = if (member.latitude != null && member.longitude != null && myLat != null && myLon != null) {
+        val d = TripAndPlaceDetector.calculateDistance(myLat, myLon, member.latitude, member.longitude)
+        if (d < 1000) String.format(Locale.getDefault(), "%.0f m od Ciebie", d)
+        else String.format(Locale.getDefault(), "%.1f km od Ciebie", d / 1000)
+    } else null
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = appColors.dangerContainer,
+        border = androidx.compose.foundation.BorderStroke(2.dp, appColors.danger.copy(alpha = pulse)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("group_sos_alert_${member.name}")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(appColors.danger.copy(alpha = 0.5f + pulse / 2), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("SOS", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "${member.name} potrzebuje pomocy!",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = appColors.danger
+                    )
+                    Text(
+                        listOfNotNull(
+                            member.sosAgeSeconds?.let { "SOS " + (shortAge(it)?.let { a -> if (a == "teraz") "przed chwilą" else "$a temu" } ?: "") },
+                            distance
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = appColors.danger
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onShow,
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = Color.White),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Pokaż na mapie", style = MaterialTheme.typography.labelLarge) }
+                if (member.hasLocation) {
+                    FilledTonalButton(onClick = onNavigate, modifier = Modifier.weight(1f)) {
+                        Text("Nawiguj", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Mój przycisk SOS (z potwierdzeniem) albo informacja o wysłanym alarmie z przyciskiem odwołania. */
+@Composable
+private fun SosControlCard(
+    active: Boolean,
+    busy: Boolean,
+    isTracking: Boolean,
+    onSend: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val appColors = MaterialTheme.appColors
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Wysłać SOS do grupy?") },
+            text = {
+                Text(
+                    "Wszyscy w grupie zobaczą migający alarm przy Twojej pozycji i dostaną powiadomienie. " +
+                        "Twoja pozycja będzie wysyłana co kilka sekund. Alarm odwołasz w każdej chwili." +
+                        if (!isTracking) "\n\nWłącz też śledzenie (START), żeby grupa widziała Twoją aktualną pozycję." else ""
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { confirm = false; onSend() },
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = Color.White),
+                    modifier = Modifier.testTag("group_sos_confirm")
+                ) { Text("Wyślij SOS") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Anuluj") } }
+        )
+    }
+
+    if (active) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = appColors.danger,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("group_sos_active")
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("SOS wysłany", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text(
+                        "Grupa widzi migający alarm przy Twojej pozycji.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+                Button(
+                    onClick = onCancel,
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = appColors.danger),
+                    modifier = Modifier.testTag("group_sos_cancel")
+                ) { Text("Odwołaj", style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+    } else {
+        Button(
+            onClick = { confirm = true },
+            enabled = !busy,
+            colors = ButtonDefaults.buttonColors(containerColor = appColors.dangerContainer, contentColor = appColors.danger),
+            border = androidx.compose.foundation.BorderStroke(1.5.dp, appColors.danger.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("group_sos_button")
+        ) {
+            Text("SOS – wezwij pomoc grupy", style = MaterialTheme.typography.titleSmall)
+        }
+    }
 }

@@ -367,7 +367,27 @@ class LocationTrackingService : Service() {
         }
     }
 
+    /** Co 30 s sprawdza grupę i pokazuje powiadomienie, gdy ktoś wyśle SOS. */
+    private var sosWatchJob: Job? = null
+
+    private fun startSosWatch() {
+        sosWatchJob?.cancel()
+        sosWatchJob = serviceScope.launch(Dispatchers.IO) {
+            val repo = GroupShareRepository.get(applicationContext)
+            while (isActive && isTracking) {
+                if (repo.currentGroup != null) {
+                    try {
+                        repo.fetchGroup()?.let { com.example.data.share.SosAlertNotifier.process(applicationContext, it) }
+                    } catch (_: Exception) {
+                    }
+                }
+                delay(30_000L)
+            }
+        }
+    }
+
     private fun startTicker() {
+        startSosWatch()
         tickerJob?.cancel()
         tickerJob = serviceScope.launch {
             while (isActive && isTracking) {
