@@ -15,8 +15,8 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 23
-    versionName = "23.0"
+    versionCode = 24
+    versionName = "24.0"
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
     buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")

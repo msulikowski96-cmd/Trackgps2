@@ -383,6 +383,9 @@ fun HomeScreen(
             }
         }
 
+        // Automatyczny start dnia po połączeniu z Bluetooth auta
+        com.example.ui.components.CarAutoStartCard()
+
         // Symulator ruchu (do testów bez GPS)
         AnimatedVisibility(visible = liveState.isTrackingActive && showDebugTools) {
             AppCard(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)) {

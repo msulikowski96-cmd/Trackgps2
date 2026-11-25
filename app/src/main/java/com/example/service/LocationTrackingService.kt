@@ -61,7 +61,7 @@ class LocationTrackingService : Service() {
         fun isPausedPersisted(context: android.content.Context): Boolean =
             context.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY_PAUSED, false)
 
-        private fun persistPaused(context: android.content.Context, paused: Boolean) {
+        internal fun persistPaused(context: android.content.Context, paused: Boolean) {
             context.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_PAUSED, paused).apply()
         }
@@ -206,6 +206,7 @@ class LocationTrackingService : Service() {
         if (isTracking) return
         isTracking = true
         isPaused = false
+        CarAutoStart.cancelReminder(this)
         persistPaused(this, false)
         lastLiveGeocodeLocation = null
 
