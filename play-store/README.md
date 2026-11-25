@@ -80,7 +80,9 @@ https://dziennik-tras.netlify.app/prywatnosc/
 ```
 
 ### Dostęp do aplikacji
-„Wszystkie funkcje są dostępne bez specjalnego dostępu” (brak logowania).
+„**Wszystkie lub niektóre funkcje są ograniczone**” – zakładka **Kierowcy** wymaga konta.
+Załóż w aplikacji konto testowe (np. `recenzent.play@…` z hasłem) i podaj je tu z instrukcją:
+„Zakładka Kierowcy → Zaloguj się”. Pozostałe funkcje działają bez logowania.
 
 ### Reklamy
 **Nie**, aplikacja nie zawiera reklam.
@@ -88,7 +90,8 @@ https://dziennik-tras.netlify.app/prywatnosc/
 ### Ocena treści (kwestionariusz IARC)
 - Kategoria: **Wszystkie pozostałe typy aplikacji** (narzędzia / użytkowe)
 - Przemoc, seks, wulgaryzmy, substancje, hazard: **Nie**
-- Czy użytkownicy mogą się komunikować / wymieniać treści: **Nie** (brak czatu)
+- Czy użytkownicy mogą się komunikować / wymieniać treści: **Tak** – publiczne opinie o stylu jazdy
+  (zakładka Kierowcy; jest zgłaszanie opinii, zasady akceptowane przy rejestracji, ukrywanie po 3 zgłoszeniach)
 - **Czy aplikacja udostępnia innym użytkownikom bieżącą lokalizację użytkownika: Tak**
 - Zakupy cyfrowe: **Nie**
 
@@ -100,7 +103,9 @@ Ogólne:
 - Czy aplikacja zbiera lub udostępnia dane użytkownika? **Tak**
 - Czy wszystkie dane są szyfrowane podczas przesyłania? **Tak**
 - Czy użytkownik może poprosić o usunięcie danych? **Tak** → link `https://dziennik-tras.netlify.app/usun-dane/`
-- Konta: aplikacja **nie wymaga logowania**; dane funkcji Grupa usuwa się w aplikacji (Grupa → „Usuń moje dane z serwera”).
+- Konta: logowanie jest potrzebne tylko w zakładce Kierowcy. Usuwanie konta: w aplikacji (Kierowcy → Profil →
+  „Usuń konto i opinie”) i na stronie `https://dziennik-tras.netlify.app/usun-dane/` (wymóg Google dla aplikacji z kontami).
+  Dane funkcji Grupa usuwa się w aplikacji (Grupa → „Usuń moje dane z serwera”).
 
 Typy danych (zaznacz tylko te):
 
@@ -110,9 +115,12 @@ Typy danych (zaznacz tylko te):
 | Lokalizacja – przybliżona | Tak | Nie | Tak | Funkcje aplikacji |
 | Dane osobowe – **imię** (pseudonim w grupie) | Tak | Nie | Tak | Funkcje aplikacji |
 | Identyfikatory urządzenia lub inne (losowy identyfikator aplikacji) | Tak | Nie | Tak | Funkcje aplikacji |
+| Dane osobowe – **adres e-mail** (konto Kierowcy) | Tak | Nie | Tak | Zarządzanie kontem |
+| Wiadomości / **inne treści użytkownika** (opinie o stylu jazdy, numer rejestracyjny) | Tak | Tak (publiczne opinie) | Tak | Funkcje aplikacji |
+| Informacje o aplikacji – bateria nie jest osobnym typem danych; urządzenia Bluetooth zostają w telefonie | – | – | – | – |
 
 \* Przekazanie pozycji innym członkom grupy na wyraźne żądanie użytkownika i przekazanie danych
-dostawcom usług (Supabase, MapTiler) działającym w imieniu aplikacji **nie** jest „udostępnianiem”
+dostawcom usług (Supabase, Cloudflare, MapTiler) działającym w imieniu aplikacji **nie** jest „udostępnianiem”
 w rozumieniu formularza Google.
 
 Dla każdego typu: „dane są przetwarzane tymczasowo”: **Nie**; „zbieranie jest wymagane”: **Nie, użytkownik może wybrać**.

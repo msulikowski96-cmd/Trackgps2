@@ -35,6 +35,12 @@
 - Zmiany w bazie: nowy plik w `supabase/migrations/`. Jeśli narzędzie MCP nie dostanie potwierdzenia
   od użytkownika, wyślij mu plik SQL do wklejenia w SQL Editor.
 
+## Zakładka „Kierowcy” (Oceń kierowcę)
+- Połączona aplikacja z repo `msulikowski96-cmd/Lols`: ocenianie stylu jazdy po numerze rejestracyjnym.
+- Serwer: Cloudflare Workers + D1 (`https://ocen-kierowce.msulikowski96.workers.dev`, kod w repo Lols, katalog `worker/`);
+  adres w `BuildConfig.DRIVERS_API_URL`. Osobne konto (e-mail + hasło), token w prefs `driver_ratings`.
+- Treści użytkowników: zasady akceptowane przy rejestracji, zgłaszanie opinii, usuwanie konta w Profilu – nie usuwać.
+
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
 - Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.

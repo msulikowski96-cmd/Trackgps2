@@ -15,8 +15,8 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 24
-    versionName = "24.0"
+    versionCode = 25
+    versionName = "25.0"
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
     buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
@@ -30,6 +30,12 @@ android {
     buildConfigField(
       "String", "SUPABASE_KEY",
       "\"${readSecret("SUPABASE_KEY").ifEmpty { "sb_publishable_UCBuyPJV1w9n0u7lKYb2VA__nAzj96U" }}\""
+    )
+
+    // Serwer „Oceń Kierowcę” (Cloudflare Workers + D1)
+    buildConfigField(
+      "String", "DRIVERS_API_URL",
+      "\"${readSecret("DRIVERS_API_URL").ifEmpty { "https://ocen-kierowce.msulikowski96.workers.dev" }}\""
     )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
