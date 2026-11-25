@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.History
@@ -57,7 +59,8 @@ import com.example.ui.viewmodel.TrackerViewModel
 enum class MainTab {
     HOME,
     GROUP,
-    HISTORY
+    HISTORY,
+    DRIVERS
 }
 
 class MainActivity : ComponentActivity() {
@@ -368,6 +371,20 @@ fun MainAppContent(
                         modifier = Modifier.testTag("nav_history"),
                         colors = navItemColors
                     )
+
+                    NavigationBarItem(
+                        selected = currentTab == MainTab.DRIVERS,
+                        onClick = { currentTab = MainTab.DRIVERS },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.DRIVERS) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
+                                contentDescription = "Kierowcy"
+                            )
+                        },
+                        label = { Text("Kierowcy") },
+                        modifier = Modifier.testTag("nav_drivers"),
+                        colors = navItemColors
+                    )
                 }
             } }
         ) { innerPadding ->
@@ -451,6 +468,11 @@ fun MainAppContent(
                                 viewModel.seedSampleDay()
                             }
                         )
+                    }
+                    MainTab.DRIVERS -> {
+                        val driversViewModel: com.example.ui.viewmodel.DriversViewModel =
+                            androidx.lifecycle.viewmodel.compose.viewModel()
+                        com.example.ui.screens.DriversScreen(viewModel = driversViewModel)
                     }
                 }
             }

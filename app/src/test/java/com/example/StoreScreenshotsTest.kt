@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -153,7 +154,7 @@ class StoreScreenshotsTest {
     )
     HorizontalDivider(color = LocalAppColors.current.cardBorder.copy(alpha = 0.7f))
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-      listOf(Icons.Filled.MyLocation to "Śledzenie", Icons.Filled.Groups to "Grupa", Icons.Filled.History to "Historia")
+      listOf(Icons.Filled.MyLocation to "Śledzenie", Icons.Filled.Groups to "Grupa", Icons.Filled.History to "Historia", Icons.Filled.EmojiEvents to "Kierowcy")
         .forEachIndexed { i, (icon, label) ->
           NavigationBarItem(selected = i == selected, onClick = {}, icon = { Icon(icon, null) }, label = { Text(label) }, colors = colors)
         }

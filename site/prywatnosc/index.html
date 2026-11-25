@@ -10,7 +10,7 @@
 <main>
   <header><div class="logo">DT</div><h1>Polityka prywatności</h1></header>
   <p class="muted">Aplikacja „Dziennik Tras” (Android, pakiet <code>com.dzienniktras.geotracker</code>).
-    Obowiązuje od 5 listopada 2026 r. Ostatnia aktualizacja: 25 listopada 2026 r. (start z samochodem przez Bluetooth).</p>
+    Obowiązuje od 5 listopada 2026 r. Ostatnia aktualizacja: 25 listopada 2026 r. (start z samochodem, zakładka „Kierowcy”).</p>
 
   <div class="card">
     <strong>W skrócie:</strong>
@@ -20,6 +20,8 @@
         bieżąca pozycja i poziom baterii – i tylko wtedy, gdy należysz do grupy i masz włączone udostępnianie.</li>
       <li>Nie wyświetlamy reklam, nie używamy narzędzi analitycznych i nie sprzedajemy danych.</li>
       <li>Swoje dane z serwera usuniesz jednym przyciskiem w aplikacji.</li>
+      <li>Zakładka <strong>„Kierowcy”</strong> (ocenianie stylu jazdy po numerze rejestracyjnym) wymaga osobnego konta
+        (e-mail i hasło); opinie są publiczne i podpisane Twoim pseudonimem.</li>
     </ul>
   </div>
 
@@ -60,10 +62,26 @@
   <p>Te dane widzą wyłącznie osoby należące do tej samej grupy. Po wyłączeniu udostępniania Twoja ostatnia
     pozycja jest natychmiast usuwana z serwera.</p>
 
+  <h3>c) Dane zakładki „Kierowcy” (serwer)</h3>
+  <p>Jeśli założysz konto w zakładce „Kierowcy”, na serwerze zapisywane są:</p>
+  <ul>
+    <li>adres e-mail, pseudonim i skrót (hash) hasła – do logowania; e-mail nie jest nikomu pokazywany;</li>
+    <li>opcjonalnie numer rejestracyjny Twojego pojazdu – żebyś widział(a), jak oceniają Cię inni
+      (własnego numeru nie da się ocenić);</li>
+    <li>wystawione przez Ciebie oceny: numer rejestracyjny, ocena 1–5, komentarz i data – są <strong>publiczne</strong>
+      i podpisane Twoim pseudonimem;</li>
+    <li>zgłoszenia opinii, które naruszają zasady (opinia zgłoszona 3 razy jest ukrywana).</li>
+  </ul>
+  <p>Numer rejestracyjny może być daną osobową, dlatego zasady zabraniają podawania w opiniach imion, telefonów,
+    adresów i innych danych osobowych oraz wulgaryzmów i oskarżeń. Aplikacja nie pokazuje żadnych danych właściciela
+    pojazdu. Konto wraz ze wszystkimi Twoimi opiniami usuniesz w zakładce „Kierowcy” → Profil → „Usuń konto i opinie”.
+    Właściciel pojazdu może poprosić o usunięcie opinii o swoim numerze, pisząc na adres podany w punkcie 1.</p>
+
   <h2>3. Podmioty przetwarzające (dostawcy usług)</h2>
   <ul>
     <li><strong>Supabase</strong> (serwer funkcji Grupa, centrum danych we Frankfurcie, UE) – przechowuje dane
       opisane w punkcie 2b.</li>
+    <li><strong>Cloudflare</strong> (Workers i baza D1) – serwer zakładki „Kierowcy”, przechowuje dane opisane w punkcie 2c.</li>
     <li><strong>MapTiler</strong> (mapy i wyszukiwanie adresów, dane OpenStreetMap) – aplikacja pobiera kafelki
       mapy dla oglądanego obszaru oraz wysyła współrzędne lub wpisany adres, aby ustalić nazwę miejsca.</li>
     <li><strong>OSRM / OpenStreetMap</strong> – tylko gdy sam włączysz na mapie opcję dopasowania trasy do dróg,
@@ -82,6 +100,7 @@
     <li>Dane funkcji Grupa – do czasu opuszczenia grupy / usunięcia danych przyciskiem w aplikacji;
       pozycja – do wyłączenia udostępniania; zdarzenia grupy – najwyżej 7 dni (po opuszczeniu grupy
       Twoje zdarzenia w niej są usuwane od razu). Puste grupy są usuwane automatycznie.</li>
+    <li>Konto „Kierowcy” i opinie – do usunięcia konta przez Ciebie albo usunięcia opinii na żądanie.</li>
   </ul>
 
   <h2>6. Twoje prawa</h2>
