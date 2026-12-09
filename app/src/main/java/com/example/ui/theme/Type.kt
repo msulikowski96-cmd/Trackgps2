@@ -18,31 +18,44 @@ val Inter = FontFamily(
     Font(R.font.inter_extrabold, FontWeight.Black),
 )
 
+/**
+ * Barlow (licencja SIL OFL 1.1) – krój inspirowany oznakowaniem drogowym. Nagłówki, liczby i etykiety;
+ * tekst ciągły zostaje w Inter.
+ */
+val Barlow = FontFamily(
+    Font(R.font.barlow_medium, FontWeight.Medium),
+    Font(R.font.barlow_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_bold, FontWeight.Bold),
+    Font(R.font.barlow_bold, FontWeight.ExtraBold),
+    Font(R.font.barlow_bold, FontWeight.Black),
+)
+
 /** Cyfry o stałej szerokości – liczby (czas, km) nie "skaczą" przy zmianie wartości. */
 const val TabularNumbers = "tnum"
 
-private fun style(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
-    fontFamily = Inter,
+private fun style(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0, family: FontFamily = Inter) = TextStyle(
+    fontFamily = family,
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking.sp,
+    fontFeatureSettings = if (family == Barlow) TabularNumbers else null,
 )
 
 val Typography = Typography(
-    displayLarge = style(52, 58, FontWeight.ExtraBold, -1.5),
-    displayMedium = style(44, 50, FontWeight.ExtraBold, -1.2),
-    displaySmall = style(36, 42, FontWeight.Bold, -0.8),
-    headlineLarge = style(30, 36, FontWeight.Bold, -0.6),
-    headlineMedium = style(26, 32, FontWeight.Bold, -0.4),
-    headlineSmall = style(22, 28, FontWeight.Bold, -0.3),
-    titleLarge = style(19, 26, FontWeight.Bold, -0.2),
+    displayLarge = style(56, 60, FontWeight.SemiBold, -1.0, Barlow),
+    displayMedium = style(48, 52, FontWeight.SemiBold, -0.8, Barlow),
+    displaySmall = style(38, 44, FontWeight.SemiBold, -0.5, Barlow),
+    headlineLarge = style(32, 38, FontWeight.SemiBold, -0.4, Barlow),
+    headlineMedium = style(28, 34, FontWeight.SemiBold, -0.3, Barlow),
+    headlineSmall = style(24, 30, FontWeight.SemiBold, -0.2, Barlow),
+    titleLarge = style(20, 26, FontWeight.SemiBold, 0.0, Barlow),
     titleMedium = style(16, 22, FontWeight.SemiBold, -0.1),
     titleSmall = style(14, 20, FontWeight.SemiBold),
     bodyLarge = style(16, 24, FontWeight.Normal),
     bodyMedium = style(14, 20, FontWeight.Normal),
     bodySmall = style(12, 17, FontWeight.Normal, 0.1),
     labelLarge = style(14, 20, FontWeight.SemiBold, 0.1),
-    labelMedium = style(12, 16, FontWeight.SemiBold, 0.2),
-    labelSmall = style(11, 14, FontWeight.SemiBold, 0.4),
+    labelMedium = style(12, 16, FontWeight.Medium, 0.2),
+    labelSmall = style(11, 14, FontWeight.SemiBold, 0.8, Barlow),
 )

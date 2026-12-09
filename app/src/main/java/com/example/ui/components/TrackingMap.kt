@@ -77,6 +77,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.MapColors
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -291,14 +292,14 @@ fun TrackingMap(
 
     // Kolory trasy zależnie od wybranego motywu
     val routeColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0xFF1D4ED8) // Głęboki niebieski (Royal Cobalt)
-        MapVisualTheme.CALM -> Color(0xFF1D4ED8)
-        MapVisualTheme.TERRAIN -> Color(0xFF047857) // Szmaragd leśny
+        MapVisualTheme.LIGHT -> MapColors.route
+        MapVisualTheme.CALM -> MapColors.route
+        MapVisualTheme.TERRAIN -> MapColors.routeTerrain
     }
     val routeGlowColor = when (mapTheme) {
-        MapVisualTheme.LIGHT -> Color(0x662563EB)
-        MapVisualTheme.CALM -> Color(0x662563EB)
-        MapVisualTheme.TERRAIN -> Color(0x66059669)
+        MapVisualTheme.LIGHT -> MapColors.routeGlow
+        MapVisualTheme.CALM -> MapColors.routeGlow
+        MapVisualTheme.TERRAIN -> MapColors.routeTerrainGlow
     }
 
     BoxWithConstraints(
@@ -432,7 +433,7 @@ fun TrackingMap(
                 drawPinMarker(
                     center = startPos,
                     outerColor = Color.White,
-                    innerColor = Color(0xFF10B981)
+                    innerColor = MapColors.start
                 )
 
                 // Znacznik końcowy B (czerwona pinezka)
@@ -441,7 +442,7 @@ fun TrackingMap(
                     drawPinMarker(
                         center = endPos,
                         outerColor = Color.White,
-                        innerColor = Color(0xFFEF4444)
+                        innerColor = MapColors.end
                     )
                 }
             } else if (points.isNotEmpty()) {
@@ -450,7 +451,7 @@ fun TrackingMap(
                 drawPinMarker(
                     center = singlePos,
                     outerColor = Color.White,
-                    innerColor = Color(0xFF10B981)
+                    innerColor = MapColors.start
                 )
             }
 
@@ -465,7 +466,7 @@ fun TrackingMap(
                 }
                 drawPath(
                     path = plannedPath,
-                    color = Color(0xFF6366F1).copy(alpha = 0.65f),
+                    color = MapColors.planned.copy(alpha = 0.65f),
                     style = Stroke(
                         width = 3.5f.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -492,8 +493,8 @@ fun TrackingMap(
 
                 if (isActiveTarget) {
                     // Pulsujący beacon aktywnego celu nawigacji
-                    drawCircle(Color(0xFF38BDF8).copy(alpha = 0.35f), radius = 24.dp.toPx(), center = pinPos)
-                    drawCircle(Color(0xFF38BDF8), radius = 18.dp.toPx(), center = pinPos, style = Stroke(width = 3.dp.toPx()))
+                    drawCircle(MapColors.toTarget.copy(alpha = 0.35f), radius = 24.dp.toPx(), center = pinPos)
+                    drawCircle(MapColors.toTarget, radius = 18.dp.toPx(), center = pinPos, style = Stroke(width = 3.dp.toPx()))
                 }
 
                 if (pin.isOver15Min) {
@@ -508,7 +509,7 @@ fun TrackingMap(
                 } else {
                     // Zwykły krótki postój / punkt POI
                     val pinRadius = if (isSelected || isActiveTarget) 12.dp.toPx() else 9.5f.dp.toPx()
-                    val pinColor = if (isActiveTarget) Color(0xFF0284C7) else Color(0xFF8B5CF6)
+                    val pinColor = if (isActiveTarget) MapColors.activeTarget else MapColors.place
                     drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = pinPos)
                     drawCircle(pinColor, radius = pinRadius, center = pinPos)
                     if (orderIdx >= 0) {
@@ -531,7 +532,7 @@ fun TrackingMap(
                     val userPos = project(curLat, curLon)
                     val targetPos = project(targetPin.latitude, targetPin.longitude)
                     drawLine(
-                        color = Color(0xFF38BDF8),
+                        color = MapColors.toTarget,
                         start = userPos,
                         end = targetPos,
                         strokeWidth = 3.dp.toPx(),
@@ -553,7 +554,7 @@ fun TrackingMap(
 
                 // Otoczka
                 drawCircle(
-                    color = Color(0x330284C7),
+                    color = MapColors.locationAccuracy,
                     radius = 16.dp.toPx(),
                     center = curPos
                 )
@@ -565,7 +566,7 @@ fun TrackingMap(
                 )
                 // Kropka GPS
                 drawCircle(
-                    color = if (isTrackingActive) Color(0xFF0284C7) else Color(0xFF059669),
+                    color = if (isTrackingActive) MapColors.location else MapColors.idleLocation,
                     radius = 6.5f.dp.toPx(),
                     center = curPos
                 )
@@ -579,7 +580,7 @@ fun TrackingMap(
                             lineTo(curPos.x + 4.5f.dp.toPx(), curPos.y - 6.dp.toPx())
                             close()
                         }
-                        drawPath(arrowPath, color = Color(0xFF0284C7), style = Fill)
+                        drawPath(arrowPath, color = MapColors.location, style = Fill)
                     }
                 }
             }
@@ -600,7 +601,7 @@ fun TrackingMap(
             if (stopsOver15Min.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFFEA580C),
+                    color = MapColors.longStop,
                     shadowElevation = 3.dp,
                     modifier = Modifier.clickable { cycleThroughStops() }
                 ) {
@@ -801,9 +802,9 @@ fun TrackingMap(
                         .size(7.5.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isTrackingActive) Color(0xFF10B981)
-                            else if (snapToRoads) Color(0xFF2563EB)
-                            else Color(0xFF10B981)
+                            if (isTrackingActive) MapColors.live
+                            else if (snapToRoads) MapColors.route
+                            else MapColors.live
                         )
                 )
                 Text(
@@ -844,10 +845,10 @@ fun TrackingMap(
                             // Badge statusu postoju
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (stopPin.isOver15Min) Color(0xFFFFF7ED) else Color(0xFFF3E8FF),
+                                color = if (stopPin.isOver15Min) MapColors.longStopContainer else MapColors.stopContainer,
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    if (stopPin.isOver15Min) Color(0xFFFDBA74) else Color(0xFFD8B4FE)
+                                    if (stopPin.isOver15Min) MapColors.longStopBorder else MapColors.stopBorder
                                 )
                             ) {
                                 Row(
@@ -858,7 +859,7 @@ fun TrackingMap(
                                     Icon(
                                         imageVector = Icons.Default.Timer,
                                         contentDescription = null,
-                                        tint = if (stopPin.isOver15Min) Color(0xFFEA580C) else Color(0xFF8B5CF6),
+                                        tint = if (stopPin.isOver15Min) MapColors.longStop else MapColors.stop,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
@@ -866,7 +867,7 @@ fun TrackingMap(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 10.sp,
-                                        color = if (stopPin.isOver15Min) Color(0xFFC2410C) else Color(0xFF7C3AED)
+                                        color = if (stopPin.isOver15Min) MapColors.longStopText else MapColors.stopText
                                     )
                                 }
                             }
@@ -979,13 +980,13 @@ fun TrackingMap(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF8B5CF6).copy(alpha = 0.15f)),
+                                    .background(MapColors.place.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Place,
                                     contentDescription = null,
-                                    tint = Color(0xFF8B5CF6),
+                                    tint = MapColors.place,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1177,7 +1178,7 @@ private fun DrawScope.drawDynamicScaleBar(widthPx: Float, heightPx: Float, zoom:
     val scaleMeters = metersPerPixel * barWidthPx
 
     val stroke = 2.5f.dp.toPx()
-    val barColor = Color(0xFF1E293B)
+    val barColor = MapColors.scaleBar
 
     // Podkład linii
     drawLine(Color.White.copy(alpha = 0.8f), Offset(startX, y), Offset(startX + barWidthPx, y), strokeWidth = stroke + 2.dp.toPx())
@@ -1285,7 +1286,7 @@ private fun DrawScope.drawStopPin(
     // 2. Poświata selekcji (gdy użytkownik kliknie pin)
     if (isSelected) {
         drawCircle(
-            color = Color(0xFFF97316).copy(alpha = 0.35f),
+            color = MapColors.waypoint.copy(alpha = 0.35f),
             radius = pinHeadRadius + 8.dp.toPx(),
             center = headCenter
         )
@@ -1298,7 +1299,7 @@ private fun DrawScope.drawStopPin(
         lineTo(headCenter.x + pinHeadRadius * 0.82f, headCenter.y + pinHeadRadius * 0.35f)
         close()
     }
-    val pinColor = if (isSelected) Color(0xFFDC2626) else Color(0xFFEA580C)
+    val pinColor = if (isSelected) MapColors.waypointSelected else MapColors.waypoint
     drawPath(pinPath, color = pinColor)
 
     // 4. Główka pinezki
@@ -1348,7 +1349,7 @@ private fun DrawScope.drawStopPin(
 
     // Tło plakietki
     drawRoundRect(
-        color = if (isSelected) Color(0xFF991B1B) else Color(0xFF9A3412),
+        color = if (isSelected) MapColors.waypointSelectedText else MapColors.waypointText,
         topLeft = Offset(badgeLeft, badgeTop),
         size = androidx.compose.ui.geometry.Size(badgeW, badgeH),
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -1524,7 +1525,7 @@ internal fun worldPixelYToLat(py: Double, zoom: Double): Double {
 
 /** Kolor tła mapy, zanim wczytają się kafelki (jasny jak sama mapa, także w trybie ciemnym). */
 internal val MapVisualTheme.placeholderColor: Color
-    get() = if (this == MapVisualTheme.TERRAIN) Color(0xFFE6E2D3) else Color(0xFFE2E8F0)
+    get() = if (this == MapVisualTheme.TERRAIN) MapColors.placeholderTerrain else MapColors.placeholder
 
 /** Rodzaj podkładu u dostawcy map. */
 internal val MapVisualTheme.providerStyle: com.example.data.location.MapProvider.Style

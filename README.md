@@ -25,8 +25,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 
 ## Wygląd
 
-- Własny motyw (indygo + chłodne szarości) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
-- Krój pisma [Inter](https://rsms.me/inter/) (licencja SIL OFL 1.1, tekst w `third_party/Inter-OFL.txt`).
+- Własny motyw (grafit, ciepła biel i pomarańczowy akcent) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
+- Kroje pisma: [Barlow](https://github.com/jpt/barlow) do nagłówków i liczb (styl znaków drogowych) oraz [Inter](https://rsms.me/inter/) do tekstu – oba na licencji SIL OFL 1.1 (`third_party/Barlow-OFL.txt`, `third_party/Inter-OFL.txt`).
 - Wspólne elementy interfejsu w `ui/components/DesignKit.kt`.
 - Podgląd ekranów bez telefonu: `gradle recordRoborazziDebug` zapisuje zrzuty w `app/build/screens/`.
 

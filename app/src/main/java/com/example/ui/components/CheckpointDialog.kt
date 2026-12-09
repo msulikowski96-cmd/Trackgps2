@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.appColors
+import com.example.ui.theme.CategoryColors
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,12 +62,12 @@ data class CheckpointCategory(
 )
 
 val CHECKPOINT_CATEGORIES = listOf(
-    CheckpointCategory("STOP", "Postój / Przerwa", Icons.Default.PauseCircle, Color(0xFF10B981)),
-    CheckpointCategory("CLIENT", "Klient / Dostawa", Icons.Default.LocalShipping, Color(0xFF3B82F6)),
-    CheckpointCategory("CHECKPOINT", "Punkt trasy", Icons.Default.PinDrop, Color(0xFF8B5CF6)),
-    CheckpointCategory("FUEL", "Stacja paliw", Icons.Default.LocalGasStation, Color(0xFFEF4444)),
-    CheckpointCategory("FOOD", "Jedzenie / Kawa", Icons.Default.Restaurant, Color(0xFFF59E0B)),
-    CheckpointCategory("PHOTO", "Widok / Foto", Icons.Default.CameraAlt, Color(0xFFEC4899))
+    CheckpointCategory("STOP", "Postój / Przerwa", Icons.Default.PauseCircle, CategoryColors.rest),
+    CheckpointCategory("CLIENT", "Klient / Dostawa", Icons.Default.LocalShipping, CategoryColors.client),
+    CheckpointCategory("CHECKPOINT", "Punkt trasy", Icons.Default.PinDrop, CategoryColors.checkpoint),
+    CheckpointCategory("FUEL", "Stacja paliw", Icons.Default.LocalGasStation, CategoryColors.fuel),
+    CheckpointCategory("FOOD", "Jedzenie / Kawa", Icons.Default.Restaurant, CategoryColors.food),
+    CheckpointCategory("PHOTO", "Widok / Foto", Icons.Default.CameraAlt, CategoryColors.photo)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -245,7 +247,7 @@ fun CheckpointDialog(
                 if (isCurrentlyTracking) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (shouldPause) Color(0xFFF59E0B).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        color = if (shouldPause) MaterialTheme.appColors.warningContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -266,7 +268,7 @@ fun CheckpointDialog(
                                 Icon(
                                     imageVector = Icons.Default.PauseCircle,
                                     contentDescription = null,
-                                    tint = if (shouldPause) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (shouldPause) MaterialTheme.appColors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Column {
@@ -274,7 +276,7 @@ fun CheckpointDialog(
                                         text = "Wstrzymaj trasę (Pauza)",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (shouldPause) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurface
+                                        color = if (shouldPause) MaterialTheme.appColors.warning else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Nie naliczaj kilometrów podczas postoju w tym punkcie",

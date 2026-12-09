@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.CategoryColors
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,11 +54,11 @@ data class WaypointCategory(
 )
 
 val WAYPOINT_CATEGORIES = listOf(
-    WaypointCategory("VIEW", "Widok / Foto", Icons.Default.CameraAlt, Color(0xFF8B5CF6)),
-    WaypointCategory("FOOD", "Jedzenie / Kawa", Icons.Default.Restaurant, Color(0xFFF59E0B)),
-    WaypointCategory("REST", "Postój / Przerwa", Icons.Default.PauseCircle, Color(0xFF10B981)),
-    WaypointCategory("FUEL", "Stacja / Sklep", Icons.Default.LocalGasStation, Color(0xFFEF4444)),
-    WaypointCategory("NOTE", "Ważna notatka", Icons.Default.PushPin, Color(0xFF3B82F6))
+    WaypointCategory("VIEW", "Widok / Foto", Icons.Default.CameraAlt, CategoryColors.photo),
+    WaypointCategory("FOOD", "Jedzenie / Kawa", Icons.Default.Restaurant, CategoryColors.food),
+    WaypointCategory("REST", "Postój / Przerwa", Icons.Default.PauseCircle, CategoryColors.rest),
+    WaypointCategory("FUEL", "Stacja / Sklep", Icons.Default.LocalGasStation, CategoryColors.fuel),
+    WaypointCategory("NOTE", "Ważna notatka", Icons.Default.PushPin, CategoryColors.note)
 )
 
 @OptIn(ExperimentalLayoutApi::class)

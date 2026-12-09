@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.appColors
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -181,7 +182,7 @@ fun RouteGuidanceCard(
             .testTag("route_guidance_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF0F172A) // Głęboki granat kokpitu
+            containerColor = MaterialTheme.appColors.hero
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
     ) {
@@ -204,13 +205,13 @@ fun RouteGuidanceCard(
                     Box(
                         modifier = Modifier
                             .size(10.dp)
-                            .background(Color(0xFF38BDF8).copy(alpha = pulseAlpha), CircleShape)
+                            .background(MaterialTheme.appColors.heroAccent.copy(alpha = pulseAlpha), CircleShape)
                     )
                     Text(
                         text = "NAWIGACJA: PUNKT ${currentIndex + 1} Z $totalStops",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
-                        color = Color(0xFF38BDF8),
+                        color = MaterialTheme.appColors.heroAccent,
                         letterSpacing = 1.sp
                     )
                 }
@@ -226,7 +227,7 @@ fun RouteGuidanceCard(
                         Icon(
                             imageVector = if (isListExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Lista punktów",
-                            tint = Color(0xFF94A3B8),
+                            tint = MaterialTheme.appColors.heroContentMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -238,7 +239,7 @@ fun RouteGuidanceCard(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Zakończ",
-                            tint = Color(0xFFEF4444),
+                            tint = MaterialTheme.appColors.heroDanger,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -256,7 +257,7 @@ fun RouteGuidanceCard(
                         text = targetPlace.placeName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.appColors.heroContent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -268,13 +269,13 @@ fun RouteGuidanceCard(
                         Icon(
                             imageVector = Icons.Default.LocationOn,
                             contentDescription = null,
-                            tint = Color(0xFF38BDF8),
+                            tint = MaterialTheme.appColors.heroAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = cleanAddress,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFCBD5E1),
+                            color = MaterialTheme.appColors.heroContent.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -286,7 +287,7 @@ fun RouteGuidanceCard(
                 // Wskaźnik odległości i strzałka azymutu
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1E293B)
+                    color = MaterialTheme.appColors.heroControl
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -298,12 +299,12 @@ fun RouteGuidanceCard(
                                 text = distanceFormatted,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color(0xFF4ADE80)
+                                color = MaterialTheme.appColors.heroSuccess
                             )
                             Text(
                                 text = "ok. $etaMinutes min",
                                 fontSize = 11.sp,
-                                color = Color(0xFF94A3B8),
+                                color = MaterialTheme.appColors.heroContentMuted,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -312,13 +313,13 @@ fun RouteGuidanceCard(
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
-                                .background(Color(0xFF0284C7).copy(alpha = 0.25f), CircleShape),
+                                .background(MaterialTheme.appColors.heroAccent.copy(alpha = 0.25f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Navigation,
                                 contentDescription = "Kierunek",
-                                tint = Color(0xFF38BDF8),
+                                tint = MaterialTheme.appColors.heroAccent,
                                 modifier = Modifier
                                     .size(18.dp)
                                     .rotate(relativeAngle)
@@ -340,12 +341,12 @@ fun RouteGuidanceCard(
                         onClick = onPrevStop,
                         modifier = Modifier
                             .size(44.dp)
-                            .background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.appColors.heroControl, RoundedCornerShape(10.dp))
                     ) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
                             contentDescription = "Poprzedni",
-                            tint = Color.White
+                            tint = MaterialTheme.appColors.heroContent
                         )
                     }
                 }
@@ -363,7 +364,8 @@ fun RouteGuidanceCard(
                     modifier = Modifier.weight(1.1f),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2563EB)
+                        containerColor = MaterialTheme.appColors.heroContent,
+                        contentColor = MaterialTheme.appColors.hero
                     )
                 ) {
                     Icon(
@@ -381,7 +383,8 @@ fun RouteGuidanceCard(
                     modifier = Modifier.weight(1.3f),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF10B981)
+                        containerColor = MaterialTheme.appColors.heroSuccess,
+                        contentColor = MaterialTheme.appColors.hero
                     )
                 ) {
                     Icon(
@@ -410,7 +413,7 @@ fun RouteGuidanceCard(
                         text = "Kolejność trasy (${allStops.size} punktów):",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF94A3B8)
+                        color = MaterialTheme.appColors.heroContentMuted
                     )
 
                     allStops.forEachIndexed { index, place ->
@@ -423,9 +426,9 @@ fun RouteGuidanceCard(
                                 .clickable { onSelectStop(index) },
                             shape = RoundedCornerShape(8.dp),
                             color = when {
-                                isCurrent -> Color(0xFF0284C7).copy(alpha = 0.25f)
-                                isDone -> Color(0xFF064E3B).copy(alpha = 0.25f)
-                                else -> Color(0xFF1E293B).copy(alpha = 0.6f)
+                                isCurrent -> MaterialTheme.appColors.heroAccent.copy(alpha = 0.25f)
+                                isDone -> MaterialTheme.appColors.heroSuccess.copy(alpha = 0.3f).copy(alpha = 0.25f)
+                                else -> MaterialTheme.appColors.heroControl.copy(alpha = 0.6f)
                             }
                         ) {
                             Row(
@@ -443,9 +446,9 @@ fun RouteGuidanceCard(
                                             .size(22.dp)
                                             .background(
                                                 when {
-                                                    isCurrent -> Color(0xFF38BDF8)
-                                                    isDone -> Color(0xFF10B981)
-                                                    else -> Color(0xFF475569)
+                                                    isCurrent -> MaterialTheme.appColors.heroAccent
+                                                    isDone -> MaterialTheme.appColors.heroSuccess
+                                                    else -> MaterialTheme.appColors.heroLine
                                                 },
                                                 CircleShape
                                             ),
@@ -455,7 +458,7 @@ fun RouteGuidanceCard(
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
-                                                tint = Color.White,
+                                                tint = MaterialTheme.appColors.heroContent,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         } else {
@@ -463,7 +466,7 @@ fun RouteGuidanceCard(
                                                 text = "${index + 1}",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = MaterialTheme.appColors.heroContent
                                             )
                                         }
                                     }
@@ -473,13 +476,13 @@ fun RouteGuidanceCard(
                                             text = place.placeName,
                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                             fontSize = 12.sp,
-                                            color = if (isCurrent) Color(0xFF38BDF8) else Color.White
+                                            color = if (isCurrent) MaterialTheme.appColors.heroAccent else MaterialTheme.appColors.heroContent
                                         )
                                         place.addressDetails?.let {
                                             Text(
                                                 text = it.replace(Regex("\\[Zdjęcie:.*?\\]"), "").trim(),
                                                 fontSize = 10.sp,
-                                                color = Color(0xFF94A3B8),
+                                                color = MaterialTheme.appColors.heroContentMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -490,13 +493,13 @@ fun RouteGuidanceCard(
                                 if (isCurrent) {
                                     Surface(
                                         shape = RoundedCornerShape(4.dp),
-                                        color = Color(0xFF38BDF8)
+                                        color = MaterialTheme.appColors.heroAccent
                                     ) {
                                         Text(
                                             text = "TERAZ",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Black,
-                                            color = Color(0xFF0F172A),
+                                            color = MaterialTheme.appColors.hero,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -504,7 +507,7 @@ fun RouteGuidanceCard(
                                     Text(
                                         text = "Zrobione",
                                         fontSize = 10.sp,
-                                        color = Color(0xFF10B981),
+                                        color = MaterialTheme.appColors.heroSuccess,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
