@@ -144,6 +144,13 @@ object CarAutoStart {
         }
     }
 
+    /** Rozłączenie z Bluetooth wybranego auta = kierowca wysiada: zapisujemy, gdzie zostało auto. */
+    suspend fun onDeviceDisconnected(context: Context, address: String) {
+        if (address !in selectedDevices(context)) return
+        val car = com.example.data.parking.ParkingStore.saveCurrentPosition(context, automatic = true)
+        Log.i(TAG, if (car != null) "Zapisano miejsce parkowania" else "Brak pozycji – nie zapisano parkowania")
+    }
+
     private fun startDayInForeground(context: Context) {
         val intent = Intent(context, LocationTrackingService::class.java).setAction(LocationTrackingService.ACTION_START)
         ContextCompat.startForegroundService(context, intent)
@@ -210,7 +217,8 @@ object CarAutoStart {
 /** Odbiera połączenie telefonu z urządzeniem Bluetooth (działa także, gdy aplikacja jest zamknięta). */
 class CarBluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
+        val connected = intent.action == BluetoothDevice.ACTION_ACL_CONNECTED
+        if (!connected && intent.action != BluetoothDevice.ACTION_ACL_DISCONNECTED) return
         val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         } else {
@@ -229,7 +237,8 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                CarAutoStart.onDeviceConnected(appContext, address, name)
+                if (connected) CarAutoStart.onDeviceConnected(appContext, address, name)
+                else CarAutoStart.onDeviceDisconnected(appContext, address)
             } finally {
                 pending.finish()
             }

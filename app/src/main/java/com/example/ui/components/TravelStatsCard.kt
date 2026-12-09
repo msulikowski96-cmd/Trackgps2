@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
@@ -65,7 +66,24 @@ fun TravelStatsCard(
     loadTripsAndPlaces: (suspend (List<Long>) -> Pair<List<TripEntity>, List<PlaceEntity>>)?,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
+    /** Łączna ocena stylu jazdy z podanych dni (null = bez tej sekcji). */
+    loadDrivingScore: (suspend (List<Long>) -> com.example.data.stats.DrivingScore?)? = null,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var fuel by remember { mutableStateOf(com.example.data.stats.FuelCosts.load(context)) }
+    var showFuelDialog by remember { mutableStateOf(false) }
+    var drivingScore by remember { mutableStateOf<com.example.data.stats.DrivingScore?>(null) }
+    if (showFuelDialog) {
+        FuelSettingsDialog(
+            initial = fuel,
+            onDismiss = { showFuelDialog = false },
+            onSave = { settings ->
+                showFuelDialog = false
+                fuel = settings
+                com.example.data.stats.FuelCosts.save(context, settings)
+            }
+        )
+    }
     val appColors = MaterialTheme.appColors
     var period by remember { mutableStateOf(StatsPeriod.WEEK) }
     var offset by remember { mutableIntStateOf(0) }
@@ -84,6 +102,14 @@ fun TravelStatsCard(
         }
     }
     val stats = TravelStats.compute(period, today, offset, sessions, details.first, details.second)
+    LaunchedEffect(sessionIds, loadDrivingScore) {
+        drivingScore = if (loadDrivingScore == null || sessionIds.isEmpty()) null
+        else try {
+            loadDrivingScore(sessionIds)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     AppCard(modifier = modifier.testTag("travel_stats_card")) {
         CardHeader(
@@ -154,6 +180,56 @@ fun TravelStatsCard(
 
         Spacer(Modifier.height(14.dp))
         DailyKmChart(stats = stats, selected = selectedDay, onSelect = { selectedDay = it })
+
+        // Styl jazdy w tym okresie
+        drivingScore?.let { ds ->
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("stats_driving_score")) {
+                ScoreRing(ds.score, size = 52.dp, stroke = 6.dp)
+                Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text("Styl jazdy: ${ds.label}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "${ds.harshBrakings} gwałt. hamowań · ${ds.harshAccelerations} gwałt. przyspieszeń",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Koszt paliwa
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
+        Spacer(Modifier.height(8.dp))
+        val fuelSettings = fuel
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("stats_fuel")) {
+            Icon(Icons.Default.LocalGasStation, contentDescription = null, tint = appColors.warning, modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                if (fuelSettings == null) {
+                    Text("Koszt paliwa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Podaj spalanie i cenę, a policzymy koszt każdego tygodnia i miesiąca.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val c = com.example.data.stats.FuelCosts.cost(com.example.data.stats.FuelCosts.carKm(stats), fuelSettings)
+                    Text(
+                        String.format(java.util.Locale("pl", "PL"), "Paliwo: %.1f l · %.2f zł", c.liters, c.cost),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        String.format(java.util.Locale("pl", "PL"), "%.2f zł/km · %.1f l/100 km · %.2f zł/l",
+                            c.costPerKm, fuelSettings.litersPer100Km, fuelSettings.pricePerLiter),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            androidx.compose.material3.TextButton(onClick = { showFuelDialog = true }, modifier = Modifier.testTag("stats_fuel_edit")) {
+                Text(if (fuelSettings == null) "Ustaw" else "Zmień")
+            }
+        }
 
         if (stats.kmByMode.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
@@ -368,4 +444,53 @@ private fun modeInfo(mode: String): Pair<androidx.compose.ui.graphics.vector.Ima
     "WALK" -> Icons.Default.DirectionsWalk to "Pieszo"
     "BICYCLE" -> Icons.Default.DirectionsBike to "Rower"
     else -> Icons.Default.Route to mode.lowercase().replaceFirstChar { it.uppercase() }
+}
+
+
+/** Ustawienia paliwa: spalanie (l/100 km) i cena (zł/l). */
+@Composable
+private fun FuelSettingsDialog(
+    initial: com.example.data.stats.FuelSettings?,
+    onDismiss: () -> Unit,
+    onSave: (com.example.data.stats.FuelSettings?) -> Unit,
+) {
+    val pl = java.util.Locale("pl", "PL")
+    var consumption by remember { mutableStateOf(initial?.let { String.format(pl, "%.1f", it.litersPer100Km) } ?: "") }
+    var price by remember { mutableStateOf(initial?.let { String.format(pl, "%.2f", it.pricePerLiter) } ?: "") }
+    val parsed = com.example.data.stats.FuelSettings(
+        com.example.data.stats.FuelCosts.parse(consumption) ?: 0.0,
+        com.example.data.stats.FuelCosts.parse(price) ?: 0.0
+    )
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Koszt paliwa") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Liczymy koszt z przejechanych kilometrów samochodem.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.OutlinedTextField(
+                    value = consumption, onValueChange = { consumption = it.take(5) },
+                    label = { Text("Średnie spalanie (l/100 km)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    modifier = Modifier.testTag("fuel_consumption")
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = price, onValueChange = { price = it.take(6) },
+                    label = { Text("Cena paliwa (zł/l)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    modifier = Modifier.testTag("fuel_price")
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onSave(parsed) }, enabled = parsed.isValid,
+                modifier = Modifier.testTag("fuel_save")) { Text("Zapisz") }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) androidx.compose.material3.TextButton(onClick = { onSave(null) }) { Text("Wyłącz") }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Anuluj") }
+            }
+        }
+    )
 }

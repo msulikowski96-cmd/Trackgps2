@@ -144,6 +144,7 @@ fun MainAppContent(
     }
     var showBgLocationDialog by remember { mutableStateOf(false) }
     var showLocationDisclosure by remember { mutableStateOf(false) }
+    var showDriveMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val liveState by viewModel.liveState.collectAsStateWithLifecycle()
     val recentPoints by viewModel.recentPoints.collectAsStateWithLifecycle()
@@ -282,6 +283,21 @@ fun MainAppContent(
         )
     }
 
+    // Tryb jazdy zajmuje cały ekran
+    if (showDriveMode) {
+        com.example.ui.screens.DriveModeScreen(
+            liveState = liveState,
+            onClose = { showDriveMode = false },
+            onStart = onStartTrackingClick,
+            onPause = { viewModel.pauseTracking() },
+            onResume = { viewModel.resumeTracking() },
+            onCheckpoint = {
+                viewModel.markCurrentPoint(liveState.currentAddress ?: "Punkt na trasie", "Punkt na trasie", "Zapisano w trybie jazdy")
+            }
+        )
+        return
+    }
+
     // Detail Screen takes over if a session is selected
     if (selectedSession != null) {
         DayDetailScreen(
@@ -408,6 +424,7 @@ fun MainAppContent(
                             onPauseClick = { viewModel.pauseTracking() },
                             onResumeClick = { viewModel.resumeTracking() },
                             onToggleFloatingBar = { viewModel.toggleFloatingBar() },
+                            onOpenDriveMode = { showDriveMode = true },
                             onSimulateClick = { viewModel.simulateMovementStep() },
                             onToggleAutoSimulate = { viewModel.toggleAutoSimulation() },
                             onAddWaypoint = { name, category, note ->

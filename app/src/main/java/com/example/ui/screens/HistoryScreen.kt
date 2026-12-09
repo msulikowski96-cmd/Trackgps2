@@ -279,7 +279,8 @@ fun HistoryScreen(
             item {
                 com.example.ui.components.TravelStatsCard(
                     sessions = sessions,
-                    loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces }
+                    loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces },
+                    loadDrivingScore = viewModel?.let { it::loadDrivingScore }
                 )
             }
 
