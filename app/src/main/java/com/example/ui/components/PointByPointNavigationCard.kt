@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.appColors
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,8 +119,8 @@ fun PointByPointNavigationCard(
             .fillMaxWidth()
             .testTag("point_by_point_navigation_card"),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = BorderStroke(1.5.dp, if (isArrived) Color(0xFF10B981) else Color(0xFF38BDF8).copy(alpha = 0.8f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.appColors.hero),
+        border = BorderStroke(1.5.dp, if (isArrived) MaterialTheme.appColors.heroSuccess else MaterialTheme.appColors.heroAccent.copy(alpha = 0.8f))
     ) {
         Column(
             modifier = Modifier
@@ -142,7 +143,7 @@ fun PointByPointNavigationCard(
                             .size(32.dp)
                             .scale(if (isArrived) beaconScale else 1f)
                             .background(
-                                if (isArrived) Color(0xFF10B981).copy(alpha = 0.25f) else Color(0xFF38BDF8).copy(alpha = 0.25f),
+                                if (isArrived) MaterialTheme.appColors.heroSuccess.copy(alpha = 0.25f) else MaterialTheme.appColors.heroAccent.copy(alpha = 0.25f),
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -150,7 +151,7 @@ fun PointByPointNavigationCard(
                         Icon(
                             imageVector = Icons.Default.Navigation,
                             contentDescription = null,
-                            tint = if (isArrived) Color(0xFF10B981) else Color(0xFF38BDF8),
+                            tint = if (isArrived) MaterialTheme.appColors.heroSuccess else MaterialTheme.appColors.heroAccent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -160,21 +161,21 @@ fun PointByPointNavigationCard(
                             text = "PROWADZENIE PUNKT PO PUNKCIE",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF38BDF8),
+                            color = MaterialTheme.appColors.heroAccent,
                             letterSpacing = 0.8.sp
                         )
                         Text(
                             text = "Punkt ${navigationState.currentStopIndex + 1} z ${navigationState.totalStops}",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Black,
-                            color = Color.White
+                            color = MaterialTheme.appColors.heroContent
                         )
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF1E293B)
+                    color = MaterialTheme.appColors.heroControl
                 ) {
                     Row(
                         modifier = Modifier
@@ -186,14 +187,14 @@ fun PointByPointNavigationCard(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Zakończ",
-                            tint = Color(0xFFEF4444),
+                            tint = MaterialTheme.appColors.heroDanger,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Zakończ",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFEF4444)
+                            color = MaterialTheme.appColors.heroDanger
                         )
                     }
                 }
@@ -203,8 +204,8 @@ fun PointByPointNavigationCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF1E293B),
-                border = BorderStroke(1.dp, if (isArrived) Color(0xFF10B981) else Color(0xFF334155))
+                color = MaterialTheme.appColors.heroControl,
+                border = BorderStroke(1.dp, if (isArrived) MaterialTheme.appColors.heroSuccess else MaterialTheme.appColors.heroLine)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -217,13 +218,13 @@ fun PointByPointNavigationCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (isArrived) Color(0xFF065F46) else Color(0xFF0369A1)
+                            color = if (isArrived) MaterialTheme.appColors.heroSuccess.copy(alpha = 0.3f) else MaterialTheme.appColors.heroAccent.copy(alpha = 0.3f)
                         ) {
                             Text(
                                 text = if (isArrived) "JESTEŚ U CELU" else "AKTYWNY CEL",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color.White,
+                                color = MaterialTheme.appColors.heroContent,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -235,14 +236,14 @@ fun PointByPointNavigationCard(
                             Icon(
                                 imageVector = Icons.Default.Schedule,
                                 contentDescription = null,
-                                tint = Color(0xFF94A3B8),
+                                tint = MaterialTheme.appColors.heroContentMuted,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = "ETA: ok. ${navigationState.estimatedTimeMinutes} min",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8)
+                                color = MaterialTheme.appColors.heroContentMuted
                             )
                         }
                     }
@@ -252,7 +253,7 @@ fun PointByPointNavigationCard(
                         text = currentTarget?.placeName ?: "Punkt docelowy",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.appColors.heroContent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -265,13 +266,13 @@ fun PointByPointNavigationCard(
                             Icon(
                                 imageVector = Icons.Default.Place,
                                 contentDescription = null,
-                                tint = Color(0xFF94A3B8),
+                                tint = MaterialTheme.appColors.heroContentMuted,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = currentTarget?.addressDetails ?: "",
                                 fontSize = 12.sp,
-                                color = Color(0xFFCBD5E1),
+                                color = MaterialTheme.appColors.heroContent.copy(alpha = 0.85f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -291,13 +292,13 @@ fun PointByPointNavigationCard(
                                 text = "DYSTANS",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8)
+                                color = MaterialTheme.appColors.heroContentMuted
                             )
                             Text(
                                 text = distanceText,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (isArrived) Color(0xFF10B981) else Color(0xFF38BDF8)
+                                color = if (isArrived) MaterialTheme.appColors.heroSuccess else MaterialTheme.appColors.heroAccent
                             )
                         }
 
@@ -307,18 +308,18 @@ fun PointByPointNavigationCard(
                                 text = "KIERUNEK",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8)
+                                color = MaterialTheme.appColors.heroContentMuted
                             )
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .background(Color(0xFF0F172A), CircleShape),
+                                    .background(MaterialTheme.appColors.hero, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Navigation,
                                     contentDescription = "Azymut celu",
-                                    tint = Color(0xFF38BDF8),
+                                    tint = MaterialTheme.appColors.heroAccent,
                                     modifier = Modifier
                                         .size(18.dp)
                                         .rotate(relativeBearing)
@@ -332,13 +333,13 @@ fun PointByPointNavigationCard(
                                 text = "ODWIEDZONE",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8)
+                                color = MaterialTheme.appColors.heroContentMuted
                             )
                             Text(
                                 text = "${navigationState.completedStopIds.size} / ${navigationState.totalStops}",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4ADE80)
+                                color = MaterialTheme.appColors.heroSuccess
                             )
                         }
                     }
@@ -346,8 +347,8 @@ fun PointByPointNavigationCard(
                     if (isArrived) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981)),
+                            color = MaterialTheme.appColors.heroSuccess.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, MaterialTheme.appColors.heroSuccess),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -358,14 +359,14 @@ fun PointByPointNavigationCard(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = Color(0xFF10B981),
+                                    tint = MaterialTheme.appColors.heroSuccess,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = "Dotarłeś do punktu! Kliknij poniżej, aby zatwierdzić.",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF10B981)
+                                    color = MaterialTheme.appColors.heroSuccess
                                 )
                             }
                         }
@@ -387,7 +388,7 @@ fun PointByPointNavigationCard(
                         .height(48.dp)
                         .testTag("nav_next_stop_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.heroSuccess, contentColor = MaterialTheme.appColors.hero),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
                     Icon(
@@ -415,7 +416,7 @@ fun PointByPointNavigationCard(
                         .height(48.dp)
                         .testTag("nav_external_map_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.heroContent, contentColor = MaterialTheme.appColors.hero),
                     contentPadding = PaddingValues(horizontal = 6.dp)
                 ) {
                     Icon(
@@ -456,13 +457,13 @@ fun PointByPointNavigationCard(
                     onClick = onReoptimizeRoute,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.appColors.heroAccent.copy(alpha = 0.5f)),
                     modifier = Modifier.testTag("nav_reoptimize_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Route,
                         contentDescription = null,
-                        tint = Color(0xFF38BDF8),
+                        tint = MaterialTheme.appColors.heroAccent,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -470,7 +471,7 @@ fun PointByPointNavigationCard(
                         text = "Optymalizuj trasę (TSP)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8)
+                        color = MaterialTheme.appColors.heroAccent
                     )
                 }
 
@@ -486,12 +487,12 @@ fun PointByPointNavigationCard(
                         text = "Wszystkie punkty (${navigationState.allStops.size})",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF94A3B8)
+                        color = MaterialTheme.appColors.heroContentMuted
                     )
                     Icon(
                         imageVector = if (isItineraryExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = Color(0xFF94A3B8),
+                        tint = MaterialTheme.appColors.heroContentMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -501,7 +502,7 @@ fun PointByPointNavigationCard(
             AnimatedVisibility(visible = isItineraryExpanded) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1E293B),
+                    color = MaterialTheme.appColors.heroControl,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
@@ -509,7 +510,7 @@ fun PointByPointNavigationCard(
                             text = "Optymalna kolejność przejazdu (dotknij punktu, aby go wybrać):",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF94A3B8),
+                            color = MaterialTheme.appColors.heroContentMuted,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
 
@@ -529,8 +530,8 @@ fun PointByPointNavigationCard(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(
                                             when {
-                                                isCurrent -> Color(0xFF0284C7).copy(alpha = 0.35f)
-                                                isCompleted -> Color(0xFF065F46).copy(alpha = 0.25f)
+                                                isCurrent -> MaterialTheme.appColors.heroAccent.copy(alpha = 0.35f)
+                                                isCompleted -> MaterialTheme.appColors.heroSuccess.copy(alpha = 0.3f).copy(alpha = 0.25f)
                                                 else -> Color.Transparent
                                             }
                                         )
@@ -545,9 +546,9 @@ fun PointByPointNavigationCard(
                                             .size(24.dp)
                                             .background(
                                                 when {
-                                                    isCompleted -> Color(0xFF10B981)
-                                                    isCurrent -> Color(0xFF38BDF8)
-                                                    else -> Color(0xFF475569)
+                                                    isCompleted -> MaterialTheme.appColors.heroSuccess
+                                                    isCurrent -> MaterialTheme.appColors.heroAccent
+                                                    else -> MaterialTheme.appColors.heroLine
                                                 },
                                                 CircleShape
                                             ),
@@ -557,7 +558,7 @@ fun PointByPointNavigationCard(
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
-                                                tint = Color.White,
+                                                tint = MaterialTheme.appColors.heroContent,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         } else {
@@ -565,7 +566,7 @@ fun PointByPointNavigationCard(
                                                 text = "${index + 1}",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = MaterialTheme.appColors.heroContent
                                             )
                                         }
                                     }
@@ -575,7 +576,7 @@ fun PointByPointNavigationCard(
                                             text = place.placeName,
                                             fontSize = 12.sp,
                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isCompleted) Color(0xFF94A3B8) else Color.White,
+                                            color = if (isCompleted) MaterialTheme.appColors.heroContentMuted else MaterialTheme.appColors.heroContent,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -583,7 +584,7 @@ fun PointByPointNavigationCard(
                                             Text(
                                                 text = place.addressDetails,
                                                 fontSize = 10.sp,
-                                                color = Color(0xFF64748B),
+                                                color = MaterialTheme.appColors.heroContentMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -593,13 +594,13 @@ fun PointByPointNavigationCard(
                                     if (isCurrent) {
                                         Surface(
                                             shape = RoundedCornerShape(4.dp),
-                                            color = Color(0xFF0284C7)
+                                            color = MaterialTheme.appColors.heroAccent
                                         ) {
                                             Text(
                                                 text = "CEL",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                color = MaterialTheme.appColors.heroContent,
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                             )
                                         }

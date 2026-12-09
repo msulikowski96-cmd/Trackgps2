@@ -258,7 +258,7 @@ fun GroupScreenContent(
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                                 context.startActivity(Intent.createChooser(send, "Zaproś do grupy"))
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = com.example.ui.theme.Indigo900),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.heroContent, contentColor = MaterialTheme.appColors.hero),
                             modifier = Modifier.testTag("group_invite_button")
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -266,7 +266,7 @@ fun GroupScreenContent(
                             Text("Zaproś", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    Surface(shape = MaterialTheme.shapes.large, color = Color.White.copy(alpha = 0.08f)) {
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.appColors.heroControl) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -685,7 +685,7 @@ private fun SosAlertCard(
                         .background(appColors.danger.copy(alpha = 0.5f + pulse / 2), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("SOS", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text("SOS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onError)
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -707,7 +707,7 @@ private fun SosAlertCard(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onShow,
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = MaterialTheme.colorScheme.onError),
                     modifier = Modifier.weight(1f)
                 ) { Text("Pokaż na mapie", style = MaterialTheme.typography.labelLarge) }
                 if (member.hasLocation) {
@@ -745,7 +745,7 @@ private fun SosControlCard(
             confirmButton = {
                 Button(
                     onClick = { confirm = false; onSend() },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.danger, contentColor = MaterialTheme.colorScheme.onError),
                     modifier = Modifier.testTag("group_sos_confirm")
                 ) { Text("Wyślij SOS") }
             },
@@ -767,17 +767,17 @@ private fun SosControlCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("SOS wysłany", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text("SOS wysłany", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onError)
                     Text(
                         "Grupa widzi migający alarm przy Twojej pozycji.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f)
+                        color = MaterialTheme.colorScheme.onError.copy(alpha = 0.9f)
                     )
                 }
                 Button(
                     onClick = onCancel,
                     enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = appColors.danger),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onError, contentColor = appColors.danger),
                     modifier = Modifier.testTag("group_sos_cancel")
                 ) { Text("Odwołaj", style = MaterialTheme.typography.labelLarge) }
             }

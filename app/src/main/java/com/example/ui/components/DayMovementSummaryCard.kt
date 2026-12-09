@@ -188,8 +188,7 @@ fun DayMovementSummaryCard(
                         String.format(Locale.getDefault(), "Licznik: %.1f km", it)
                     } ?: "Trasa GPS",
                     icon = Icons.Default.Route,
-                    accentColor = appColors.info,
-                    backgroundColor = appColors.infoContainer
+                    accentColor = appColors.info
                 )
 
                 // 2. Czas w ruchu / tranzycie
@@ -199,8 +198,7 @@ fun DayMovementSummaryCard(
                     value = transitFormatted,
                     subtitle = "Aktywny tranzyt",
                     icon = Icons.Default.DirectionsCar,
-                    accentColor = appColors.success,
-                    backgroundColor = appColors.successContainer
+                    accentColor = appColors.success
                 )
             }
 
@@ -216,8 +214,7 @@ fun DayMovementSummaryCard(
                     value = stationaryFormatted,
                     subtitle = "$placesCount ${if (placesCount == 1) "miejsce" else if (placesCount in 2..4) "miejsca" else "miejsc"}",
                     icon = Icons.Default.PauseCircle,
-                    accentColor = appColors.place,
-                    backgroundColor = appColors.placeContainer
+                    accentColor = appColors.place
                 )
 
                 // Średnia prędkość w ruchu
@@ -227,8 +224,7 @@ fun DayMovementSummaryCard(
                     value = String.format(Locale.getDefault(), "%.1f km/h", avgTransitSpeedKmh),
                     subtitle = String.format(Locale.getDefault(), "Maks: %.1f km/h", maxTransitSpeedKmh),
                     icon = Icons.Default.Speed,
-                    accentColor = appColors.warning,
-                    backgroundColor = appColors.warningContainer
+                    accentColor = appColors.warning
                 )
             }
 
@@ -359,13 +355,12 @@ private fun SummaryHighlightTile(
     value: String,
     subtitle: String,
     icon: ImageVector,
-    accentColor: Color,
-    backgroundColor: Color
+    accentColor: Color
 ) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = backgroundColor
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -379,7 +374,7 @@ private fun SummaryHighlightTile(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = accentColor
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Icon(
                     imageVector = icon,
@@ -390,7 +385,7 @@ private fun SummaryHighlightTile(
             }
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TabularNumbers),
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -245,26 +245,25 @@ fun DayDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Pill(
-                            text = if (session.isActive) "W toku" else "Zakończony",
-                            color = if (session.isActive) Color(0xFF6EE7B7) else c.heroContent,
-                            container = Color.White.copy(alpha = 0.14f),
-                            leadingDot = true,
-                            pulsing = session.isActive
-                        )
-                        Text(timeRange, style = MaterialTheme.typography.labelMedium, color = c.heroContentMuted)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val statusColor = if (session.isActive) c.heroAccent else c.heroContentMuted
+                            com.example.ui.components.PulsingDot(color = statusColor, pulsing = session.isActive)
+                            com.example.ui.components.Overline(text = if (session.isActive) "W toku" else "Zakończony", color = statusColor)
+                        }
+                        com.example.ui.components.Overline(text = timeRange, color = c.heroContentMuted)
                     }
                     Column {
-                        Text("DYSTANS DNIA", style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
+                        com.example.ui.components.Overline(text = "Dystans dnia", color = c.heroContentMuted)
                         ValueWithUnit(
                             value = String.format(Locale.getDefault(), "%.1f", distanceKm),
                             unit = "km · $durationFormatted",
                             color = c.heroContent,
                             unitColor = c.heroContentMuted,
-                            valueStyle = MaterialTheme.typography.displayMedium
+                            valueStyle = MaterialTheme.typography.displayLarge
                         )
                     }
-                    Surface(shape = MaterialTheme.shapes.large, color = Color.White.copy(alpha = 0.08f)) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -282,6 +281,7 @@ fun DayDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -292,9 +292,10 @@ fun DayDetailScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
+                            shape = MaterialTheme.shapes.medium,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = com.example.ui.theme.Indigo900
+                                containerColor = c.heroContent,
+                                contentColor = c.hero
                             )
                         ) {
                             Icon(
@@ -309,9 +310,10 @@ fun DayDetailScreen(
                             Button(
                                 onClick = { onOptimizeRoute?.invoke(session.id) },
                                 modifier = Modifier.height(48.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White.copy(alpha = 0.14f),
-                                    contentColor = Color.White
+                                    containerColor = c.heroControl,
+                                    contentColor = c.heroContent
                                 )
                             ) {
                                 Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -571,10 +573,10 @@ fun DayDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(Color(0xFF2563EB).copy(alpha = 0.15f), CircleShape),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Route, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Route, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                             Column {
                                 Text("Format GPX (.gpx)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -608,10 +610,10 @@ fun DayDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(Color(0xFF10B981).copy(alpha = 0.15f), CircleShape),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Public, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Public, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                             Column {
                                 Text("Format KML (.kml)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -640,10 +642,10 @@ fun DayDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(Color(0xFFF59E0B).copy(alpha = 0.15f), CircleShape),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Notes, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Notes, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                             Column {
                                 Text("Raport tekstowy", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -673,10 +675,10 @@ fun DayDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .background(Color(0xFF8B5CF6).copy(alpha = 0.15f), CircleShape),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color(0xFF8B5CF6), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                             Column {
                                 Text("Kopiuj do schowka", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -741,14 +743,14 @@ fun TimelineEventRow(event: TimelineEvent) {
                     .size(28.dp)
                     .background(
                         when (event) {
-                            is TimelineEvent.DayStart -> Color(0xFF10B981)
-                            is TimelineEvent.DayEnd -> Color(0xFFEF4444)
-                            is TimelineEvent.PlaceEvent -> Color(0xFF8B5CF6)
+                            is TimelineEvent.DayStart -> MaterialTheme.appColors.success
+                            is TimelineEvent.DayEnd -> MaterialTheme.appColors.danger
+                            is TimelineEvent.PlaceEvent -> MaterialTheme.appColors.place
                             is TimelineEvent.TripEvent -> when (event.mode) {
-                                TransportMode.WALK -> Color(0xFF059669)
-                                TransportMode.BICYCLE -> Color(0xFFF59E0B)
-                                TransportMode.CAR -> Color(0xFF2563EB)
-                                TransportMode.STATIONARY -> Color(0xFF6B7280)
+                                TransportMode.WALK -> MaterialTheme.appColors.success
+                                TransportMode.BICYCLE -> MaterialTheme.appColors.warning
+                                TransportMode.CAR -> MaterialTheme.appColors.info
+                                TransportMode.STATIONARY -> MaterialTheme.appColors.neutral
                             }
                         },
                         CircleShape
@@ -768,7 +770,7 @@ fun TimelineEventRow(event: TimelineEvent) {
                         }
                     },
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -792,7 +794,7 @@ fun TimelineEventRow(event: TimelineEvent) {
                             text = "${event.timeFormatted} — Rozpoczęcie dnia",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF059669)
+                            color = MaterialTheme.appColors.success
                         )
                         Text(
                             text = "Rozpoczęto rejestrację trasy GPS",
@@ -844,17 +846,17 @@ fun TimelineEventRow(event: TimelineEvent) {
                                 text = "${event.arrivalFormatted}–${event.departureFormatted} — Pobyt w miejscu",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF7C3AED)
+                                color = MaterialTheme.appColors.place
                             )
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFF8B5CF6).copy(alpha = 0.15f)
+                                color = MaterialTheme.appColors.placeContainer
                             ) {
                                 Text(
                                     text = event.durationFormatted,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7C3AED),
+                                    color = MaterialTheme.appColors.place,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -898,7 +900,7 @@ fun TimelineEventRow(event: TimelineEvent) {
                             text = "${event.timeFormatted} — Zakończenie dnia",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFDC2626)
+                            color = MaterialTheme.appColors.danger
                         )
                         Text(
                             text = "Śledzenie lokalizacji zostało zatrzymane",
@@ -952,10 +954,10 @@ fun TripCard(trip: TripEntity) {
                     Surface(
                         shape = CircleShape,
                         color = when (mode) {
-                            TransportMode.WALK -> Color(0xFF10B981).copy(alpha = 0.15f)
-                            TransportMode.BICYCLE -> Color(0xFFF59E0B).copy(alpha = 0.15f)
-                            TransportMode.CAR -> Color(0xFF2563EB).copy(alpha = 0.15f)
-                            TransportMode.STATIONARY -> Color(0xFF6B7280).copy(alpha = 0.15f)
+                            TransportMode.WALK -> MaterialTheme.appColors.successContainer
+                            TransportMode.BICYCLE -> MaterialTheme.appColors.warningContainer
+                            TransportMode.CAR -> MaterialTheme.appColors.infoContainer
+                            TransportMode.STATIONARY -> MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                         modifier = Modifier.size(36.dp)
                     ) {
@@ -969,10 +971,10 @@ fun TripCard(trip: TripEntity) {
                                 },
                                 contentDescription = null,
                                 tint = when (mode) {
-                                    TransportMode.WALK -> Color(0xFF047857)
-                                    TransportMode.BICYCLE -> Color(0xFFD97706)
-                                    TransportMode.CAR -> Color(0xFF1D4ED8)
-                                    TransportMode.STATIONARY -> Color(0xFF4B5563)
+                                    TransportMode.WALK -> MaterialTheme.appColors.success
+                                    TransportMode.BICYCLE -> MaterialTheme.appColors.warning
+                                    TransportMode.CAR -> MaterialTheme.appColors.info
+                                    TransportMode.STATIONARY -> MaterialTheme.appColors.neutral
                                 },
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1077,14 +1079,14 @@ fun PlaceCard(place: PlaceEntity) {
                     } else {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF8B5CF6).copy(alpha = 0.15f),
+                            color = MaterialTheme.appColors.placeContainer,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Place,
                                     contentDescription = null,
-                                    tint = Color(0xFF7C3AED),
+                                    tint = MaterialTheme.appColors.place,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1116,12 +1118,12 @@ fun PlaceCard(place: PlaceEntity) {
 
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color(0xFF8B5CF6).copy(alpha = 0.15f)
+                    color = MaterialTheme.appColors.placeContainer
                 ) {
                     Text(
                         text = durationStr,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF7C3AED),
+                        color = MaterialTheme.appColors.place,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }

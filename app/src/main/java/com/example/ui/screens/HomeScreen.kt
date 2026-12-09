@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -104,17 +105,14 @@ import com.example.ui.components.AppCard
 import com.example.ui.components.CardHeader
 import com.example.ui.components.HeroDivider
 import com.example.ui.components.HeroStat
-import com.example.ui.components.heroDecoration
+import com.example.ui.components.Overline
+import com.example.ui.components.PulsingDot
 import com.example.ui.components.OdometerSummaryCard
 import com.example.ui.components.IconBadge
 import com.example.ui.components.Pill
 import com.example.ui.components.SectionTitle
 import com.example.ui.components.StatTile
 import com.example.ui.components.ValueWithUnit
-import com.example.ui.theme.Amber400
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Indigo900
-import com.example.ui.theme.Red500
 import com.example.ui.theme.TabularNumbers
 import com.example.ui.theme.appColors
 import java.text.SimpleDateFormat
@@ -473,7 +471,7 @@ fun HomeScreen(
                     Icon(
                         imageVector = Icons.Default.PauseCircle,
                         contentDescription = null,
-                        tint = Color(0xFFD97706)
+                        tint = appColors.warning
                     )
                     Text("Pauza na trasie", fontWeight = FontWeight.Bold)
                 }
@@ -487,7 +485,7 @@ fun HomeScreen(
                         showPausePromptDialog = false
                         showCheckpointDialog = true
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
+                    colors = ButtonDefaults.buttonColors()
                 ) {
                     Text("Zapisz punkt i pauzuj")
                 }
@@ -672,41 +670,22 @@ fun MetricCard(
     StatTile(label = title, value = value, icon = icon, accent = accentColor, modifier = modifier)
 }
 
-/** Nagłówek ekranu: logo, nazwa aplikacji i dzisiejsza data. */
+/** Nagłówek ekranu: dzisiejsza data i nazwa aplikacji. */
 @Composable
 private fun HomeHeader(dateLabel: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.appColors.heroGradient),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.Route, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-        }
-        Column {
-            Text(
-                text = dateLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "Dziennik Tras",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Overline(text = dateLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = "Dziennik Tras",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
     }
 }
 
 /**
  * Główna karta ekranu: stan śledzenia, czas trasy, dystans, prędkość
- * oraz przyciski START/STOP, pauzy i punktu.
+ * oraz przyciski START/STOP, pauzy i punktu. Ciemny panel jak deska rozdzielcza.
  */
 @Composable
 private fun TrackingHeroCard(
@@ -722,44 +701,45 @@ private fun TrackingHeroCard(
     val c = MaterialTheme.appColors
     val active = liveState.isTrackingActive
     val paused = liveState.isPaused
+    val heroOutline = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(brush = SolidColor(c.heroLine))
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(c.heroGradient)
-            .heroDecoration()
+            .background(c.hero)
             .then(if (paused) Modifier.testTag("pause_status_banner") else Modifier)
     ) {
-
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (!active) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Pill(
-                            text = "Gotowy do drogi",
-                            color = c.heroContent,
-                            container = Color.White.copy(alpha = 0.14f),
-                            leadingDot = true
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Zacznij rejestrować dzień",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = c.heroContent
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Podróże, postoje i kilometry zapiszą się same.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.heroContentMuted
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    StartStopButton(active = false, onClick = onPrimaryToggle)
+                StatusLine(text = "Gotowy do drogi", color = c.heroContentMuted, pulsing = false)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Zacznij rejestrować dzień",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = c.heroContent
+                    )
+                    Text(
+                        text = "Podróże, postoje i kilometry zapiszą się same.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.heroContentMuted
+                    )
+                }
+                Button(
+                    onClick = onPrimaryToggle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("start_stop_button"),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "START", modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Rozpocznij dzień", style = MaterialTheme.typography.titleMedium)
                 }
             } else {
                 Row(
@@ -767,32 +747,22 @@ private fun TrackingHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Pill(
+                    StatusLine(
                         text = if (paused) "Pauza" else "W trasie",
-                        color = if (paused) Amber400 else Color(0xFF6EE7B7),
-                        container = Color.White.copy(alpha = 0.14f),
-                        leadingDot = true,
+                        color = if (paused) c.heroWarning else c.heroAccent,
                         pulsing = !paused
                     )
                     if (startShort != null) {
-                        Text(
-                            text = "Start $startShort",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = c.heroContentMuted
-                        )
+                        Overline(text = "Start $startShort", color = c.heroContentMuted)
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CZAS TRASY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.heroContentMuted
-                        )
+                        Overline(text = "Czas trasy", color = c.heroContentMuted)
                         Text(
                             text = durationFormatted,
-                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = TabularNumbers),
+                            style = MaterialTheme.typography.displayLarge,
                             color = c.heroContent,
                             maxLines = 1
                         )
@@ -805,13 +775,11 @@ private fun TrackingHeroCard(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    StartStopButton(active = true, onClick = onPrimaryToggle)
+                    StopButton(onClick = onPrimaryToggle)
                 }
 
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = Color.White.copy(alpha = 0.08f)
-                ) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -839,6 +807,7 @@ private fun TrackingHeroCard(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
                 }
 
                 Row(
@@ -852,38 +821,37 @@ private fun TrackingHeroCard(
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("resume_route_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Emerald500, contentColor = Color.White)
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Wznów", style = MaterialTheme.typography.labelLarge)
                         }
-                        Button(
+                        OutlinedButton(
                             onClick = onCheckpoint,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("save_point_during_pause_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(alpha = 0.14f),
-                                contentColor = Color.White
-                            )
+                            shape = MaterialTheme.shapes.medium,
+                            border = heroOutline,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.heroContent)
                         ) {
                             Icon(Icons.Default.PinDrop, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Zapisz punkt", style = MaterialTheme.typography.labelLarge)
                         }
                     } else {
-                        Button(
+                        OutlinedButton(
                             onClick = onPause,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("pause_route_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(alpha = 0.14f),
-                                contentColor = Color.White
-                            )
+                            shape = MaterialTheme.shapes.medium,
+                            border = heroOutline,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.heroContent)
                         ) {
                             Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -895,7 +863,8 @@ private fun TrackingHeroCard(
                                 .weight(1.4f)
                                 .height(48.dp)
                                 .testTag("checkpoint_quick_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Indigo900)
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.heroContent, contentColor = c.hero)
                         ) {
                             Icon(Icons.Default.AddLocationAlt, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -908,53 +877,38 @@ private fun TrackingHeroCard(
     }
 }
 
-/** Okrągły przycisk START (zielony) / STOP (czerwony) z poświatą. */
+/** Stan trasy: kropka i napis wielkimi literami. */
 @Composable
-private fun StartStopButton(active: Boolean, onClick: () -> Unit) {
-    val color by animateColorAsState(
-        targetValue = if (active) Red500 else Emerald500,
-        label = "startStopColor"
-    )
-    val transition = rememberInfiniteTransition(label = "halo")
-    val halo by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "haloScale"
-    )
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(96.dp)) {
-        Box(
-            modifier = Modifier
-                .size(88.dp)
-                .scale(halo)
-                .background(color.copy(alpha = 0.22f), CircleShape)
-        )
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = color,
-            shadowElevation = 6.dp,
-            modifier = Modifier
-                .size(74.dp)
-                .testTag("start_stop_button")
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = if (active) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = if (active) "STOP" else "START",
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp)
-                )
-                Text(
-                    text = if (active) "STOP" else "START",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White
-                )
-            }
-        }
+private fun StatusLine(text: String, color: Color, pulsing: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PulsingDot(color = color, pulsing = pulsing)
+        Overline(text = text, color = color)
     }
 }
 
+/** Przycisk STOP: kwadrat z zaokrąglonymi rogami, w kolorze ostrzegawczym, bez efektów. */
+@Composable
+private fun StopButton(onClick: () -> Unit) {
+    val c = MaterialTheme.appColors
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = c.danger,
+        modifier = Modifier
+            .size(68.dp)
+            .testTag("start_stop_button")
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Stop,
+                contentDescription = "STOP",
+                tint = MaterialTheme.colorScheme.onError,
+                modifier = Modifier.size(26.dp)
+            )
+            Text(text = "STOP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onError)
+        }
+    }
+}

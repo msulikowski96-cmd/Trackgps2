@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.appColors
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -279,8 +280,9 @@ fun RouteElevationAndSpeedChart(
         }
 
         // Custom Canvas Chart
-        val lineColor = if (selectedMetric == ChartMetric.SPEED) Color(0xFF2563EB) else Color(0xFF059669)
-        val gradientTop = lineColor.copy(alpha = 0.35f)
+        val lineColor = if (selectedMetric == ChartMetric.SPEED) MaterialTheme.appColors.info else MaterialTheme.appColors.success
+        val surfaceColor = MaterialTheme.colorScheme.surface
+        val gradientTop = lineColor.copy(alpha = 0.25f)
         val gradientBottom = lineColor.copy(alpha = 0.0f)
         val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
 
@@ -404,7 +406,7 @@ fun RouteElevationAndSpeedChart(
 
                     // Highlight point dot with outer ring
                     drawCircle(
-                        color = Color.White,
+                        color = surfaceColor,
                         radius = 7.dp.toPx(),
                         center = Offset(cursorX, cursorY)
                     )
@@ -431,7 +433,7 @@ fun RouteElevationAndSpeedChart(
                     String.format(Locale.getDefault(), "%.0f m n.p.m.", maxVal)
                 },
                 icon = if (selectedMetric == ChartMetric.SPEED) Icons.Default.Speed else Icons.Default.Terrain,
-                accentColor = Color(0xFFEF4444)
+                accentColor = MaterialTheme.appColors.danger
             )
 
             StatMetricCard(
@@ -443,7 +445,7 @@ fun RouteElevationAndSpeedChart(
                     String.format(Locale.getDefault(), "%.0f m", avgVal)
                 },
                 icon = Icons.Default.TrendingUp,
-                accentColor = Color(0xFF3B82F6)
+                accentColor = MaterialTheme.appColors.info
             )
         }
 
@@ -458,7 +460,7 @@ fun RouteElevationAndSpeedChart(
                 title = "Wznios / Spadek",
                 value = "+${gainM.toInt()} m / -${lossM.toInt()} m",
                 icon = Icons.Default.Landscape,
-                accentColor = Color(0xFF10B981)
+                accentColor = MaterialTheme.appColors.success
             )
 
             val movingMin = timeStats.first / (1000 * 60)
@@ -468,7 +470,7 @@ fun RouteElevationAndSpeedChart(
                 title = "Ruch / Postój",
                 value = "${movingMin} min / ${stopMin} min",
                 icon = Icons.Default.PlayCircle,
-                accentColor = Color(0xFF8B5CF6)
+                accentColor = MaterialTheme.appColors.place
             )
         }
     }

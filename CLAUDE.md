@@ -49,4 +49,6 @@
 
 ## Wygląd
 - Kolory i style z motywu (`ui/theme`, `MaterialTheme.appColors`) i elementy z `ui/components/DesignKit.kt` – bez nowych kolorów wpisanych na sztywno.
+- Styl: grafit + ciepła biel, jeden akcent (pomarańczowy „sygnał” – nagrywanie, START). Nagłówki i liczby krojem Barlow, tekst Inter.
+  Bez gradientów, ozdobnych kół i kolorowych „pastelowych” kafelków. Kolory na mapie: `MapColors`, kategorie punktów: `CategoryColors`.
 - Podgląd ekranów: `gradle recordRoborazziDebug` → `app/build/screens/`; zrzuty do sklepu: `--tests 'com.example.StoreScreenshotsTest'` → `app/build/store/`.

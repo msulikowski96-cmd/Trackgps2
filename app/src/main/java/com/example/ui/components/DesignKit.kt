@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import java.util.Locale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +64,7 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
-    val border = BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
+    val border = BorderStroke(1.dp, MaterialTheme.appColors.cardBorder)
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border) {
             Column(Modifier.padding(contentPadding), content = content)
@@ -77,19 +76,19 @@ fun AppCard(
     }
 }
 
-/** Ikona w zaokrąglonym kwadracie w kolorze akcentu. */
+/** Ikona na neutralnym, lekko zaokrąglonym polu (kolor niesie tylko sama ikona). */
 @Composable
 fun IconBadge(
     icon: ImageVector,
     tint: Color,
-    container: Color = tint.copy(alpha = 0.12f),
-    size: Dp = 40.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    size: Dp = 38.dp,
     iconSize: Dp = 20.dp,
 ) {
     Box(
         modifier = Modifier
             .size(size)
-            .background(container, RoundedCornerShape(size * 0.32f)),
+            .background(container, RoundedCornerShape(size * 0.24f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
@@ -164,13 +163,13 @@ fun Pill(
     text: String,
     color: Color,
     modifier: Modifier = Modifier,
-    container: Color = color.copy(alpha = 0.12f),
+    container: Color = color.copy(alpha = 0.10f),
     leadingDot: Boolean = false,
     pulsing: Boolean = false,
 ) {
-    Surface(modifier = modifier, shape = CircleShape, color = container) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.small, color = container) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -217,15 +216,15 @@ fun StatTile(
     icon: ImageVector? = null,
     accent: Color = MaterialTheme.colorScheme.primary,
     caption: String? = null,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = container) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (icon != null) Icon(icon, null, tint = accent, modifier = Modifier.size(16.dp))
                 Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
+                    label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -233,7 +232,7 @@ fun StatTile(
             }
             Text(
                 value,
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TabularNumbers),
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -281,9 +280,9 @@ fun HeroStat(label: String, value: String, unit: String, modifier: Modifier = Mo
             unit = unit,
             color = c.heroContent,
             unitColor = c.heroContentMuted,
-            valueStyle = MaterialTheme.typography.titleLarge
+            valueStyle = MaterialTheme.typography.headlineSmall
         )
-        Text(label, style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
     }
 }
 
@@ -292,8 +291,8 @@ fun HeroDivider() {
     Box(
         modifier = Modifier
             .width(1.dp)
-            .height(32.dp)
-            .background(Color.White.copy(alpha = 0.16f))
+            .height(36.dp)
+            .background(MaterialTheme.appColors.heroLine)
     )
 }
 
@@ -390,24 +389,21 @@ fun OdometerSummaryCard(
     }
 }
 
-/** Karta z gradientem marki (tło dla najważniejszych informacji na ekranie). */
+/** Ciemny panel „deski rozdzielczej” dla najważniejszych liczb na ekranie. */
 @Composable
 fun HeroSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.appColors.heroGradient)
-            .heroDecoration()
+            .background(MaterialTheme.appColors.hero)
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
     }
 }
 
-/** Ozdobne, półprzezroczyste koła w tle karty z gradientem (nie wpływają na jej rozmiar). */
-fun Modifier.heroDecoration(): Modifier = this.drawBehind {
-    val big = 120.dp.toPx()
-    drawCircle(Color.White.copy(alpha = 0.06f), radius = big, center = androidx.compose.ui.geometry.Offset(size.width + 80.dp.toPx() - big, -90.dp.toPx() + big))
-    val small = 75.dp.toPx()
-    drawCircle(Color.White.copy(alpha = 0.04f), radius = small, center = androidx.compose.ui.geometry.Offset(size.width + 40.dp.toPx() - small, size.height + 60.dp.toPx() - small))
+/** Wielkimi literami, z odstępami – etykieta nad liczbą („CZAS TRASY”). */
+@Composable
+fun Overline(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = modifier, maxLines = 1)
 }

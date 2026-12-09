@@ -162,7 +162,7 @@ fun GroupMap(
     val meColor = MaterialTheme.colorScheme.primary
     val sosColor = com.example.ui.theme.LocalAppColors.current.danger
     // Miejsca na jasnej mapie: kolor miejsc z jasnego motywu (mapa jest jasna także w trybie ciemnym)
-    val placeColor = com.example.ui.theme.Violet600
+    val placeColor = com.example.ui.theme.MapColors.place
 
     // Miganie znaczników z SOS (animacja działa tylko, gdy ktoś ma alarm)
     val anySos = members.any { it.sos }
@@ -323,7 +323,7 @@ fun GroupMap(
                 }
                 val bodyColor = when {
                     m.sos -> sosColor
-                    m.stale -> lerp(m.color, com.example.ui.theme.Ink400, 0.55f)
+                    m.stale -> lerp(m.color, com.example.ui.theme.Stone400, 0.55f)
                     else -> m.color
                 }
                 val r = 15f * dp
