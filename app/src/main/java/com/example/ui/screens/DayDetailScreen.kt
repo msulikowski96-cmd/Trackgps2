@@ -355,6 +355,19 @@ fun DayDetailScreen(
                 )
             }
 
+            // Styl jazdy (liczony w tle z punktów GPS)
+            item {
+                val drivingScore by androidx.compose.runtime.produceState<com.example.data.stats.DrivingScore?>(null, points) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        com.example.data.stats.DrivingScoreCalculator.calculate(points)
+                    }
+                }
+                com.example.ui.components.DrivingScoreCard(
+                    score = drivingScore,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
             // Tabs Header
             item {
                 SecondaryTabRow(

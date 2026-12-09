@@ -138,6 +138,36 @@ class TrackingRepository(private val context: Context) {
         sessionId
     }
 
+    /**
+     * Łączna ocena stylu jazdy z podanych dni. Wyniki zakończonych dni są zapamiętywane
+     * (prefs „driving_scores”), żeby statystyki nie liczyły wszystkiego od nowa.
+     */
+    suspend fun drivingScoreForSessions(sessionIds: List<Long>): com.example.data.stats.DrivingScore? =
+        withContext(Dispatchers.IO) {
+            val prefs = context.getSharedPreferences("driving_scores", Context.MODE_PRIVATE)
+            val scores = sessionIds.mapNotNull { id ->
+                val session = dao.getSessionById(id) ?: return@mapNotNull null
+                val count = dao.getPointCountForSession(id)
+                val cached = prefs.getString("s$id", null)?.split('|')
+                if (!session.isActive && cached != null && cached.size == 10 && cached[0].toIntOrNull() == count) {
+                    if (cached[1] == "-") null else com.example.data.stats.DrivingScore(
+                        score = cached[1].toInt(), drivenKm = cached[2].toDouble(), harshBrakings = cached[3].toInt(),
+                        harshAccelerations = cached[4].toInt(), highSpeedSeconds = cached[5].toLong(),
+                        drivingSeconds = cached[6].toLong(), nightSeconds = cached[7].toLong(), maxSpeedKmh = cached[8].toDouble()
+                    )
+                } else {
+                    val s = com.example.data.stats.DrivingScoreCalculator.calculate(dao.getPointsForSessionSync(id))
+                    if (!session.isActive) {
+                        val v = if (s == null) "$count|-|0|0|0|0|0|0|0|0" else
+                            "$count|${s.score}|${s.drivenKm}|${s.harshBrakings}|${s.harshAccelerations}|${s.highSpeedSeconds}|${s.drivingSeconds}|${s.nightSeconds}|${s.maxSpeedKmh}|1"
+                        prefs.edit().putString("s$id", v).apply()
+                    }
+                    s
+                }
+            }
+            com.example.data.stats.DrivingScoreCalculator.combine(scores)
+        }
+
     /** Przejazdy i miejsca z wielu dni naraz (do statystyk). */
     suspend fun getTripsAndPlacesForSessions(sessionIds: List<Long>): Pair<List<TripEntity>, List<PlaceEntity>> =
         withContext(Dispatchers.IO) {

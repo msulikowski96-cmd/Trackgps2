@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.AltRoute
@@ -134,6 +135,8 @@ fun HomeScreen(
     onPauseClick: () -> Unit = {},
     onResumeClick: () -> Unit = {},
     onToggleFloatingBar: () -> Unit = {},
+    /** Pełnoekranowy licznik do uchwytu w aucie. */
+    onOpenDriveMode: () -> Unit = {},
     onSimulateClick: () -> Unit,
     onToggleAutoSimulate: () -> Unit = {},
     onAddWaypoint: (name: String, category: String, note: String) -> Unit = { _, _, _ -> },
@@ -213,6 +216,22 @@ fun HomeScreen(
             onResume = onResumeClick,
             onCheckpoint = { showCheckpointDialog = true }
         )
+
+        // Tryb jazdy – duży licznik
+        AppCard(onClick = onOpenDriveMode, modifier = Modifier.testTag("drive_mode_card")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(icon = Icons.Default.Speed, tint = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text("Tryb jazdy", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Duży licznik do uchwytu w aucie · ekran nie gaśnie",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+            }
+        }
 
         // Panel prowadzenia punkt po punkcie
         if (navigationState.isNavigating) {
@@ -382,6 +401,12 @@ fun HomeScreen(
                 )
             }
         }
+
+        // Gdzie stoi auto
+        com.example.ui.components.ParkingCard(
+            myLat = liveState.currentLatitude.takeIf { liveState.isTrackingActive },
+            myLon = liveState.currentLongitude.takeIf { liveState.isTrackingActive }
+        )
 
         // Automatyczny start dnia po połączeniu z Bluetooth auta
         com.example.ui.components.CarAutoStartCard()
