@@ -95,6 +95,7 @@ class LocationTrackingService : Service() {
     private var stationarySeconds = 0
     private var currentIntervalMs = 4000L
     private val motion = MotionTracker()
+    private val routeWatcher by lazy { RouteArrivalWatcher(applicationContext, serviceScope) }
     private var lastFixReceivedAt = 0L
     private var simBearing = 45.0
 
@@ -220,6 +221,7 @@ class LocationTrackingService : Service() {
             try {
                 val session = repository.startNewDaySession()
                 currentSessionId = session.id
+                routeWatcher.start(session.id)
 
                 val initialLat = 52.2297
                 val initialLon = 21.0122
@@ -284,6 +286,7 @@ class LocationTrackingService : Service() {
             isTracking = true
             isPaused = isPausedPersisted(this@LocationTrackingService)
             currentSessionId = session.id
+            routeWatcher.start(session.id)
             lastLiveGeocodeLocation = null
             acquireWakeLock()
 
@@ -326,6 +329,7 @@ class LocationTrackingService : Service() {
         tickerJob?.cancel()
         fusedLocationClient.removeLocationUpdates(locationCallback)
         releaseWakeLock()
+        routeWatcher.stop()
 
         val sessionId = currentSessionId
         serviceScope.launch {
@@ -522,6 +526,14 @@ class LocationTrackingService : Service() {
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
         )
         val speedKmh = motion.speedOf(fix)
+
+        // Trasa na dziś: zaliczenie punktu po podjechaniu na kilkanaście metrów (bez dotykania telefonu)
+        routeWatcher.onLocation(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            accuracy = if (location.hasAccuracy()) location.accuracy else null,
+            speedKmh = speedKmh
+        )
 
         // Jazda po postoju: wracamy do częstych odczytów GPS
         if (speedKmh >= 5.0 && currentIntervalMs > 4000L) {

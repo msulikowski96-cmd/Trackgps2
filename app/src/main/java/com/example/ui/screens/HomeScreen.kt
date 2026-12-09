@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -148,6 +150,12 @@ fun HomeScreen(
     onStopRouteGuidance: () -> Unit = {},
     onReoptimizeRoute: () -> Unit = {},
     onOpenExternalMap: (Double, Double, String) -> Unit = { _, _, _ -> },
+    /** Trasa z bazy adresów wybrana na dziś (punkty zapisują się same po podjechaniu). */
+    routeToday: com.example.ui.viewmodel.RouteTodayState? = null,
+    routeChoices: List<com.example.ui.viewmodel.RouteChoice> = emptyList(),
+    activeRouteId: Long? = null,
+    onSelectRoute: (Long?) -> Unit = {},
+    onOpenRoutes: () -> Unit = {},
     /** Narzędzia testowe (symulator) – tylko w wersji debug. */
     showDebugTools: Boolean = com.example.BuildConfig.DEBUG
 ) {
@@ -160,6 +168,7 @@ fun HomeScreen(
     var showOdometerDialog by remember { mutableStateOf(false) }
     var showStartPromptDialog by remember { mutableStateOf(false) }
     var showStopPromptDialog by remember { mutableStateOf(false) }
+    var showRoutePicker by remember { mutableStateOf(false) }
     var isMapExpanded by remember { mutableStateOf(false) }
 
     val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -214,6 +223,15 @@ fun HomeScreen(
             onResume = onResumeClick,
             onCheckpoint = { showCheckpointDialog = true }
         )
+
+        // Trasa z bazy adresów na dziś
+        if (routeToday != null) {
+            com.example.ui.components.RouteTodayCard(
+                state = routeToday,
+                onChange = { showRoutePicker = true },
+                onOpen = onOpenRoutes
+            )
+        }
 
         // Tryb jazdy – duży licznik
         AppCard(onClick = onOpenDriveMode, modifier = Modifier.testTag("drive_mode_card")) {
@@ -592,7 +610,27 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { showStartPromptDialog = false },
             title = { Text("Rozpoczęcie trasy") },
-            text = { Text("Czy chcesz wpisać początkowy stan licznika kilometrów przed startem?") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (routeChoices.isNotEmpty()) {
+                        Text("Trasa na dziś", style = MaterialTheme.typography.titleSmall)
+                        com.example.ui.components.RouteChoiceList(
+                            choices = routeChoices,
+                            selectedId = activeRouteId,
+                            onSelect = onSelectRoute
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.appColors.cardBorder
+                        )
+                    }
+                    Text("Czy chcesz wpisać początkowy stan licznika kilometrów przed startem?")
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -643,6 +681,15 @@ fun HomeScreen(
                     Text("Zakończ bez wpisywania")
                 }
             }
+        )
+    }
+
+    if (showRoutePicker) {
+        com.example.ui.components.RoutePickerDialog(
+            choices = routeChoices,
+            selectedId = activeRouteId,
+            onSelect = onSelectRoute,
+            onDismiss = { showRoutePicker = false }
         )
     }
 

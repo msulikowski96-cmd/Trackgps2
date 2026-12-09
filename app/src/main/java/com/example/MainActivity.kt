@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -58,6 +60,7 @@ import com.example.ui.viewmodel.TrackerViewModel
 
 enum class MainTab {
     HOME,
+    ROUTES,
     GROUP,
     HISTORY,
     DRIVERS
@@ -162,6 +165,12 @@ fun MainAppContent(
     val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
     val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
     val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
+
+    // Baza adresów i trasa na dziś (wspólne dla ekranu głównego i zakładki Trasy)
+    val routesViewModel: com.example.ui.viewmodel.RoutesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val routeToday by routesViewModel.today.collectAsStateWithLifecycle()
+    val routeChoices by routesViewModel.choices.collectAsStateWithLifecycle()
+    val routePlan by routesViewModel.plan.collectAsStateWithLifecycle()
 
     // Permissions launcher
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -361,6 +370,20 @@ fun MainAppContent(
                     )
 
                     NavigationBarItem(
+                        selected = currentTab == MainTab.ROUTES,
+                        onClick = { currentTab = MainTab.ROUTES },
+                        icon = {
+                            Icon(
+                                imageVector = if (currentTab == MainTab.ROUTES) Icons.Filled.Route else Icons.Outlined.Route,
+                                contentDescription = "Trasy"
+                            )
+                        },
+                        label = { Text("Trasy") },
+                        modifier = Modifier.testTag("nav_routes"),
+                        colors = navItemColors
+                    )
+
+                    NavigationBarItem(
                         selected = currentTab == MainTab.GROUP,
                         onClick = { currentTab = MainTab.GROUP },
                         icon = {
@@ -454,8 +477,16 @@ fun MainAppContent(
                             },
                             onOpenExternalMap = { lat, lon, label ->
                                 com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
-                            }
+                            },
+                            routeToday = routeToday,
+                            routeChoices = routeChoices,
+                            activeRouteId = routePlan.activeGroupId,
+                            onSelectRoute = { routesViewModel.selectForToday(it) },
+                            onOpenRoutes = { currentTab = MainTab.ROUTES }
                         )
+                    }
+                    MainTab.ROUTES -> {
+                        com.example.ui.screens.RoutesScreen(viewModel = routesViewModel)
                     }
                     MainTab.GROUP -> {
                         val groupViewModel: com.example.ui.viewmodel.GroupViewModel =

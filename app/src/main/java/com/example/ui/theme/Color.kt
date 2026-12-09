@@ -208,6 +208,9 @@ object MapColors {
     val placeholder = Paper100
     val placeholderTerrain = Color(0xFFE6E2D3)
     val live = Green600
+    /** Punkt trasy na dziś już zaliczony; strefa zaliczenia wokół punktu. */
+    val routeStopVisited = Green600
+    val routeStopMissing = Stone400
 }
 
 /** Kategorie punktów na trasie – przygaszone, łatwe do odróżnienia (także na mapie). */
