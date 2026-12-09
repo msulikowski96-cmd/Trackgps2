@@ -606,6 +606,7 @@ class TrackingRepository(private val context: Context) {
     suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {
         dao.deleteTripsForSession(sessionId)
         dao.deletePlacesForSession(sessionId)
+        db.routeDao().deleteVisitsOfSession(sessionId)
         dao.deleteSessionById(sessionId)
     }
 

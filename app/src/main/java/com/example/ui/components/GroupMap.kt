@@ -408,7 +408,7 @@ fun GroupMap(
 }
 
 @Composable
-private fun MapRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+internal fun MapRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,

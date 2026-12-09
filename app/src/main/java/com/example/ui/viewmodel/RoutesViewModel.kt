@@ -1,0 +1,327 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.location.TripAndPlaceDetector
+import com.example.data.model.LiveTrackingState
+import com.example.data.model.RouteGroupEntity
+import com.example.data.model.RouteStopEntity
+import com.example.data.model.StopVisitEntity
+import com.example.data.routes.AddressFileReader
+import com.example.data.routes.AddressImport
+import com.example.data.routes.ImportedStop
+import com.example.data.routes.RoutePlan
+import com.example.data.routes.RoutePlanStore
+import com.example.data.routes.RouteRepository
+import com.example.service.LocationTrackingService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Trasa do wyboru (np. przed startem dnia). */
+data class RouteChoice(val id: Long, val name: String, val stopCount: Int)
+
+/** Postęp trasy wybranej na dziś. */
+data class RouteTodayState(
+    val groupId: Long,
+    val groupName: String,
+    val total: Int,
+    val visited: Int,
+    /** Punkty bez pozycji na mapie – nie zaliczą się same. */
+    val withoutPosition: Int,
+    val radiusMeters: Int,
+    val isTracking: Boolean,
+    val nextStopName: String? = null,
+    val nextStopDistanceMeters: Double? = null,
+    val lastVisitName: String? = null,
+    val lastVisitTime: Long? = null
+)
+
+/** Postęp wyszukiwania adresów na mapie. */
+data class GeocodeProgress(val done: Int, val total: Int, val found: Int)
+
+/** Podgląd importu przed zapisaniem. */
+data class ImportPreview(
+    val items: List<ImportedStop>,
+    /** Trasy podane w pliku → liczba adresów. */
+    val groupsInFile: Map<String, Int>,
+    val withCoordinates: Int
+) {
+    val withoutGroup: Int get() = items.count { it.group.isNullOrBlank() }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoutesViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application
+    private val repo = RouteRepository(application)
+
+    val liveState: StateFlow<LiveTrackingState> = LocationTrackingService.liveState
+
+    val groups: StateFlow<List<RouteGroupEntity>> =
+        repo.observeGroups().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val stops: StateFlow<List<RouteStopEntity>> =
+        repo.observeAllStops().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val plan: StateFlow<RoutePlan> = RoutePlanStore.plan(application)
+
+    private val trackingSessionId = liveState
+        .map { if (it.isTrackingActive) it.currentSessionId else null }
+        .distinctUntilChanged()
+
+    /** Punkty zaliczone w trwającym dniu. */
+    val todayVisits: StateFlow<List<StopVisitEntity>> = trackingSessionId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repo.observeVisits(id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val choices: StateFlow<List<RouteChoice>> = combine(groups, stops) { g, s ->
+        g.map { group -> RouteChoice(group.id, group.name, s.count { it.groupId == group.id }) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val today: StateFlow<RouteTodayState?> = combine(plan, groups, stops, todayVisits, liveState) { p, g, s, visits, live ->
+        val group = g.firstOrNull { it.id == p.activeGroupId } ?: return@combine null
+        val groupStops = s.filter { it.groupId == group.id }
+        val visitedIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
+        val remaining = groupStops.filter { it.id !in visitedIds && it.hasPosition }
+        val lat = live.currentLatitude
+        val lon = live.currentLongitude
+        val next = if (lat != null && lon != null && live.isTrackingActive) {
+            remaining.minByOrNull { TripAndPlaceDetector.calculateDistance(lat, lon, it.latitude!!, it.longitude!!) }
+        } else remaining.firstOrNull()
+        val lastVisit = visits.filter { it.groupId == group.id }.maxByOrNull { it.timestamp }
+        RouteTodayState(
+            groupId = group.id,
+            groupName = group.name,
+            total = groupStops.size,
+            visited = groupStops.count { it.id in visitedIds },
+            withoutPosition = groupStops.count { !it.hasPosition },
+            radiusMeters = p.radiusMeters,
+            isTracking = live.isTrackingActive,
+            nextStopName = next?.name,
+            nextStopDistanceMeters = if (next != null && lat != null && lon != null && live.isTrackingActive) {
+                TripAndPlaceDetector.calculateDistance(lat, lon, next.latitude!!, next.longitude!!)
+            } else null,
+            lastVisitName = lastVisit?.let { v -> groupStops.firstOrNull { it.id == v.stopId }?.name },
+            lastVisitTime = lastVisit?.timestamp
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _geocode = MutableStateFlow<GeocodeProgress?>(null)
+    val geocode: StateFlow<GeocodeProgress?> = _geocode.asStateFlow()
+    private var geocodeJob: Job? = null
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    init {
+        // Dokończenie wyszukiwania przerwanego zamknięciem aplikacji
+        viewModelScope.launch {
+            if (repo.pendingGeocodeCount() > 0) geocodeNow()
+        }
+    }
+
+    // --- Plan dnia ---
+
+    fun selectForToday(groupId: Long?) = RoutePlanStore.setActiveGroup(app, groupId)
+    fun setRadius(meters: Int) = RoutePlanStore.setRadius(app, meters)
+    fun setRequireStop(value: Boolean) = RoutePlanStore.setRequireStop(app, value)
+
+    // --- Import ---
+
+    fun preview(text: String): ImportPreview {
+        val items = AddressImport.parse(text)
+        return ImportPreview(
+            items = items,
+            groupsInFile = items.mapNotNull { it.group?.trim()?.takeIf(String::isNotBlank) }.groupingBy { it }.eachCount(),
+            withCoordinates = items.count { it.latitude != null && it.longitude != null }
+        )
+    }
+
+    /** Odczyt pliku (CSV, TXT, XLSX) wybranego w telefonie. */
+    fun readFile(uri: Uri, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Nie można otworzyć pliku")
+                    require(bytes.size <= 10 * 1024 * 1024) { "Plik jest za duży (maks. 10 MB)" }
+                    AddressFileReader.toText(bytes)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    /**
+     * Zapisuje adresy. Wiersze bez trasy idą do [targetGroupId] albo do nowej trasy [newGroupName];
+     * przy [splitInto] ≥ 2 nowa trasa jest po znalezieniu adresów dzielona według położenia.
+     */
+    fun import(preview: ImportPreview, targetGroupId: Long?, newGroupName: String?, splitInto: Int, onDone: (Long?) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = repo.importStops(preview.items, targetGroupId, newGroupName)
+            val touched = result.groupIds
+            val fallbackGroup = result.fallbackGroupId
+            _messages.tryEmit("Dodano ${preview.items.size} ${plural(preview.items.size, "adres", "adresy", "adresów")}")
+            val split = if (splitInto >= 2 && fallbackGroup != null) fallbackGroup to splitInto else null
+            geocodeNow(split)
+            onDone(touched.singleOrNull() ?: fallbackGroup)
+        }
+    }
+
+    /** Szuka na mapie adresów bez współrzędnych (najwyżej 1 adres na sekundę). */
+    fun geocodeNow(splitAfter: Pair<Long, Int>? = null) {
+        if (geocodeJob?.isActive == true) return
+        geocodeJob = viewModelScope.launch {
+            val total = repo.pendingGeocodeCount()
+            if (total > 0) {
+                _geocode.value = GeocodeProgress(0, total, 0)
+                repo.geocodePending { done, all, found -> _geocode.value = GeocodeProgress(done, all, found) }
+                val result = _geocode.value
+                _geocode.value = null
+                if (result != null) {
+                    val missing = result.total - result.found
+                    _messages.tryEmit(
+                        if (missing == 0) "Wszystkie adresy są na mapie"
+                        else "Nie znaleziono $missing ${plural(missing, "adresu", "adresów", "adresów")} – popraw je na liście"
+                    )
+                }
+            }
+            if (splitAfter != null) {
+                val ids = repo.splitGroup(splitAfter.first, splitAfter.second)
+                if (ids.size > 1) _messages.tryEmit("Podzielono na ${ids.size} trasy")
+            }
+        }
+    }
+
+    fun retryNotFound() {
+        viewModelScope.launch {
+            repo.retryFailedGeocodes()
+            geocodeNow()
+        }
+    }
+
+    // --- Trasy ---
+
+    fun createGroup(name: String, onCreated: (Long) -> Unit = {}) {
+        viewModelScope.launch { onCreated(repo.createGroup(name)) }
+    }
+
+    fun renameGroup(groupId: Long, name: String) {
+        viewModelScope.launch { repo.renameGroup(groupId, name) }
+    }
+
+    fun deleteGroup(groupId: Long) {
+        viewModelScope.launch { repo.deleteGroup(groupId) }
+    }
+
+    fun splitGroup(groupId: Long, parts: Int) {
+        viewModelScope.launch {
+            val ids = repo.splitGroup(groupId, parts)
+            _messages.tryEmit(if (ids.size > 1) "Podzielono na ${ids.size} trasy" else "Za mało punktów na mapie, żeby podzielić")
+        }
+    }
+
+    fun optimizeOrder(groupId: Long) {
+        viewModelScope.launch {
+            val live = liveState.value
+            repo.optimizeOrder(groupId, live.currentLatitude, live.currentLongitude)
+            _messages.tryEmit("Ułożono kolejność od najbliższego punktu")
+        }
+    }
+
+    // --- Punkty ---
+
+    fun updateStop(stop: RouteStopEntity, name: String, address: String, note: String?) {
+        viewModelScope.launch {
+            val addressChanged = address.trim() != stop.address
+            repo.updateStop(
+                stop.copy(
+                    name = name.trim().ifBlank { stop.name },
+                    address = address.trim().ifBlank { stop.address },
+                    note = note?.trim()?.ifBlank { null },
+                    latitude = if (addressChanged) null else stop.latitude,
+                    longitude = if (addressChanged) null else stop.longitude,
+                    geocodeFailed = false
+                )
+            )
+            if (addressChanged) geocodeNow()
+        }
+    }
+
+    /** Pozycja punktu = miejsce, w którym teraz stoi kierowca (np. wjazd na posesję). */
+    fun setStopToCurrentLocation(stopId: Long) {
+        val live = liveState.value
+        val lat = live.currentLatitude
+        val lon = live.currentLongitude
+        if (lat == null || lon == null || live.lastUpdateMillis == null) {
+            _messages.tryEmit("Brak pozycji GPS – włącz śledzenie i poczekaj na sygnał")
+            return
+        }
+        viewModelScope.launch {
+            repo.setStopPosition(stopId, lat, lon)
+            _messages.tryEmit("Zapisano pozycję punktu")
+        }
+    }
+
+    fun moveStop(stopId: Long, groupId: Long) {
+        viewModelScope.launch { repo.moveStop(stopId, groupId) }
+    }
+
+    fun deleteStop(stopId: Long) {
+        viewModelScope.launch { repo.deleteStop(stopId) }
+    }
+
+    fun addStop(groupId: Long, name: String, address: String) {
+        viewModelScope.launch {
+            repo.importStops(listOf(ImportedStop(name.ifBlank { address.substringBefore(',') }, address)), groupId, null)
+            geocodeNow()
+        }
+    }
+
+    /** Ręczne zaliczenie (albo cofnięcie) punktu w trwającym dniu. */
+    fun toggleVisit(stop: RouteStopEntity) {
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            _messages.tryEmit("Najpierw rozpocznij dzień")
+            return
+        }
+        viewModelScope.launch {
+            if (todayVisits.value.any { it.stopId == stop.id }) {
+                repo.removeVisit(stop.id, sessionId)
+            } else {
+                val lat = stop.latitude ?: live.currentLatitude ?: return@launch
+                val lon = stop.longitude ?: live.currentLongitude ?: return@launch
+                repo.recordVisit(stop, sessionId, lat, lon, 0.0, automatic = false)
+            }
+        }
+    }
+
+    private fun plural(n: Int, one: String, few: String, many: String): String {
+        val mod10 = n % 10
+        val mod100 = n % 100
+        return when {
+            n == 1 -> one
+            mod10 in 2..4 && mod100 !in 12..14 -> few
+            else -> many
+        }
+    }
+}

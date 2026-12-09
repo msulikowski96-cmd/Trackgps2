@@ -23,6 +23,17 @@ Każda osoba widzi pozostałe na mapie w swoim telefonie; pozycja jest wysyłana
 gdy śledzenie jest włączone. Udostępnianie można wyłączyć jednym przełącznikiem.
 Serwer: Supabase (schemat w `supabase/migrations/`).
 
+## Trasy – baza adresów
+
+- Import listy adresów: wklejony tekst albo plik Excel (XLSX), CSV lub TXT. Rozpoznawane kolumny to
+  Nazwa, Adres (albo Ulica, Kod, Miasto), Trasa, Lat i Lon. W tekście wiersz „Trasa 2:” zaczyna nową trasę.
+- Adresy są wyszukiwane na mapie przez Nominatim (najwyżej 1 na sekundę). Nieznaleziony adres można poprawić
+  albo ustawić jego pozycję „w mojej pozycji”.
+- Trasy można podzielić automatycznie według położenia i ułożyć w nich kolejność od najbliższego punktu.
+- Przed startem dnia wybierasz trasę. Gdy podjedziesz pod punkt (domyślnie ±20 m, do wyboru 15–50 m), usługa GPS
+  zapisze go w historii dnia i pokaże powiadomienie. Punkt leżący między dwoma odczytami GPS też się liczy.
+- Tabele `route_groups`, `route_stops` i `stop_visits` są w bazie od wersji 3 (`MIGRATION_2_3`).
+
 ## Wygląd
 
 - Własny motyw (grafit, ciepła biel i pomarańczowy akcent) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
