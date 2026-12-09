@@ -91,8 +91,11 @@ class LocationTrackingService : Service() {
     private var lastLocation: Location? = null
     private var stationaryAnchor: Location? = null
     private var isStationaryState: Boolean = true
-    private var stationaryCounterSeconds = 0
+    /** Sekundy postoju (bez odczytów jazdy) – po minucie rzadszy GPS, żeby oszczędzać baterię. */
+    private var stationarySeconds = 0
     private var currentIntervalMs = 4000L
+    private val motion = MotionTracker()
+    private var lastFixReceivedAt = 0L
     private var simBearing = 45.0
 
     private var liveGeocodeJob: Job? = null
@@ -188,7 +191,8 @@ class LocationTrackingService : Service() {
         isPaused = false
         persistPaused(this, false)
         stationaryAnchor = lastLocation
-        stationaryCounterSeconds = 0
+        stationarySeconds = 0
+        motion.clearDisplay()
         _liveState.update {
             it.copy(
                 isPaused = false,
@@ -418,9 +422,18 @@ class LocationTrackingService : Service() {
                     )
                 }
 
-                // Battery saver heuristic check: if stationary for > 60 seconds, back off interval
-                stationaryCounterSeconds++
-                if (stationaryCounterSeconds >= 60 && currentIntervalMs < 15000L) {
+                val now = System.currentTimeMillis()
+                val gpsSilent = lastFixReceivedAt > 0 && now - lastFixReceivedAt >= MotionTracker.STALE_FIX_MS
+
+                // W jeździe GPS przestał wysyłać odczyty (auto stoi, np. na światłach) – licznik pokazuje 0
+                if (!isPaused && !isStationaryState && gpsSilent && _liveState.value.currentSpeedKmh > 0.0) {
+                    motion.clearDisplay()
+                    _liveState.update { it.copy(currentSpeedKmh = 0.0) }
+                }
+
+                // Oszczędzanie baterii: po minucie postoju rzadszy GPS (wraca do 4 s po ruszeniu)
+                if (isPaused || isStationaryState || gpsSilent) stationarySeconds++ else stationarySeconds = 0
+                if (stationarySeconds >= 60 && currentIntervalMs < 15000L) {
                     requestGpsUpdates(intervalMs = 15000L)
                 }
             }
@@ -500,7 +513,21 @@ class LocationTrackingService : Service() {
             return
         }
 
-        val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).toDouble() else 0.0
+        lastFixReceivedAt = now
+        val fix = MotionTracker.Fix(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            timeMillis = if (location.time > 0) location.time else now,
+            reportedSpeedKmh = if (location.hasSpeed()) location.speed * 3.6 else null,
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+        )
+        val speedKmh = motion.speedOf(fix)
+
+        // Jazda po postoju: wracamy do częstych odczytów GPS
+        if (speedKmh >= 5.0 && currentIntervalMs > 4000L) {
+            stationarySeconds = 0
+            requestGpsUpdates(intervalMs = 4000L)
+        }
 
         // 2. Obsługa kotwicy postojowej (Stationary Anchor / Deadband Filter):
         val anchor = stationaryAnchor
@@ -535,22 +562,18 @@ class LocationTrackingService : Service() {
                     isStationaryState = false
                     stationaryAnchor = null
                     lastLocation = location
-                    stationaryCounterSeconds = 0
+                    stationarySeconds = 0
+                    motion.startMoving(fix.timeMillis)
+                    if (currentIntervalMs > 4000L) requestGpsUpdates(intervalMs = 4000L)
                 } else {
                     // Niejednoznaczny szum na granicy – ignoruj
                     return
                 }
             } else {
-                // Aktualnie w ruchu: sprawdź czy użytkownik się zatrzymał
-                if (speedKmh < 1.5) {
-                    stationaryCounterSeconds += 4
-                    if (stationaryCounterSeconds >= 12) {
-                        isStationaryState = true
-                        stationaryAnchor = location
-                        stationaryCounterSeconds = 0
-                    }
-                } else {
-                    stationaryCounterSeconds = 0
+                // Aktualnie w ruchu: postój dopiero, gdy przez 15 s nie było ani jednego szybszego odczytu
+                if (motion.isStopConfirmed(fix, speedKmh)) {
+                    isStationaryState = true
+                    stationaryAnchor = location
                 }
             }
         }
@@ -577,6 +600,7 @@ class LocationTrackingService : Service() {
             }
         }
         lastLocation = location
+        val shownSpeedKmh = if (isStationaryState) 0.0 else motion.displaySpeed(speedKmh)
 
         serviceScope.launch {
             val point = repository.recordLocationPoint(
@@ -600,7 +624,7 @@ class LocationTrackingService : Service() {
                     currentLatitude = location.latitude,
                     currentLongitude = location.longitude,
                     currentAccuracy = location.accuracy,
-                    currentSpeedKmh = if (isStationaryState) 0.0 else speedKmh,
+                    currentSpeedKmh = shownSpeedKmh,
                     currentBearing = location.bearing,
                     currentAltitude = if (location.hasAltitude()) location.altitude else null,
                     totalDistanceMeters = current.totalDistanceMeters + distanceDelta,
