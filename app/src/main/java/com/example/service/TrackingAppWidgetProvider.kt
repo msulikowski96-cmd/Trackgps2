@@ -6,6 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import com.example.MainActivity
@@ -17,6 +23,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/**
+ * Widget na ekranie głównym: status dnia, dystans, czas (tyka sam – Chronometer) i prędkość,
+ * przyciski START/STOP, pauza i punkt na trasie. Domyślnie 4×2, po zmniejszeniu układ kompaktowy 4×1.
+ */
 class TrackingAppWidgetProvider : AppWidgetProvider() {
 
     companion object {
@@ -24,7 +34,22 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
         const val ACTION_WIDGET_PAUSE_RESUME = "com.example.action.WIDGET_PAUSE_RESUME"
         const val ACTION_WIDGET_CHECKPOINT = "com.example.action.WIDGET_CHECKPOINT"
 
+        /** Poniżej tej wysokości (dp) widget ma układ kompaktowy. */
+        private const val COMPACT_MAX_HEIGHT_DP = 100
+
+        /** Poniżej tej szerokości (dp) prędkość przechodzi z osobnej kolumny do statusu. */
+        private const val NARROW_MAX_WIDTH_DP = 290
+
+        private val pl = Locale("pl", "PL")
+
+        /** Ostatnio pokazany stan – widget odświeżamy tylko, gdy coś widocznego się zmieni. */
+        @Volatile
+        private var lastKey: String? = null
+
         fun updateAllWidgets(context: Context, state: LiveTrackingState) {
+            val key = displayKey(state)
+            if (key == lastKey) return
+            lastKey = key
             val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
             val widgetComponent = ComponentName(context, TrackingAppWidgetProvider::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(widgetComponent) ?: return
@@ -33,103 +58,164 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /**
+         * To, co widać na widgecie (czas tyka sam, więc nie jest częścią klucza – poza zmianą pauzy,
+         * po której trzeba przeliczyć początek odliczania).
+         */
+        internal fun displayKey(s: LiveTrackingState): String =
+            "${s.isTrackingActive}|${s.isPaused}|${(s.totalDistanceMeters / 100).toLong()}|${s.currentSpeedKmh.toInt()}|${s.startTimeMillis}"
+
         fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             state: LiveTrackingState = LocationTrackingService.liveState.value
         ) {
-            val views = RemoteViews(context.packageName, R.layout.tracking_widget_layout)
-
-            // Open app on info click
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            val options = try {
+                appWidgetManager.getAppWidgetOptions(appWidgetId)
+            } catch (_: Exception) {
+                null
             }
-            val openAppPendingIntent = PendingIntent.getActivity(
-                context,
-                100,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_info_container, openAppPendingIntent)
-
-            // Start / Stop Button PendingIntent
-            val startStopIntent = Intent(context, TrackingAppWidgetProvider::class.java).apply {
-                action = ACTION_WIDGET_START_STOP
-            }
-            val startStopPendingIntent = PendingIntent.getBroadcast(
-                context,
-                101,
-                startStopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_btn_start_stop, startStopPendingIntent)
-
-            // Pause / Resume Button PendingIntent
-            val pauseIntent = Intent(context, TrackingAppWidgetProvider::class.java).apply {
-                action = ACTION_WIDGET_PAUSE_RESUME
-            }
-            val pausePendingIntent = PendingIntent.getBroadcast(
-                context,
-                102,
-                pauseIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_btn_pause, pausePendingIntent)
-
-            // Checkpoint Button PendingIntent
-            val checkpointIntent = Intent(context, TrackingAppWidgetProvider::class.java).apply {
-                action = ACTION_WIDGET_CHECKPOINT
-            }
-            val checkpointPendingIntent = PendingIntent.getBroadcast(
-                context,
-                103,
-                checkpointIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_btn_checkpoint, checkpointPendingIntent)
-
-            // Format texts based on state
-            val distKm = state.totalDistanceMeters / 1000.0
-            val seconds = (state.trackingDurationMillis / 1000) % 60
-            val minutes = (state.trackingDurationMillis / (1000 * 60)) % 60
-            val hours = state.trackingDurationMillis / (1000 * 60 * 60)
-            val timeStr = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
-            val distStr = String.format(Locale.getDefault(), "%.2f km", distKm)
-            val speedStr = String.format(Locale.getDefault(), "%.0f km/h", state.currentSpeedKmh)
-
-            if (state.isTrackingActive) {
-                if (state.isPaused) {
-                    views.setTextViewText(R.id.widget_status_text, "TRASA WSTRZYMANA (PAUZA)")
-                    views.setTextColor(R.id.widget_status_text, android.graphics.Color.parseColor("#F59E0B"))
-                    views.setImageViewResource(R.id.widget_btn_pause, android.R.drawable.ic_media_play)
-                } else {
-                    views.setTextViewText(R.id.widget_status_text, "ŚLEDZENIE AKTYWNE")
-                    views.setTextColor(R.id.widget_status_text, android.graphics.Color.parseColor("#10B981"))
-                    views.setImageViewResource(R.id.widget_btn_pause, android.R.drawable.ic_media_pause)
-                }
-                views.setTextViewText(R.id.widget_metrics_text, "$distStr • $speedStr")
-                views.setTextViewText(R.id.widget_time_text, "Czas: $timeStr")
-                views.setImageViewResource(R.id.widget_btn_start_stop, android.R.drawable.ic_media_pause)
-                views.setInt(R.id.widget_btn_start_stop, "setBackgroundResource", R.drawable.widget_button_red)
-            } else {
-                views.setTextViewText(R.id.widget_status_text, "ŚLEDZENIE ZATRZYMANE")
-                views.setTextColor(R.id.widget_status_text, android.graphics.Color.parseColor("#94A3B8"))
-                views.setTextViewText(R.id.widget_metrics_text, "Gotowy do startu")
-                views.setTextViewText(R.id.widget_time_text, "Dotknij START, aby rejestrować")
-                views.setImageViewResource(R.id.widget_btn_start_stop, android.R.drawable.ic_media_play)
-                views.setInt(R.id.widget_btn_start_stop, "setBackgroundResource", R.drawable.widget_button_green)
-                views.setImageViewResource(R.id.widget_btn_pause, android.R.drawable.ic_media_pause)
-            }
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, state, isCompact(options), isNarrow(options)))
         }
+
+        internal fun isNarrow(options: Bundle?): Boolean {
+            val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            return minWidth in 1 until NARROW_MAX_WIDTH_DP
+        }
+
+        internal fun isCompact(options: Bundle?): Boolean {
+            val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            return minHeight in 1 until COMPACT_MAX_HEIGHT_DP
+        }
+
+        /** Buduje wygląd widgetu dla danego stanu (osobno do testów). */
+        internal fun buildViews(context: Context, state: LiveTrackingState, compact: Boolean, narrow: Boolean = false): RemoteViews {
+            val views = RemoteViews(
+                context.packageName,
+                if (compact) R.layout.tracking_widget_compact else R.layout.tracking_widget_layout
+            )
+            bindActions(context, views, compact)
+
+            val active = state.isTrackingActive
+            val paused = active && state.isPaused
+
+            // Status
+            views.setImageViewResource(
+                R.id.widget_status_dot,
+                when {
+                    paused -> R.drawable.widget_dot_paused
+                    active -> R.drawable.widget_dot_active
+                    else -> R.drawable.widget_dot_idle
+                }
+            )
+            val status = when {
+                paused -> "PAUZA"
+                active -> "W TRASIE"
+                else -> "ZATRZYMANE"
+            }
+            views.setTextViewText(
+                R.id.widget_status_text,
+                if ((compact || narrow) && active && !paused) "$status · ${speedText(state)}" else status
+            )
+
+            // Czas: Chronometer tyka sam w launcherze, bez odświeżania widgetu co sekundę
+            val base = SystemClock.elapsedRealtime() - state.trackingDurationMillis.coerceAtLeast(0)
+            views.setChronometer(R.id.widget_time, base, null, active && !paused)
+
+            // Przycisk START / STOP
+            views.setInt(
+                R.id.widget_btn_start_stop, "setBackgroundResource",
+                if (active) R.drawable.widget_button_stop else R.drawable.widget_button_start
+            )
+            views.setImageViewResource(
+                R.id.widget_start_stop_icon,
+                if (active) R.drawable.ic_widget_stop else R.drawable.ic_widget_play
+            )
+
+            // Pauza tylko w trakcie trasy
+            views.setViewVisibility(R.id.widget_btn_pause, if (active) View.VISIBLE else View.GONE)
+            views.setImageViewResource(
+                R.id.widget_pause_icon,
+                if (paused) R.drawable.ic_widget_play else R.drawable.ic_widget_pause
+            )
+
+            if (compact) {
+                views.setTextViewText(R.id.widget_distance, if (active) distanceText(state) else "Gotowy do drogi")
+                views.setViewVisibility(R.id.widget_time, if (active) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.widget_time_separator, if (active) View.VISIBLE else View.GONE)
+            } else {
+                views.setTextViewText(R.id.widget_start_stop_label, if (active) "STOP" else "START")
+                views.setViewVisibility(R.id.widget_stats, if (active) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.widget_idle, if (active) View.GONE else View.VISIBLE)
+                views.setTextViewText(R.id.widget_distance, distanceText(state))
+                views.setTextViewText(R.id.widget_speed, speedText(state))
+                views.setViewVisibility(R.id.widget_speed_column, if (narrow) View.GONE else View.VISIBLE)
+            }
+            return views
+        }
+
+        /** „64,3 km” – jednostka mniejsza od liczby. */
+        private fun distanceText(state: LiveTrackingState): CharSequence {
+            val km = state.totalDistanceMeters / 1000.0
+            val number = if (km >= 100) String.format(pl, "%.0f", km) else String.format(pl, "%.1f", km)
+            return withUnit(number, "km")
+        }
+
+        private fun speedText(state: LiveTrackingState): CharSequence =
+            withUnit(String.format(pl, "%.0f", state.currentSpeedKmh.coerceAtLeast(0.0)), "km/h")
+
+        private fun withUnit(number: String, unit: String): CharSequence {
+            val sb = SpannableStringBuilder(number).append(' ')
+            val start = sb.length
+            sb.append(unit)
+            sb.setSpan(RelativeSizeSpan(0.6f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return sb
+        }
+
+        private fun bindActions(context: Context, views: RemoteViews, compact: Boolean) {
+            val openApp = PendingIntent.getActivity(
+                context, 100,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_header, openApp)
+            if (!compact) {
+                views.setOnClickPendingIntent(R.id.widget_stats, openApp)
+                views.setOnClickPendingIntent(R.id.widget_idle, openApp)
+                views.setOnClickPendingIntent(R.id.widget_btn_checkpoint, broadcast(context, ACTION_WIDGET_CHECKPOINT, 103))
+            }
+            views.setOnClickPendingIntent(R.id.widget_btn_start_stop, broadcast(context, ACTION_WIDGET_START_STOP, 101))
+            views.setOnClickPendingIntent(R.id.widget_btn_pause, broadcast(context, ACTION_WIDGET_PAUSE_RESUME, 102))
+        }
+
+        private fun broadcast(context: Context, action: String, requestCode: Int): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, TrackingAppWidgetProvider::class.java).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    /** Zmiana rozmiaru widgetu – przełączenie między układem 4×2 i kompaktowym. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        appWidgetManager.updateAppWidget(
+            appWidgetId,
+            buildViews(context, LocationTrackingService.liveState.value, isCompact(newOptions), isNarrow(newOptions))
+        )
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -139,10 +225,10 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
                 val state = LocationTrackingService.liveState.value
                 if (state.isTrackingActive) {
                     TrackingServiceController.stopService(context)
-                    Toast.makeText(context, "Zakończono rejestrowanie trasy", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Zakończono dzień", Toast.LENGTH_SHORT).show()
                 } else {
                     TrackingServiceController.startService(context)
-                    Toast.makeText(context, "Rozpoczęto rejestrowanie trasy", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Rozpoczęto dzień", Toast.LENGTH_SHORT).show()
                 }
             }
             ACTION_WIDGET_PAUSE_RESUME -> {
@@ -150,13 +236,13 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
                 if (state.isTrackingActive) {
                     if (state.isPaused) {
                         TrackingServiceController.resumeService(context)
-                        Toast.makeText(context, "Wznowiono rejestrowanie trasy", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Wznowiono zapis trasy", Toast.LENGTH_SHORT).show()
                     } else {
                         TrackingServiceController.pauseService(context)
-                        Toast.makeText(context, "Wstrzymano trasę (Pauza)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Pauza", Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    Toast.makeText(context, "Najpierw uruchom trasę", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Najpierw zacznij dzień", Toast.LENGTH_SHORT).show()
                 }
             }
             ACTION_WIDGET_CHECKPOINT -> {
@@ -179,7 +265,7 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
                         isPausedStop = state.isPaused
                     )
                 }
-                Toast.makeText(context, "📍 Zapisano punkt na trasie!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "📍 Zapisano punkt na trasie", Toast.LENGTH_SHORT).show()
             }
         }
     }

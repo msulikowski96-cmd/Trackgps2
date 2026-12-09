@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Domyślnie 4×2; można zmniejszyć do 4×1 (wtedy układ kompaktowy) albo powiększyć. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp"
-    android:minHeight="70dp"
-    android:targetCellWidth="4"
-    android:targetCellHeight="1"
-    android:updatePeriodMillis="1800000"
+    android:description="@string/widget_description"
     android:initialLayout="@layout/tracking_widget_layout"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/tracking_widget_layout"
     android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen"
-    android:description="@string/app_name" />
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
