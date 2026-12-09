@@ -4,4 +4,17 @@
     <color name="brand_primary">#FF4F46E5</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Widget na ekranie głównym – kolory z palety motywu (ui/theme/Color.kt) -->
+    <color name="widget_bg_start">#FF1E1B4B</color>       <!-- Indigo950 -->
+    <color name="widget_bg_center">#FF3730A3</color>      <!-- Indigo800 -->
+    <color name="widget_bg_end">#FF4F46E5</color>         <!-- Indigo600 -->
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_text_muted">#FFC7D2FE</color>     <!-- Indigo200 -->
+    <color name="widget_glass">#29FFFFFF</color>
+    <color name="widget_glass_stroke">#33FFFFFF</color>
+    <color name="widget_success">#FF10B981</color>        <!-- Emerald500 -->
+    <color name="widget_start">#FF059669</color>          <!-- Emerald600 -->
+    <color name="widget_stop">#FFDC2626</color>           <!-- Red600 -->
+    <color name="widget_paused">#FFFBBF24</color>         <!-- Amber400 -->
+    <color name="widget_idle">#FF94A0B8</color>           <!-- Ink400 -->
 </resources>
