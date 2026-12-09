@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -14,9 +13,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.example.MainActivity
@@ -52,6 +49,51 @@ class FloatingBarService : Service() {
         fun stop(context: Context) {
             val intent = Intent(context, FloatingBarService::class.java)
             context.stopService(intent)
+        }
+
+        private val pl = Locale("pl", "PL")
+
+        /** Wypełnia widok paska stanem śledzenia (osobno, żeby dało się go podejrzeć w testach). */
+        internal fun bindState(root: View, state: com.example.data.model.LiveTrackingState) {
+            val active = state.isTrackingActive
+            val paused = active && state.isPaused
+
+            val speed = String.format(pl, "%.0f", state.currentSpeedKmh.coerceAtLeast(0.0))
+            root.findViewById<TextView>(R.id.floating_tv_speed)?.text = speed
+            root.findViewById<TextView>(R.id.floating_bubble_speed)?.text = speed
+
+            val km = state.totalDistanceMeters / 1000.0
+            val dist = if (km >= 100) String.format(pl, "%.0f km", km) else String.format(pl, "%.1f km", km)
+            val totalSec = state.trackingDurationMillis / 1000
+            val time = String.format(pl, "%d:%02d:%02d", totalSec / 3600, (totalSec / 60) % 60, totalSec % 60)
+            root.findViewById<TextView>(R.id.floating_tv_distance)?.text = dist
+            root.findViewById<TextView>(R.id.floating_tv_time)?.text = time
+
+            root.findViewById<TextView>(R.id.floating_tv_status)?.text = when {
+                paused -> "PAUZA"
+                active -> "W TRASIE"
+                else -> "GOTOWY"
+            }
+            val dot = when {
+                paused -> R.drawable.widget_dot_paused
+                active -> R.drawable.widget_dot_active
+                else -> R.drawable.widget_dot_idle
+            }
+            root.findViewById<ImageView>(R.id.floating_status_dot)?.setImageResource(dot)
+            root.findViewById<ImageView>(R.id.floating_bubble_dot)?.setImageResource(dot)
+
+            // W trasie: pauza (przezroczysty); w pauzie albo bez dnia: zielony „start/wznów”
+            root.findViewById<View>(R.id.floating_btn_pause)?.setBackgroundResource(
+                if (active && !paused) R.drawable.widget_button_glass else R.drawable.widget_button_start
+            )
+            root.findViewById<ImageView>(R.id.floating_pause_icon)?.setImageResource(
+                if (active && !paused) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+            )
+            root.findViewById<View>(R.id.floating_btn_pause)?.contentDescription = when {
+                paused -> "Wznów trasę"
+                active -> "Pauza"
+                else -> "Zacznij dzień"
+            }
         }
     }
 
@@ -109,13 +151,13 @@ class FloatingBarService : Service() {
         }
 
         val root = floatingView?.findViewById<View>(R.id.floating_root) ?: return
-        val expandedBar = floatingView?.findViewById<LinearLayout>(R.id.floating_expanded_bar)
-        val collapsedBubble = floatingView?.findViewById<LinearLayout>(R.id.floating_collapsed_bubble)
+        val expandedBar = floatingView?.findViewById<View>(R.id.floating_expanded_bar)
+        val collapsedBubble = floatingView?.findViewById<View>(R.id.floating_collapsed_bubble)
 
-        val btnPause = floatingView?.findViewById<ImageButton>(R.id.floating_btn_pause)
-        val btnCheckpoint = floatingView?.findViewById<ImageButton>(R.id.floating_btn_checkpoint)
-        val btnOpenApp = floatingView?.findViewById<ImageButton>(R.id.floating_btn_open_app)
-        val btnClose = floatingView?.findViewById<ImageButton>(R.id.floating_btn_close)
+        val btnPause = floatingView?.findViewById<View>(R.id.floating_btn_pause)
+        val btnCheckpoint = floatingView?.findViewById<View>(R.id.floating_btn_checkpoint)
+        val btnOpenApp = floatingView?.findViewById<View>(R.id.floating_btn_open_app)
+        val btnClose = floatingView?.findViewById<View>(R.id.floating_btn_close)
         val infoClickable = floatingView?.findViewById<View>(R.id.floating_info_clickable)
 
         // Obsługa przeciągania palcem po ekranie (Drag and Drop)
@@ -173,14 +215,14 @@ class FloatingBarService : Service() {
             if (state.isTrackingActive) {
                 if (state.isPaused) {
                     TrackingServiceController.resumeService(applicationContext)
-                    Toast.makeText(this, "▶ Trasa wznowiona", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Wznowiono zapis trasy", Toast.LENGTH_SHORT).show()
                 } else {
                     TrackingServiceController.pauseService(applicationContext)
-                    Toast.makeText(this, "⏸ Trasa wstrzymana (Pauza)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Pauza", Toast.LENGTH_SHORT).show()
                 }
             } else {
                 TrackingServiceController.startService(applicationContext)
-                Toast.makeText(this, "▶ Rozpoczęto rejestrowanie trasy", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Rozpoczęto dzień", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -204,7 +246,7 @@ class FloatingBarService : Service() {
                     isPausedStop = state.isPaused
                 )
             }
-            Toast.makeText(this, "📍 Zapisano punkt na trasie!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "📍 Zapisano punkt na trasie", Toast.LENGTH_SHORT).show()
         }
 
         // Przycisk Otwórz pełną aplikację
@@ -227,7 +269,7 @@ class FloatingBarService : Service() {
         }
     }
 
-    private fun toggleCollapseState(expandedBar: LinearLayout?, collapsedBubble: LinearLayout?) {
+    private fun toggleCollapseState(expandedBar: View?, collapsedBubble: View?) {
         isCollapsed = !isCollapsed
         if (isCollapsed) {
             expandedBar?.visibility = View.GONE
@@ -249,43 +291,7 @@ class FloatingBarService : Service() {
 
     private fun updateViewWithState(state: com.example.data.model.LiveTrackingState) {
         val root = floatingView ?: return
-
-        val tvSpeed = root.findViewById<TextView>(R.id.floating_tv_speed) ?: return
-        val tvStatus = root.findViewById<TextView>(R.id.floating_tv_status) ?: return
-        val tvDetails = root.findViewById<TextView>(R.id.floating_tv_details) ?: return
-        val btnPause = root.findViewById<ImageButton>(R.id.floating_btn_pause) ?: return
-        val bubbleSpeed = root.findViewById<TextView>(R.id.floating_bubble_speed) ?: return
-
-        val distKm = state.totalDistanceMeters / 1000.0
-        val seconds = (state.trackingDurationMillis / 1000) % 60
-        val minutes = (state.trackingDurationMillis / (1000 * 60)) % 60
-        val hours = state.trackingDurationMillis / (1000 * 60 * 60)
-        val timeFormatted = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
-        val distFormatted = String.format(Locale.getDefault(), "%.1f km", distKm)
-        val speedVal = String.format(Locale.getDefault(), "%.0f", state.currentSpeedKmh)
-
-        tvSpeed.text = "$speedVal km/h"
-        bubbleSpeed.text = speedVal
-        tvDetails.text = "$distFormatted • $timeFormatted"
-
-        if (state.isTrackingActive) {
-            if (state.isPaused) {
-                tvStatus.text = "PAUZA"
-                tvStatus.setBackgroundResource(R.drawable.widget_button_amber)
-                btnPause.setImageResource(android.R.drawable.ic_media_play)
-                btnPause.setBackgroundResource(R.drawable.widget_button_green)
-            } else {
-                tvStatus.text = "JAZDA"
-                tvStatus.setBackgroundResource(R.drawable.floating_badge_status)
-                btnPause.setImageResource(android.R.drawable.ic_media_pause)
-                btnPause.setBackgroundResource(R.drawable.widget_button_amber)
-            }
-        } else {
-            tvStatus.text = "STOP"
-            tvStatus.setBackgroundColor(Color.parseColor("#64748B"))
-            btnPause.setImageResource(android.R.drawable.ic_media_play)
-            btnPause.setBackgroundResource(R.drawable.widget_button_green)
-        }
+        bindState(root, state)
     }
 
     override fun onDestroy() {
