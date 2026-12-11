@@ -341,6 +341,19 @@ fun DayDetailScreen(
                 }
             }
 
+            // Ruch i aktywność: oś dnia, najdłuższy przejazd i postój, prędkości
+            item {
+                com.example.ui.components.DayMovementSummaryCard(
+                    liveState = com.example.data.model.LiveTrackingState(),
+                    recentPoints = points,
+                    todayTrips = trips,
+                    todayPlaces = places,
+                    session = session,
+                    title = "Ruch i aktywność",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
             // Licznik kilometrów
             item {
                 OdometerSummaryCard(

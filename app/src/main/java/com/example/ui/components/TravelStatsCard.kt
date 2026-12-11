@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DirectionsBike
@@ -18,9 +21,11 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,8 +60,9 @@ import java.time.LocalDate
 import java.util.Locale
 
 /**
- * Statystyki tygodnia / miesiąca: dystans (z porównaniem do poprzedniego okresu), czas w ruchu,
- * aktywne dni, wykres kilometrów dzień po dniu, środki transportu i najczęstsze miejsca.
+ * Statystyki tygodnia / miesiąca / roku: dystans (z porównaniem do poprzedniego okresu), czas w ruchu,
+ * aktywne dni, średnie, prędkość, postoje, wykres kilometrów, pora dnia, dni tygodnia,
+ * styl jazdy, koszt paliwa, środki transportu i najczęstsze miejsca.
  *
  * [loadTripsAndPlaces] pobiera przejazdy i miejsca dla podanych dni (null = tylko dane z dni).
  */
@@ -114,15 +120,15 @@ fun TravelStatsCard(
     AppCard(modifier = modifier.testTag("travel_stats_card")) {
         CardHeader(
             title = "Statystyki",
-            subtitle = "Dystans, czas w ruchu i miejsca",
+            subtitle = "Dystans, czas, pory dnia i miejsca",
             icon = Icons.Default.Insights,
             iconTint = appColors.info
         )
         Spacer(Modifier.height(10.dp))
 
-        // Tydzień / miesiąc
+        // Tydzień / miesiąc / rok
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(StatsPeriod.WEEK to "Tydzień", StatsPeriod.MONTH to "Miesiąc").forEach { (p, label) ->
+            listOf(StatsPeriod.WEEK to "Tydzień", StatsPeriod.MONTH to "Miesiąc", StatsPeriod.YEAR to "Rok").forEach { (p, label) ->
                 FilterChip(
                     selected = period == p,
                     onClick = { period = p; offset = 0 },
@@ -150,15 +156,18 @@ fun TravelStatsCard(
             }
         }
 
-        // Najważniejsze liczby
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Najważniejsze liczby (kafelki równej wysokości, także gdy któryś nie ma opisu)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+        ) {
             StatTile(
                 label = "Dystans",
                 value = "${km(stats.totalKm)} km",
                 icon = Icons.Default.Route,
                 accent = MaterialTheme.colorScheme.primary,
                 caption = changeCaption(stats),
-                modifier = Modifier.weight(1.15f)
+                modifier = Modifier.weight(1.05f).fillMaxHeight()
             )
             StatTile(
                 label = "W ruchu",
@@ -166,26 +175,84 @@ fun TravelStatsCard(
                 icon = Icons.Default.Schedule,
                 accent = appColors.info,
                 caption = "${stats.tripCount} ${tripsLabel(stats.tripCount)}",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1.1f).fillMaxHeight()
             )
             StatTile(
                 label = "Dni",
                 value = "${stats.activeDays}",
                 icon = Icons.Default.Today,
                 accent = appColors.success,
-                caption = "z ${stats.days.size}",
-                modifier = Modifier.weight(0.75f)
+                caption = "z ${totalDays(stats, today)}",
+                modifier = Modifier.weight(0.7f).fillMaxHeight()
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.testTag("stats_more_tiles")) {
+            MiniStat(
+                label = "Na dzień",
+                value = "${km(stats.avgKmPerActiveDay)} km",
+                caption = "średnio",
+                icon = Icons.Default.CalendarMonth,
+                accent = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            MiniStat(
+                label = "Prędkość",
+                value = String.format(plLocale, "%.0f km/h", stats.avgMovingKmh),
+                caption = if (stats.maxSpeedKmh > 0) String.format(plLocale, "maks. %.0f", stats.maxSpeedKmh) else "średnia",
+                icon = Icons.Default.Speed,
+                accent = appColors.warning,
+                modifier = Modifier.weight(1f)
+            )
+            MiniStat(
+                label = "Postoje",
+                value = shortDuration(stats.stopMillis),
+                caption = "${stats.placeVisits} ${visitsLabel(stats.placeVisits)}",
+                icon = Icons.Default.PauseCircle,
+                accent = appColors.place,
+                modifier = Modifier.weight(1f)
             )
         }
 
         Spacer(Modifier.height(14.dp))
         DailyKmChart(stats = stats, selected = selectedDay, onSelect = { selectedDay = it })
 
+        stats.longestTrip?.let { t ->
+            Spacer(Modifier.height(8.dp))
+            FactRow(
+                icon = modeIcon(t.mode),
+                tint = modeColor(t.mode),
+                label = "Najdłuższy przejazd",
+                detail = listOfNotNull(t.date?.let { dayName(it) }, durationText(t.millis)).joinToString(" · "),
+                value = kmText(t.km),
+                modifier = Modifier.testTag("stats_longest_trip")
+            )
+        }
+
+        // Kiedy jesteś w ruchu: rozkład godzinowy
+        if (stats.tripCount > 0) {
+            SectionDivider()
+            StatsSectionLabel(
+                "Pora dnia",
+                trailing = if (stats.typicalStartMinute != null && stats.typicalEndMinute != null)
+                    "zwykle ${clockFromMinutes(stats.typicalStartMinute)} – ${clockFromMinutes(stats.typicalEndMinute)}"
+                else null
+            )
+            Spacer(Modifier.height(6.dp))
+            HourlyActivityChart(minutes = stats.hourlyMinutes, perDayDivisor = stats.activeDays)
+        }
+
+        // Dni tygodnia (w miesiącu i roku)
+        if (stats.period != StatsPeriod.WEEK && stats.activeDays > 0) {
+            SectionDivider()
+            StatsSectionLabel("Dni tygodnia", trailing = "średnio km")
+            Spacer(Modifier.height(8.dp))
+            WeekdayBars(stats.weekdayAvgKm)
+        }
+
         // Styl jazdy w tym okresie
         drivingScore?.let { ds ->
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
-            Spacer(Modifier.height(10.dp))
+            SectionDivider()
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("stats_driving_score")) {
                 ScoreRing(ds.score, size = 52.dp, stroke = 6.dp)
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
@@ -200,9 +267,7 @@ fun TravelStatsCard(
         }
 
         // Koszt paliwa
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
-        Spacer(Modifier.height(8.dp))
+        SectionDivider()
         val fuelSettings = fuel
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("stats_fuel")) {
             Icon(Icons.Default.LocalGasStation, contentDescription = null, tint = appColors.warning, modifier = Modifier.size(22.dp))
@@ -214,12 +279,12 @@ fun TravelStatsCard(
                 } else {
                     val c = com.example.data.stats.FuelCosts.cost(com.example.data.stats.FuelCosts.carKm(stats), fuelSettings)
                     Text(
-                        String.format(java.util.Locale("pl", "PL"), "Paliwo: %.1f l · %.2f zł", c.liters, c.cost),
+                        String.format(plLocale, "Paliwo: %.1f l · %.2f zł", c.liters, c.cost),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        String.format(java.util.Locale("pl", "PL"), "%.2f zł/km · %.1f l/100 km · %.2f zł/l",
+                        String.format(plLocale, "%.2f zł/km · %.1f l/100 km · %.2f zł/l",
                             c.costPerKm, fuelSettings.litersPer100Km, fuelSettings.pricePerLiter),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -231,70 +296,106 @@ fun TravelStatsCard(
             }
         }
 
-        if (stats.kmByMode.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
+        if (stats.modes.isNotEmpty()) {
+            SectionDivider()
+            StatsSectionLabel(
+                "Czym się poruszałeś",
+                trailing = if (stats.activeMillis > 0) "aktywnie ${durationText(stats.activeMillis)}" else null
+            )
             Spacer(Modifier.height(8.dp))
-            Text("Czym się poruszałeś", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-            val modeTotal = stats.kmByMode.sumOf { it.second }.coerceAtLeast(0.001)
-            stats.kmByMode.forEach { (mode, value) ->
-                val (icon, name) = modeInfo(mode)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .padding(start = 10.dp)
-                            .weight(1f)
-                    )
-                    Text(
-                        "${km(value)} km · ${(value / modeTotal * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            ModeBreakdown(stats.modes)
         }
 
         if (stats.topPlaces.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = appColors.cardBorder.copy(alpha = 0.6f))
-            Spacer(Modifier.height(8.dp))
-            Text("Najczęstsze miejsca", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-            stats.topPlaces.forEach { p ->
+            SectionDivider()
+            StatsSectionLabel(
+                "Najczęstsze miejsca",
+                trailing = "${stats.uniquePlaces} ${placesLabel(stats.uniquePlaces)}"
+            )
+            Spacer(Modifier.height(4.dp))
+            stats.topPlaces.forEachIndexed { i, p ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Place, contentDescription = null, tint = appColors.place, modifier = Modifier.size(18.dp))
                     Text(
-                        p.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(start = 10.dp)
-                            .weight(1f)
+                        "${i + 1}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = appColors.place,
+                        modifier = Modifier.width(18.dp)
                     )
-                    Text(
-                        "${p.visits} ${visitsLabel(p.visits)} · ${duration(p.totalMinutes * 60_000)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(modifier = Modifier.padding(start = 6.dp).weight(1f)) {
+                        Text(
+                            p.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${p.visits} ${visitsLabel(p.visits)} · łącznie ${duration(p.totalMinutes * 60_000)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** Mniejsza statystyka w rzędzie: ikona z etykietą, wartość i opis. */
+@Composable
+private fun MiniStat(
+    label: String,
+    value: String,
+    caption: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+            Text(
+                label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = com.example.ui.theme.TabularNumbers),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun SectionDivider() {
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider(color = MaterialTheme.appColors.cardBorder.copy(alpha = 0.6f))
+    Spacer(Modifier.height(10.dp))
+}
+
+/** Liczba dni w okresie, które już minęły (dla bieżącego okresu) albo wszystkich. */
+private fun totalDays(stats: PeriodStats, today: LocalDate): Int {
+    val end = if (stats.range.end.isAfter(today)) today else stats.range.end
+    return if (end.isBefore(stats.range.start)) 0
+    else (java.time.temporal.ChronoUnit.DAYS.between(stats.range.start, end) + 1).toInt()
+}
+
+private fun placesLabel(n: Int) = when {
+    n == 1 -> "miejsce"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "miejsca"
+    else -> "miejsc"
 }
 
 /** Słupki: kilometry dzień po dniu. Dotknięcie słupka pokazuje jego wartość. */
@@ -308,11 +409,13 @@ private fun DailyKmChart(stats: PeriodStats, selected: Int?, onSelect: (Int?) ->
     val days = stats.days
     val maxKm = days.maxOfOrNull { it.km }?.takeIf { it > 0 } ?: 1.0
     val best = stats.bestDay
-    val showAll = days.size <= 7
+    val showAll = days.size <= 12
 
     // Podpis nad wykresem: wybrany dzień albo najlepszy dzień
-    val caption = selected?.let { i -> days.getOrNull(i) }?.let { "${dayName(it.date)}: ${km(it.km)} km" }
-        ?: best?.let { "Najwięcej: ${dayName(it.date)} – ${km(it.km)} km" }
+    val isYear = stats.period == StatsPeriod.YEAR
+    val barName: (LocalDate) -> String = { if (isYear) monthName(it) else dayName(it) }
+    val caption = selected?.let { i -> days.getOrNull(i) }?.let { "${barName(it.date)}: ${km(it.km)} km" }
+        ?: best?.let { "Najwięcej: ${barName(it.date)} – ${km(it.km)} km" }
         ?: "Brak przejazdów w tym okresie"
     Text(caption, style = MaterialTheme.typography.bodySmall, color = labelColor, modifier = Modifier.testTag("stats_chart_caption"))
     Spacer(Modifier.height(6.dp))
@@ -436,16 +539,11 @@ private fun visitsLabel(n: Int) = when {
 private fun shortDate(d: LocalDate): String =
     "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, plLocale).trimEnd('.')}"
 
+private fun monthName(d: LocalDate): String =
+    "${d.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, plLocale).replaceFirstChar { it.uppercase(plLocale) }} ${d.year}"
+
 private fun dayName(d: LocalDate): String =
     "${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, plLocale).replaceFirstChar { it.uppercase(plLocale) }}, ${shortDate(d)}"
-
-private fun modeInfo(mode: String): Pair<androidx.compose.ui.graphics.vector.ImageVector, String> = when (mode) {
-    "CAR" -> Icons.Default.DirectionsCar to "Samochód"
-    "WALK" -> Icons.Default.DirectionsWalk to "Pieszo"
-    "BICYCLE" -> Icons.Default.DirectionsBike to "Rower"
-    else -> Icons.Default.Route to mode.lowercase().replaceFirstChar { it.uppercase() }
-}
-
 
 /** Ustawienia paliwa: spalanie (l/100 km) i cena (zł/l). */
 @Composable

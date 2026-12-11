@@ -34,6 +34,18 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   zapisze go w historii dnia i pokaże powiadomienie. Punkt leżący między dwoma odczytami GPS też się liczy.
 - Tabele `route_groups`, `route_stops` i `stop_visits` są w bazie od wersji 3 (`MIGRATION_2_3`).
 
+## Statystyki, rekordy i ruch dnia
+
+- **Statystyki** (Historia): tydzień, miesiąc albo rok – dystans z porównaniem do poprzedniego okresu, czas w ruchu,
+  dni z jazdą, średnio na dzień, średnia i maksymalna prędkość, postoje, wykres dzień po dniu (w roku miesiąc po miesiącu),
+  najdłuższy przejazd, pora dnia (minuty w ruchu w każdej godzinie i zwykła pora startu i końca), dni tygodnia,
+  styl jazdy, koszt paliwa, środki transportu (dystans, czas, przejazdy) i 5 najczęstszych miejsc.
+- **Rekordy**: łączny dystans, dni z jazdą, bieżąca i najdłuższa seria dni, najdłuższy dzień i przejazd,
+  najwyższa prędkość (powyżej 250 km/h uznajemy za błąd GPS), ulubione miejsce.
+- **Ruch i aktywność** (pulpit i szczegóły dnia): oś dnia z przejazdami i postojami, pierwszy i ostatni ruch,
+  najdłuższy przejazd i postój, aktywność fizyczna (pieszo, rower), środki transportu i profil prędkości z punktów GPS.
+- Średnia prędkość liczona jest z dystansu i czasu przejazdów samochodem (spacer jej nie zaniża).
+
 ## Wygląd
 
 - Własny motyw (grafit, ciepła biel i pomarańczowy akcent) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
