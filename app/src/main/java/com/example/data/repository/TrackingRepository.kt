@@ -171,8 +171,9 @@ class TrackingRepository(private val context: Context) {
     /** Przejazdy i miejsca z wielu dni naraz (do statystyk). */
     suspend fun getTripsAndPlacesForSessions(sessionIds: List<Long>): Pair<List<TripEntity>, List<PlaceEntity>> =
         withContext(Dispatchers.IO) {
-            if (sessionIds.isEmpty()) emptyList<TripEntity>() to emptyList()
-            else dao.getTripsForSessions(sessionIds) to dao.getPlacesForSessions(sessionIds)
+            // SQLite przyjmuje ograniczoną liczbę parametrów, więc przy wielu dniach pytamy partiami
+            val chunks = sessionIds.distinct().chunked(500)
+            chunks.flatMap { dao.getTripsForSessions(it) } to chunks.flatMap { dao.getPlacesForSessions(it) }
         }
 
     suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity> = withContext(Dispatchers.IO) {

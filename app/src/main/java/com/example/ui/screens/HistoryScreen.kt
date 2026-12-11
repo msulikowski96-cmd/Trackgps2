@@ -285,6 +285,13 @@ fun HistoryScreen(
             }
 
             item {
+                com.example.ui.components.TravelRecordsCard(
+                    sessions = sessions,
+                    loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces }
+                )
+            }
+
+            item {
                 com.example.ui.components.MileageReportCard(sessions = sessions)
             }
 
