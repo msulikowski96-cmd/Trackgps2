@@ -69,6 +69,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.AccountSyncViewModel
 import com.example.ui.viewmodel.TrackerViewModel
+import com.example.data.cloud.FirebaseSetup
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -151,8 +152,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Korzeń aplikacji. Gdy Firebase jest skonfigurowany, wymaga zalogowania kontem Google (synchronizacja z chmurą);
+ * bez konfiguracji (brak `google-services.json` przy budowaniu) aplikacja działa lokalnie, bez logowania.
+ */
 @Composable
 fun AppAuthRoot(
+    trackerViewModel: TrackerViewModel,
+    onRequestBackgroundPermission: () -> Unit,
+    openGroupRequest: Int = 0
+) {
+    val context = LocalContext.current
+    if (FirebaseSetup.isConfigured(context)) {
+        FirebaseAuthRoot(trackerViewModel, onRequestBackgroundPermission, openGroupRequest)
+    } else {
+        MainAppContent(
+            viewModel = trackerViewModel,
+            onRequestBackgroundPermission = onRequestBackgroundPermission,
+            openGroupRequest = openGroupRequest
+        )
+    }
+}
+
+@Composable
+private fun FirebaseAuthRoot(
     trackerViewModel: TrackerViewModel,
     onRequestBackgroundPermission: () -> Unit,
     openGroupRequest: Int = 0,

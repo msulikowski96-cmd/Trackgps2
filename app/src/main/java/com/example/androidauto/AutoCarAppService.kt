@@ -8,7 +8,7 @@ import androidx.car.app.SessionInfo
 import androidx.car.app.validation.HostValidator
 
 /**
- * Główny punkt wejścia Android Auto dla aplikacji GPS4 Trasy.
+ * Główny punkt wejścia Android Auto dla aplikacji Dziennik Tras.
  * Łączy ekran samochodu z całym systemem śledzenia, tras, radarów, parkowania, garażu i grupy.
  */
 class AutoCarAppService : CarAppService() {

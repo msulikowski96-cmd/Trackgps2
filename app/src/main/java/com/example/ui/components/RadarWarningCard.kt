@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.safety.ActiveCameraAlert
 import com.example.data.safety.AlertLevel
+import com.example.ui.theme.HazardColors
 import com.example.ui.theme.appColors
 import java.util.Locale
 
@@ -72,7 +73,7 @@ fun EuropeanSpeedLimitSign(
             .size(sizeDp.dp)
             .clip(CircleShape)
             .background(Color.White)
-            .border(width = (sizeDp * 0.14f).dp, color = Color(0xFFDC2626), shape = CircleShape),
+            .border(width = (sizeDp * 0.14f).dp, color = HazardColors.speedCamera, shape = CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -116,15 +117,15 @@ fun RadarWarningCard(
         val isSpeeding = activeAlert.isSpeeding
 
         val bannerBg = when {
-            isSpeeding -> Color(0xFF7F1D1D) // ciemnoczerwony
-            isCritical -> Color(0xFF854D0E) // ciemny bursztyn
-            else -> Color(0xFF1E293B)      // ciemnoszary / slate
+            isSpeeding -> HazardColors.alertSpeeding
+            isCritical -> HazardColors.alertCritical
+            else -> HazardColors.alertNormal
         }
 
         val borderColor = when {
-            isSpeeding -> Color(0xFFEF4444).copy(alpha = pulseAlpha)
-            isCritical -> Color(0xFFF59E0B).copy(alpha = pulseAlpha)
-            else -> Color(0xFF38BDF8)
+            isSpeeding -> HazardColors.alertSpeedingBorder.copy(alpha = pulseAlpha)
+            isCritical -> HazardColors.alertCriticalBorder.copy(alpha = pulseAlpha)
+            else -> HazardColors.alertNormalBorder
         }
 
         Surface(
@@ -158,7 +159,7 @@ fun RadarWarningCard(
                                 text = "🚨 ${activeAlert.hazard.displayLabel.uppercase()}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isSpeeding) Color(0xFFFCA5A5) else Color(0xFFFDE047)
+                                color = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertCriticalBorder
                             )
                         }
 
@@ -178,7 +179,7 @@ fun RadarWarningCard(
                                 "Prawidłowa prędkość: ${String.format(pl, "%.0f km/h", activeAlert.currentSpeedKmh)}"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isSpeeding) Color(0xFFFECACA) else Color(0xFF86EFAC),
+                            color = if (isSpeeding) HazardColors.alertSpeedingBorder else MaterialTheme.appColors.heroSuccess,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -186,7 +187,7 @@ fun RadarWarningCard(
                     // Odległość do fotoradaru
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isSpeeding) Color(0xFFDC2626) else Color(0xFF0F172A),
+                        color = if (isSpeeding) HazardColors.speedCamera else HazardColors.alertDistance,
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
                     ) {
                         Column(

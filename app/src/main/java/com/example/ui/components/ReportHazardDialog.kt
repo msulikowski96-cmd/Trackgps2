@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.HazardColors
 import com.example.ui.theme.appColors
 
 data class HazardTypeChoice(
@@ -68,11 +69,11 @@ fun ReportHazardDialog(
     onReport: (type: String, speedLimit: Int?, description: String) -> Unit
 ) {
     val choices = listOf(
-        HazardTypeChoice("POLICE_CHECK", "Kontrola drogowa / Patrol", Icons.Default.LocalPolice, Color(0xFF3B82F6)),
-        HazardTypeChoice("SPEED_CAMERA", "Fotoradar", Icons.Default.CameraAlt, Color(0xFFEF4444)),
-        HazardTypeChoice("ACCIDENT", "Wypadek / Kolizja", Icons.Default.CarCrash, Color(0xFFF97316)),
-        HazardTypeChoice("TRAFFIC_JAM", "Zator drogowy / Korek", Icons.Default.Traffic, Color(0xFFEAB308)),
-        HazardTypeChoice("ROAD_DANGER", "Zagrożenie na drodze", Icons.Default.ReportProblem, Color(0xFFA855F7))
+        HazardTypeChoice("POLICE_CHECK", "Kontrola drogowa / Patrol", Icons.Default.LocalPolice, HazardColors.police),
+        HazardTypeChoice("SPEED_CAMERA", "Fotoradar", Icons.Default.CameraAlt, HazardColors.speedCamera),
+        HazardTypeChoice("ACCIDENT", "Wypadek / Kolizja", Icons.Default.CarCrash, HazardColors.accident),
+        HazardTypeChoice("TRAFFIC_JAM", "Zator drogowy / Korek", Icons.Default.Traffic, HazardColors.trafficJam),
+        HazardTypeChoice("ROAD_DANGER", "Zagrożenie na drodze", Icons.Default.ReportProblem, HazardColors.roadDanger)
     )
 
     var selectedType by remember { mutableStateOf(choices.first().type) }
