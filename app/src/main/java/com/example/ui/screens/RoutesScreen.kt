@@ -610,6 +610,7 @@ private fun RouteGroupDetail(
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var addStop by remember { mutableStateOf(false) }
+    var pickedPoint by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var split by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var selectedStopId by remember { mutableStateOf<Long?>(null) }
@@ -694,7 +695,13 @@ private fun RouteGroupDetail(
             radiusMeters = plan.radiusMeters,
             selectedStopId = selectedStopId,
             onStopClick = { selectedStopId = it; editStopId = it },
+            onMapLongPress = { lat, lon -> pickedPoint = lat to lon },
             modifier = Modifier.fillMaxWidth().height(300.dp)
+        )
+        Text(
+            "Brakuje punktu? Przytrzymaj palec na mapie, żeby dodać go ręcznie albo przesunąć istniejący.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         SectionTitle(title = "Punkty") {
@@ -830,6 +837,16 @@ private fun RouteGroupDetail(
         NameDialog("Nazwa trasy", group.name, "Zapisz", onDismiss = { rename = false }) {
             viewModel.renameGroup(group.id, it); rename = false
         }
+    }
+    pickedPoint?.let { (lat, lon) ->
+        PickedPointDialog(
+            stops = stops,
+            latitude = lat,
+            longitude = lon,
+            onDismiss = { pickedPoint = null },
+            onAdd = { name -> viewModel.addStopAt(group.id, name, lat, lon); pickedPoint = null },
+            onMove = { stopId -> viewModel.setStopPosition(stopId, lat, lon); pickedPoint = null }
+        )
     }
     if (addStop) {
         AddStopDialog(onDismiss = { addStop = false }) { name, address ->
@@ -1062,6 +1079,57 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDismis
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
+    )
+}
+
+@Composable
+private fun PickedPointDialog(
+    stops: List<RouteStopEntity>,
+    latitude: Double,
+    longitude: Double,
+    onDismiss: () -> Unit,
+    onAdd: (String) -> Unit,
+    onMove: (Long) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var moveMenu by remember { mutableStateOf(false) }
+    // Najpierw punkty bez pozycji (nie znaleziono adresu) – to je zwykle trzeba ustawić ręcznie
+    val sorted = remember(stops) { stops.sortedBy { it.hasPosition } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wskazane miejsce") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    String.format(Locale.US, "%.5f, %.5f", latitude, longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    name, { name = it },
+                    label = { Text("Nazwa nowego punktu") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("picked_point_name")
+                )
+                if (sorted.isNotEmpty()) {
+                    Box {
+                        TextButton(onClick = { moveMenu = true }, modifier = Modifier.testTag("picked_point_move")) {
+                            Text("Ustaw tu istniejący punkt…")
+                        }
+                        DropdownMenu(expanded = moveMenu, onDismissRequest = { moveMenu = false }) {
+                            sorted.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(if (s.hasPosition) s.name else "${s.name} (bez pozycji)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { moveMenu = false; onMove(s.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAdd(name) }, modifier = Modifier.testTag("picked_point_add")) { Text("Dodaj punkt") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
     )
 }

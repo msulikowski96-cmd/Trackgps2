@@ -347,6 +347,22 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Ustawia pozycję istniejącego punktu na miejsce wskazane na mapie. */
+    fun setStopPosition(stopId: Long, latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            repo.setStopPosition(stopId, latitude, longitude)
+            _messages.tryEmit("Zapisano pozycję punktu")
+        }
+    }
+
+    /** Dodaje nowy punkt w miejscu wskazanym na mapie. */
+    fun addStopAt(groupId: Long, name: String, latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            repo.addStopAt(groupId, name, latitude, longitude)
+            _messages.tryEmit("Dodano punkt")
+        }
+    }
+
     fun moveStop(stopId: Long, groupId: Long) {
         viewModelScope.launch { repo.moveStop(stopId, groupId) }
     }

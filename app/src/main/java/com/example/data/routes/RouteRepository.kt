@@ -166,6 +166,23 @@ class RouteRepository(context: Context) {
         dao.updateStop(s.copy(latitude = latitude, longitude = longitude, geocodeFailed = false))
     }
 
+    /** Ręcznie dodany punkt z gotową pozycją (wskazany na mapie) – nie wymaga geokodowania. */
+    suspend fun addStopAt(groupId: Long, name: String, latitude: Double, longitude: Double): Long = withContext(Dispatchers.IO) {
+        val address = String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
+        dao.insertStops(
+            listOf(
+                RouteStopEntity(
+                    groupId = groupId,
+                    name = name.trim().ifBlank { "Punkt ręczny" },
+                    address = address,
+                    latitude = latitude,
+                    longitude = longitude,
+                    orderIndex = dao.maxOrderIndex(groupId) + 1
+                )
+            )
+        ).first()
+    }
+
     suspend fun moveStop(stopId: Long, groupId: Long) = withContext(Dispatchers.IO) {
         dao.moveStop(stopId, groupId, dao.maxOrderIndex(groupId) + 1)
     }
