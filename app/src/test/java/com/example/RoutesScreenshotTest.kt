@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.LiveTrackingState
 import com.example.data.routes.ImportedStop
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlanStore
 import com.example.data.routes.RouteRepository
 import com.example.ui.screens.HomeScreen
@@ -63,6 +64,21 @@ class RoutesScreenshotTest {
       Thread.sleep(50)
     }
     shot("routes_overview") { RoutesScreen(viewModel = vm) }
+  }
+
+  @Test fun routes_start_end() {
+    seed()
+    RoutePlanStore.setStart(app, RouteEndpoint("Magazyn, ul. Przemysłowa 12, Kraków", 50.04, 19.95))
+    RoutePlanStore.setEnd(app, RouteEndpoint("Dom, ul. Słoneczna 5, Wieliczka", 49.98, 20.06))
+    val vm = RoutesViewModel(app)
+    val deadline = System.currentTimeMillis() + 10_000
+    while ((vm.groups.value.size < 2 || vm.stops.value.size < 12) && System.currentTimeMillis() < deadline) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      Thread.sleep(50)
+    }
+    shot("routes_start_end") { RoutesScreen(viewModel = vm) }
+    RoutePlanStore.setStart(app, null)
+    RoutePlanStore.setEnd(app, null)
   }
 
   @Test fun routes_empty() = shot("routes_empty") { RoutesScreen(viewModel = RoutesViewModel(app)) }

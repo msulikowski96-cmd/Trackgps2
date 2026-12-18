@@ -88,4 +88,55 @@ object RouteClustering {
         }
         return order
     }
+
+    /**
+     * Kolejność objazdu z ustalonym początkiem i końcem: najbliższy sąsiad od startu, a potem poprawki 2-opt,
+     * które liczą też dojazd do punktu końcowego (trasa ma się skończyć w [endLat], [endLon], nie byle gdzie).
+     * Bez adresu końcowego i bez startu zwraca to samo co [nearestNeighbourOrder].
+     */
+    fun orderWithEndpoints(
+        points: List<Pair<Double, Double>>,
+        startLat: Double? = null,
+        startLon: Double? = null,
+        endLat: Double? = null,
+        endLon: Double? = null
+    ): List<Int> {
+        val order = nearestNeighbourOrder(points, startLat, startLon).toMutableList()
+        val hasStart = startLat != null && startLon != null
+        val hasEnd = endLat != null && endLon != null
+        if (order.size < 2 || (!hasStart && !hasEnd)) return order
+
+        val kx = cos(Math.toRadians(points.map { it.first }.average()))
+        fun dist(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
+            val dx = (aLon - bLon) * kx
+            val dy = aLat - bLat
+            return Math.sqrt(dx * dx + dy * dy)
+        }
+        // Odległość między punktem listy a krawędzią trasy; null = brak adresu po tej stronie.
+        fun edge(from: Int?, to: Int?): Double {
+            val a = from?.let { points[it] } ?: if (hasStart) startLat!! to startLon!! else return 0.0
+            val b = to?.let { points[it] } ?: if (hasEnd) endLat!! to endLon!! else return 0.0
+            return dist(a.first, a.second, b.first, b.second)
+        }
+
+        var improved = true
+        var passes = 0
+        while (improved && passes < 60) {
+            improved = false
+            passes++
+            for (i in 0 until order.size - 1) {
+                for (k in i + 1 until order.size) {
+                    val prev = if (i > 0) order[i - 1] else null
+                    val next = if (k < order.size - 1) order[k + 1] else null
+                    val before = edge(prev, order[i]) + edge(order[k], next)
+                    val after = edge(prev, order[k]) + edge(order[i], next)
+                    if (after < before - 1e-9) {
+                        order.subList(i, k + 1).reverse()
+                        improved = true
+                    }
+                }
+            }
+        }
+        return order
+    }
 }

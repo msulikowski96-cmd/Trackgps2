@@ -12,6 +12,7 @@ import com.example.data.model.StopVisitEntity
 import com.example.data.routes.AddressFileReader
 import com.example.data.routes.AddressImport
 import com.example.data.routes.ImportedStop
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlan
 import com.example.data.routes.RoutePlanStore
 import com.example.data.routes.RouteRepository
@@ -144,6 +145,56 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     fun setRadius(meters: Int) = RoutePlanStore.setRadius(app, meters)
     fun setRequireStop(value: Boolean) = RoutePlanStore.setRequireStop(app, value)
 
+    // --- Adres początkowy i końcowy trasy ---
+
+    /** Ustawia adres początkowy ([isStart]) albo końcowy po wpisanym adresie; [onDone] dostaje true, gdy go znaleziono. */
+    fun setEndpointFromAddress(isStart: Boolean, query: String, onDone: (Boolean) -> Unit = {}) {
+        val text = query.trim()
+        if (text.isBlank()) { onDone(false); return }
+        viewModelScope.launch {
+            val pos = repo.findAddress(text)
+            if (pos == null) {
+                _messages.tryEmit("Nie znaleziono adresu na mapie. Spróbuj dodać miasto.")
+                onDone(false)
+            } else {
+                saveEndpoint(isStart, RouteEndpoint(text, pos.first, pos.second))
+                onDone(true)
+            }
+        }
+    }
+
+    /** Ustawia adres początkowy lub końcowy na obecną pozycję GPS. */
+    fun setEndpointFromCurrentLocation(isStart: Boolean) {
+        val live = liveState.value
+        val lat = live.currentLatitude
+        val lon = live.currentLongitude
+        if (lat == null || lon == null) {
+            _messages.tryEmit("Brak pozycji GPS. Włącz lokalizację i spróbuj za chwilę.")
+            return
+        }
+        viewModelScope.launch {
+            val label = live.currentAddress?.takeIf { it.isNotBlank() }
+                ?: String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon)
+            saveEndpoint(isStart, RouteEndpoint(label, lat, lon))
+        }
+    }
+
+    /** Koniec trasy w tym samym miejscu co początek (powrót do bazy). */
+    fun setEndSameAsStart() {
+        val start = plan.value.start
+        if (start == null) {
+            _messages.tryEmit("Najpierw ustaw adres początkowy.")
+            return
+        }
+        RoutePlanStore.setEnd(app, start)
+    }
+
+    fun clearEndpoint(isStart: Boolean) = saveEndpoint(isStart, null)
+
+    private fun saveEndpoint(isStart: Boolean, endpoint: RouteEndpoint?) {
+        if (isStart) RoutePlanStore.setStart(app, endpoint) else RoutePlanStore.setEnd(app, endpoint)
+    }
+
     // --- Import ---
 
     fun preview(text: String): ImportPreview {
@@ -242,8 +293,23 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     fun optimizeOrder(groupId: Long) {
         viewModelScope.launch {
             val live = liveState.value
-            repo.optimizeOrder(groupId, live.currentLatitude, live.currentLongitude)
-            _messages.tryEmit("Ułożono kolejność od najbliższego punktu")
+            val p = plan.value
+            // Start z adresu początkowego, a gdy go nie ma, z pozycji GPS; koniec opcjonalnie z adresu końcowego.
+            repo.optimizeOrder(
+                groupId,
+                p.start?.latitude ?: live.currentLatitude,
+                p.start?.longitude ?: live.currentLongitude,
+                p.end?.latitude,
+                p.end?.longitude
+            )
+            _messages.tryEmit(
+                when {
+                    p.start != null && p.end != null -> "Ułożono kolejność: od adresu początkowego do końcowego"
+                    p.end != null -> "Ułożono kolejność tak, by trasa kończyła się przy adresie końcowym"
+                    p.start != null -> "Ułożono kolejność od adresu początkowego"
+                    else -> "Ułożono kolejność od najbliższego punktu"
+                }
+            )
         }
     }
 

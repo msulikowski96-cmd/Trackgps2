@@ -148,6 +148,15 @@ class RouteRepository(context: Context) {
             }
         }
 
+    /** Szuka adresu na mapie (adres początkowy lub końcowy trasy); null, gdy nie znaleziono. */
+    suspend fun findAddress(query: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        try {
+            tracking.geocoder.searchAddress(query) ?: simplifiedAddress(query)?.let { tracking.geocoder.searchAddress(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun retryFailedGeocodes() = withContext(Dispatchers.IO) { dao.resetFailedGeocodes() }
 
     suspend fun updateStop(stop: RouteStopEntity) = withContext(Dispatchers.IO) { dao.updateStop(stop) }
@@ -187,11 +196,20 @@ class RouteRepository(context: Context) {
         ids
     }
 
-    /** Układa kolejność punktów trasy: zawsze do najbliższego jeszcze nieodwiedzonego. */
-    suspend fun optimizeOrder(groupId: Long, startLat: Double?, startLon: Double?) = withContext(Dispatchers.IO) {
+    /**
+     * Układa kolejność punktów trasy: od adresu początkowego (albo pozycji GPS) do najbliższego nieodwiedzonego,
+     * a gdy podano adres końcowy, tak żeby trasa kończyła się blisko niego.
+     */
+    suspend fun optimizeOrder(
+        groupId: Long,
+        startLat: Double?,
+        startLon: Double?,
+        endLat: Double? = null,
+        endLon: Double? = null
+    ) = withContext(Dispatchers.IO) {
         val stops = dao.getStops(groupId)
         val located = stops.filter { it.hasPosition }
-        val order = RouteClustering.nearestNeighbourOrder(located.map { it.latitude!! to it.longitude!! }, startLat, startLon)
+        val order = RouteClustering.orderWithEndpoints(located.map { it.latitude!! to it.longitude!! }, startLat, startLon, endLat, endLon)
         val sorted = order.map { located[it] } + stops.filterNot { it.hasPosition }
         sorted.forEachIndexed { i, s -> if (s.orderIndex != i) dao.updateStop(s.copy(orderIndex = i)) }
     }
