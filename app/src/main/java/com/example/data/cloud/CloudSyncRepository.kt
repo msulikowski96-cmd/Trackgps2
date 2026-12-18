@@ -263,7 +263,8 @@ class CloudSyncRepository(
                             "latitude" to v.latitude,
                             "longitude" to v.longitude,
                             "distanceMeters" to v.distanceMeters.coerceAtLeast(0.0),
-                            "automatic" to v.automatic
+                            "automatic" to v.automatic,
+                            "missed" to v.missed
                         )
                     )
                 }
@@ -698,7 +699,8 @@ class CloudSyncRepository(
                             latitude = (vm["latitude"] as? Number)?.toDouble() ?: 0.0,
                             longitude = (vm["longitude"] as? Number)?.toDouble() ?: 0.0,
                             distanceMeters = (vm["distanceMeters"] as? Number)?.toDouble() ?: 0.0,
-                            automatic = (vm["automatic"] as? Boolean) ?: true
+                            automatic = (vm["automatic"] as? Boolean) ?: true,
+                            missed = (vm["missed"] as? Boolean) ?: false
                         )
                     )
                 }

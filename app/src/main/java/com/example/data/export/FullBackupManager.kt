@@ -168,6 +168,7 @@ class FullBackupManager(private val appContext: Context) {
                                 put("longitude", v.longitude)
                                 put("distanceMeters", v.distanceMeters)
                                 put("automatic", v.automatic)
+                                put("missed", v.missed)
                             })
                         }
                     })
@@ -446,7 +447,8 @@ class FullBackupManager(private val appContext: Context) {
                                 latitude = v.optDouble("latitude", 0.0),
                                 longitude = v.optDouble("longitude", 0.0),
                                 distanceMeters = v.optDouble("distanceMeters", 0.0),
-                                automatic = v.optBoolean("automatic", true)
+                                automatic = v.optBoolean("automatic", true),
+                                missed = v.optBoolean("missed", false)
                             )
                         )
                     }

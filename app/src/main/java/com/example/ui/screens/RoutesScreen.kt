@@ -222,7 +222,7 @@ private fun RoutesOverview(
     modifier: Modifier
 ) {
     val colors = MaterialTheme.appColors
-    val visitedIds = visits.map { it.stopId }.toSet()
+    val visitedIds = visits.filter { !it.missed }.map { it.stopId }.toSet()
     var showPicker by remember { mutableStateOf(false) }
 
     Column(
@@ -688,7 +688,7 @@ private fun RouteGroupDetail(
         val numbered = stops.mapIndexed { i, s -> s to (i + 1) }
         RouteStopsMap(
             stops = numbered.filter { it.first.hasPosition }.map { (s, n) ->
-                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, s.id in visitByStop)
+                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false)
             },
             myLatitude = myLatitude,
             myLongitude = myLongitude,
@@ -717,7 +717,8 @@ private fun RouteGroupDetail(
         }
         AppCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
             numbered.forEachIndexed { index, (s, n) ->
-                val visit = visitByStop[s.id]
+                val visit = visitByStop[s.id]?.takeIf { !it.missed }
+                val missed = visitByStop[s.id]?.missed == true
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -733,6 +734,7 @@ private fun RouteGroupDetail(
                         shape = CircleShape,
                         color = when {
                             visit != null -> MapColors.routeStopVisited
+                            missed -> colors.danger
                             !s.hasPosition -> MapColors.routeStopMissing
                             else -> color
                         },
@@ -740,7 +742,11 @@ private fun RouteGroupDetail(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                if (visit != null) "✓" else n.toString(),
+                                when {
+                                    visit != null -> "✓"
+                                    missed -> "✕"
+                                    else -> n.toString()
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
@@ -763,6 +769,11 @@ private fun RouteGroupDetail(
                                     if (visit.automatic) " · automatycznie" else " · ręcznie",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.success
+                            )
+                            missed -> Text(
+                                "Dziś go nie było",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.danger
                             )
                             !s.hasPosition && s.geocodeFailed -> Text(
                                 "Nie znaleziono adresu na mapie",
@@ -801,8 +812,10 @@ private fun RouteGroupDetail(
     if (editStop != null) {
         StopDialog(
             stop = editStop,
-            visit = visitByStop[editStop.id],
+            visit = visitByStop[editStop.id]?.takeIf { !it.missed },
+            missed = visitByStop[editStop.id]?.missed == true,
             groups = groups,
+            onToggleMissed = { viewModel.toggleMissed(editStop); editStopId = null },
             isTracking = isTracking,
             isRouteActiveToday = isToday,
             onDismiss = { editStopId = null },
@@ -879,6 +892,8 @@ private fun RouteGroupDetail(
 private fun StopDialog(
     stop: RouteStopEntity,
     visit: StopVisitEntity?,
+    missed: Boolean,
+    onToggleMissed: () -> Unit,
     groups: List<RouteGroupEntity>,
     isTracking: Boolean,
     isRouteActiveToday: Boolean,
@@ -947,6 +962,15 @@ private fun StopDialog(
                     }
                 }
                 if (isTracking) {
+                    FilledTonalButton(
+                        onClick = onToggleMissed,
+                        modifier = Modifier.fillMaxWidth().testTag("stop_toggle_missed"),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            contentColor = colors.danger
+                        )
+                    ) {
+                        Text(if (missed) "Cofnij „Nie było go dziś”" else "Nie było go dziś")
+                    }
                     TextButton(onClick = onToggleVisit, modifier = Modifier.testTag("stop_toggle_visit")) {
                         Text(if (visit != null) "Cofnij zaliczenie" else "Zalicz teraz ręcznie")
                     }

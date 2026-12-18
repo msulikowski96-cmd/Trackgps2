@@ -283,7 +283,11 @@ class RouteRepository(context: Context) {
         fallbackLatitude: Double? = null,
         fallbackLongitude: Double? = null
     ): Boolean = withContext(Dispatchers.IO) {
-        val existing = dao.getVisit(stop.id, sessionId)
+        var existing = dao.getVisit(stop.id, sessionId)
+        if (existing?.missed == true) {
+            dao.deleteVisit(stop.id, sessionId)
+            existing = null
+        }
         if (existing != null) {
             dao.updateVisitTimestamp(stop.id, sessionId, newTimestamp)
             tracking.updateWaypointArrivalTime(sessionId, stop.name, existing.timestamp, newTimestamp)
@@ -301,6 +305,25 @@ class RouteRepository(context: Context) {
             timestamp = newTimestamp
         )
     }
+
+    /** Oznacza punkt jako „dziś go nie było” (zastępuje ewentualne zaliczenie). */
+    suspend fun markMissed(stop: RouteStopEntity, sessionId: Long, latitude: Double, longitude: Double) =
+        withContext(Dispatchers.IO) {
+            dao.deleteVisit(stop.id, sessionId)
+            dao.insertVisit(
+                StopVisitEntity(
+                    stopId = stop.id,
+                    groupId = stop.groupId,
+                    sessionId = sessionId,
+                    timestamp = System.currentTimeMillis(),
+                    latitude = latitude,
+                    longitude = longitude,
+                    distanceMeters = 0.0,
+                    automatic = false,
+                    missed = true
+                )
+            )
+        }
 
     suspend fun removeVisit(stopId: Long, sessionId: Long) = withContext(Dispatchers.IO) {
         dao.deleteVisit(stopId, sessionId)

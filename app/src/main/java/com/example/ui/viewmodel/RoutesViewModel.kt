@@ -100,14 +100,15 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     val today: StateFlow<RouteTodayState?> = combine(plan, groups, stops, todayVisits, liveState) { p, g, s, visits, live ->
         val group = g.firstOrNull { it.id == p.activeGroupId } ?: return@combine null
         val groupStops = s.filter { it.groupId == group.id }
-        val visitedIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
-        val remaining = groupStops.filter { it.id !in visitedIds && it.hasPosition }
+        val handledIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
+        val visitedIds = visits.filter { it.groupId == group.id && !it.missed }.map { it.stopId }.toSet()
+        val remaining = groupStops.filter { it.id !in handledIds && it.hasPosition }
         val lat = live.currentLatitude
         val lon = live.currentLongitude
         val next = if (lat != null && lon != null && live.isTrackingActive) {
             remaining.minByOrNull { TripAndPlaceDetector.calculateDistance(lat, lon, it.latitude!!, it.longitude!!) }
         } else remaining.firstOrNull()
-        val lastVisit = visits.filter { it.groupId == group.id }.maxByOrNull { it.timestamp }
+        val lastVisit = visits.filter { it.groupId == group.id && !it.missed }.maxByOrNull { it.timestamp }
         RouteTodayState(
             groupId = group.id,
             groupName = group.name,
@@ -387,12 +388,34 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            if (todayVisits.value.any { it.stopId == stop.id }) {
+            val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+            if (existing != null && !existing.missed) {
                 repo.removeVisit(stop.id, sessionId)
             } else {
+                if (existing != null) repo.removeVisit(stop.id, sessionId)
                 val lat = stop.latitude ?: live.currentLatitude ?: return@launch
                 val lon = stop.longitude ?: live.currentLongitude ?: return@launch
                 repo.recordVisit(stop, sessionId, lat, lon, 0.0, automatic = false)
+            }
+        }
+    }
+
+    /** „Dziś go nie było”: oznacza punkt na czerwono albo cofa to oznaczenie. */
+    fun toggleMissed(stop: RouteStopEntity) {
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            _messages.tryEmit("Najpierw rozpocznij dzień")
+            return
+        }
+        viewModelScope.launch {
+            val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+            if (existing?.missed == true) {
+                repo.removeVisit(stop.id, sessionId)
+            } else {
+                val lat = stop.latitude ?: live.currentLatitude ?: 0.0
+                val lon = stop.longitude ?: live.currentLongitude ?: 0.0
+                repo.markMissed(stop, sessionId, lat, lon)
             }
         }
     }
@@ -409,7 +432,7 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
             _messages.tryEmit("Edycja godziny przyjazdu jest dostępna dla aktywnej trasy na dziś")
             return
         }
-        val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+        val existing = todayVisits.value.firstOrNull { it.stopId == stop.id && !it.missed }
         val lat = stop.latitude ?: live.currentLatitude
         val lon = stop.longitude ?: live.currentLongitude
         if (existing == null && (lat == null || lon == null)) {
