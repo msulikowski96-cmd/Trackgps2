@@ -315,6 +315,39 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Ręczna edycja godziny przyjazdu do punktu, gdy trasa jest aktywna na dziś i dzień jest rozpoczęty. */
+    fun updateVisitArrivalTime(stop: RouteStopEntity, hour: Int, minute: Int) {
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            _messages.tryEmit("Najpierw rozpocznij dzień")
+            return
+        }
+        if (plan.value.activeGroupId != stop.groupId) {
+            _messages.tryEmit("Edycja godziny przyjazdu jest dostępna dla aktywnej trasy na dziś")
+            return
+        }
+        val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+        val lat = stop.latitude ?: live.currentLatitude
+        val lon = stop.longitude ?: live.currentLongitude
+        if (existing == null && (lat == null || lon == null)) {
+            _messages.tryEmit("Brak pozycji punktu lub GPS – ustaw pozycję albo poczekaj na sygnał")
+            return
+        }
+        val baseMillis = existing?.timestamp ?: live.startTimeMillis ?: System.currentTimeMillis()
+        val newTimestamp = RouteRepository.mergeHourMinuteIntoDay(baseMillis, hour, minute)
+        viewModelScope.launch {
+            val saved = repo.updateVisitArrivalTime(stop, sessionId, newTimestamp, lat, lon)
+            if (saved) {
+                _messages.tryEmit(
+                    String.format(java.util.Locale.getDefault(), "Zapisano godzinę przyjazdu: %02d:%02d", hour, minute)
+                )
+            } else {
+                _messages.tryEmit("Nie udało się zapisać godziny przyjazdu")
+            }
+        }
+    }
+
     private fun plural(n: Int, one: String, few: String, many: String): String {
         val mod10 = n % 10
         val mod100 = n % 100

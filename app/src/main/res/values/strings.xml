@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Dziennik Tras</string>
+    <string name="app_name">GPS4 Trasy</string>
     <string name="widget_description">Start i stop dnia, pauza, punkt oraz dystans i czas na żywo</string>
 </resources>

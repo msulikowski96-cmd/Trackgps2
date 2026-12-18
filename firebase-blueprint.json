@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Google-authenticated user account and cloud sync summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner." },
+        "displayName": { "type": "string", "description": "User display name from Google account." },
+        "email": { "type": "string", "description": "User email address (owner-only)." },
+        "routeCount": { "type": "integer", "description": "Number of synced route groups." },
+        "dayCount": { "type": "integer", "description": "Number of synced day sessions." },
+        "vehicleCount": { "type": "integer", "description": "Number of synced garage vehicles." },
+        "lastSyncAtMillis": { "type": "integer", "description": "Epoch milliseconds of the last completed cloud sync." },
+        "appVersion": { "type": "string", "description": "App version name that performed the sync." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "routeCount", "dayCount", "vehicleCount", "lastSyncAtMillis", "appVersion", "createdAt", "updatedAt"]
+    },
+    "CloudRouteGroup": {
+      "title": "CloudRouteGroup",
+      "description": "Saved address-book route group belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "name": { "type": "string" },
+        "groupCreatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "name", "groupCreatedAt", "createdAt", "updatedAt"]
+    },
+    "CloudRouteStop": {
+      "title": "CloudRouteStop",
+      "description": "Stop inside a user's saved route group.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "groupKey": { "type": "string" },
+        "groupLocalId": { "type": "integer" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "orderIndex": { "type": "integer" },
+        "note": { "type": "string" },
+        "geocodeFailedFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "groupKey", "groupLocalId", "name", "address", "orderIndex", "geocodeFailedFlag", "createdAt", "updatedAt"]
+    },
+    "CloudDaySession": {
+      "title": "CloudDaySession",
+      "description": "Recorded tracking day session with trips, places, stop visits, and sampled track points.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "dateString": { "type": "string" },
+        "formattedDate": { "type": "string" },
+        "startTime": { "type": "integer" },
+        "endTime": { "type": "integer" },
+        "totalDistanceMeters": { "type": "number" },
+        "activeFlag": { "type": "boolean" },
+        "tripCount": { "type": "integer" },
+        "placeCount": { "type": "integer" },
+        "startOdometerKm": { "type": "number" },
+        "endOdometerKm": { "type": "number" },
+        "trips": { "type": "array" },
+        "places": { "type": "array" },
+        "stopVisits": { "type": "array" },
+        "points": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "dateString", "formattedDate", "startTime", "totalDistanceMeters", "activeFlag", "tripCount", "placeCount", "trips", "places", "stopVisits", "points", "createdAt", "updatedAt"]
+    },
+    "CloudVehicle": {
+      "title": "CloudVehicle",
+      "description": "User garage vehicle entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "name": { "type": "string" },
+        "licensePlate": { "type": "string" },
+        "odometerKm": { "type": "number" },
+        "fuelType": { "type": "string" },
+        "inspectionExpiryMillis": { "type": "integer" },
+        "insuranceExpiryMillis": { "type": "integer" },
+        "nextOilChangeKm": { "type": "number" },
+        "defaultFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "name", "licensePlate", "odometerKm", "fuelType", "defaultFlag", "createdAt", "updatedAt"]
+    },
+    "CloudFuelRefill": {
+      "title": "CloudFuelRefill",
+      "description": "Fuel refill entry linked to a user vehicle.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "vehicleKey": { "type": "string" },
+        "dateMillis": { "type": "integer" },
+        "liters": { "type": "number" },
+        "pricePerLiter": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "odometerKm": { "type": "number" },
+        "fullTankFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "vehicleKey", "dateMillis", "liters", "pricePerLiter", "totalCost", "odometerKm", "fullTankFlag", "createdAt", "updatedAt"]
+    },
+    "CloudServiceEntry": {
+      "title": "CloudServiceEntry",
+      "description": "Vehicle maintenance or service entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "vehicleKey": { "type": "string" },
+        "dateMillis": { "type": "integer" },
+        "title": { "type": "string" },
+        "cost": { "type": "number" },
+        "odometerKm": { "type": "number" },
+        "category": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "vehicleKey", "dateMillis", "title", "cost", "category", "createdAt", "updatedAt"]
+    },
+    "CloudUserPreference": {
+      "title": "CloudUserPreference",
+      "description": "User preferences such as parked car location, route plan settings, and user hazards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "prefType": { "type": "string", "enum": ["parked_car", "route_plan", "user_hazards"] },
+        "data": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "prefType", "data", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account metadata and cloud backup counts."
+    },
+    "/users/{userId}/route_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/CloudRouteGroup" },
+      "description": "Named route groups owned by the user."
+    },
+    "/users/{userId}/route_stops/{stopId}": {
+      "schema": { "$ref": "#/entities/CloudRouteStop" },
+      "description": "Individual route stops owned by the user."
+    },
+    "/users/{userId}/day_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CloudDaySession" },
+      "description": "Recorded daily route history sessions owned by the user."
+    },
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/CloudVehicle" },
+      "description": "User garage vehicles."
+    },
+    "/users/{userId}/fuel_refills/{refillId}": {
+      "schema": { "$ref": "#/entities/CloudFuelRefill" },
+      "description": "User vehicle fuel refill logs."
+    },
+    "/users/{userId}/service_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/CloudServiceEntry" },
+      "description": "User vehicle service records."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/CloudUserPreference" },
+      "description": "User preferences (parked car, route plan, user hazards)."
+    }
+  }
+}

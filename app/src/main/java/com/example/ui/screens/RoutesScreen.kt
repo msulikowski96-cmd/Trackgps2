@@ -30,15 +30,19 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +99,7 @@ import com.example.ui.viewmodel.ImportPreview
 import com.example.ui.viewmodel.RouteTodayState
 import com.example.ui.viewmodel.RoutesViewModel
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -461,6 +469,7 @@ private fun RouteGroupDetail(
     val colors = MaterialTheme.appColors
     val visitByStop = visits.associateBy { it.stopId }
     val isToday = plan.activeGroupId == group.id
+    val canEditArrivalTime = isToday && isTracking
     val color = groupColor(groups, group.id)
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
@@ -469,6 +478,7 @@ private fun RouteGroupDetail(
     var confirmDelete by remember { mutableStateOf(false) }
     var selectedStopId by remember { mutableStateOf<Long?>(null) }
     var editStopId by remember { mutableStateOf<Long?>(null) }
+    var timeEditStopId by remember { mutableStateOf<Long?>(null) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     Column(
@@ -623,6 +633,19 @@ private fun RouteGroupDetail(
                             )
                         }
                     }
+                    if (canEditArrivalTime && visit != null) {
+                        IconButton(
+                            onClick = { timeEditStopId = s.id },
+                            modifier = Modifier.testTag("stop_row_edit_time_${s.id}")
+                        ) {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = "Edytuj godzinę przyjazdu",
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
                 if (index < numbered.lastIndex) {
                     HorizontalDivider(Modifier.padding(start = 56.dp), color = colors.cardBorder)
@@ -638,15 +661,33 @@ private fun RouteGroupDetail(
             visit = visitByStop[editStop.id],
             groups = groups,
             isTracking = isTracking,
+            isRouteActiveToday = isToday,
             onDismiss = { editStopId = null },
             onSave = { name, address, note -> viewModel.updateStop(editStop, name, address, note); editStopId = null },
             onToggleVisit = { viewModel.toggleVisit(editStop); editStopId = null },
+            onEditArrivalTime = {
+                val targetId = editStop.id
+                editStopId = null
+                timeEditStopId = targetId
+            },
             onSetHere = { viewModel.setStopToCurrentLocation(editStop.id); editStopId = null },
             onMove = { gid -> viewModel.moveStop(editStop.id, gid); editStopId = null },
             onNavigate = {
                 openNavigationInExternalApp(context, editStop.latitude!!, editStop.longitude!!, editStop.name)
             },
             onDelete = { viewModel.deleteStop(editStop.id); editStopId = null }
+        )
+    }
+    val timeEditStop = stops.firstOrNull { it.id == timeEditStopId }
+    if (timeEditStop != null && canEditArrivalTime) {
+        ArrivalTimePickerDialog(
+            stopName = timeEditStop.name,
+            initialMillis = visitByStop[timeEditStop.id]?.timestamp ?: System.currentTimeMillis(),
+            onDismiss = { timeEditStopId = null },
+            onConfirm = { hour, minute ->
+                viewModel.updateVisitArrivalTime(timeEditStop, hour, minute)
+                timeEditStopId = null
+            }
         )
     }
     if (rename) {
@@ -687,15 +728,18 @@ private fun StopDialog(
     visit: StopVisitEntity?,
     groups: List<RouteGroupEntity>,
     isTracking: Boolean,
+    isRouteActiveToday: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, String?) -> Unit,
     onToggleVisit: () -> Unit,
+    onEditArrivalTime: () -> Unit,
     onSetHere: () -> Unit,
     onMove: (Long) -> Unit,
     onNavigate: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = MaterialTheme.appColors
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var name by remember(stop.id) { mutableStateOf(stop.name) }
     var address by remember(stop.id) { mutableStateOf(stop.address) }
     var note by remember(stop.id) { mutableStateOf(stop.note ?: "") }
@@ -722,6 +766,33 @@ private fun StopDialog(
                     color = if (!stop.hasPosition && stop.geocodeFailed) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 HorizontalDivider(color = colors.cardBorder)
+                if (isTracking && isRouteActiveToday) {
+                    if (visit != null) {
+                        Text(
+                            "Godzina przyjazdu: ${timeFormat.format(Date(visit.timestamp))}" +
+                                if (visit.automatic) " (automatycznie)" else " (ręcznie)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.success
+                        )
+                        FilledTonalButton(
+                            onClick = onEditArrivalTime,
+                            modifier = Modifier.fillMaxWidth().testTag("stop_edit_arrival_time")
+                        ) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Edytuj godzinę przyjazdu")
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = onEditArrivalTime,
+                            modifier = Modifier.fillMaxWidth().testTag("stop_pick_arrival_time")
+                        ) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Ustaw godzinę przyjazdu")
+                        }
+                    }
+                }
                 if (isTracking) {
                     TextButton(onClick = onToggleVisit, modifier = Modifier.testTag("stop_toggle_visit")) {
                         Text(if (visit != null) "Cofnij zaliczenie" else "Zalicz teraz ręcznie")
@@ -754,6 +825,91 @@ private fun StopDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArrivalTimePickerDialog(
+    stopName: String,
+    initialMillis: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (hour: Int, minute: Int) -> Unit
+) {
+    val initialCal = remember(initialMillis) {
+        Calendar.getInstance().apply { timeInMillis = initialMillis }
+    }
+    val timeState = rememberTimePickerState(
+        initialHour = initialCal.get(Calendar.HOUR_OF_DAY),
+        initialMinute = initialCal.get(Calendar.MINUTE),
+        is24Hour = true
+    )
+    var useInputMode by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text("Godzina przyjazdu")
+                Text(
+                    stopName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (useInputMode) {
+                    TimeInput(state = timeState)
+                } else {
+                    TimePicker(state = timeState)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        if (useInputMode) "Widok zegara" else "Wpisz ręcznie",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = { useInputMode = !useInputMode },
+                        modifier = Modifier.testTag("arrival_time_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (useInputMode) Icons.Default.Schedule else Icons.Default.Keyboard,
+                            contentDescription = if (useInputMode) "Przełącz na zegar" else "Wpisz godzinę z klawiatury"
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(timeState.hour, timeState.minute) },
+                modifier = Modifier.testTag("arrival_time_confirm")
+            ) {
+                Text("Zapisz")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("arrival_time_cancel")
+            ) {
+                Text("Anuluj")
+            }
+        }
     )
 }
 

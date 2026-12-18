@@ -7,12 +7,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.DaySessionEntity
+import com.example.data.model.FuelRefillEntity
 import com.example.data.model.LocationPointEntity
 import com.example.data.model.PlaceEntity
+import com.example.data.model.RoadHazardEntity
 import com.example.data.model.RouteGroupEntity
 import com.example.data.model.RouteStopEntity
+import com.example.data.model.ServiceEntryEntity
 import com.example.data.model.StopVisitEntity
 import com.example.data.model.TripEntity
+import com.example.data.model.VehicleEntity
 
 @Database(
     entities = [
@@ -22,9 +26,13 @@ import com.example.data.model.TripEntity
         PlaceEntity::class,
         RouteGroupEntity::class,
         RouteStopEntity::class,
-        StopVisitEntity::class
+        StopVisitEntity::class,
+        VehicleEntity::class,
+        FuelRefillEntity::class,
+        ServiceEntryEntity::class,
+        RoadHazardEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +40,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trackingDao(): TrackingDao
 
     abstract fun routeDao(): RouteDao
+
+    abstract fun garageAndHazardDao(): GarageAndHazardDao
 
     companion object {
         @Volatile
@@ -56,6 +66,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Garaż pojazdów, rejestr tankowań, serwis oraz fotoradary i ostrzeżenia drogowe. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `vehicles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `licensePlate` TEXT NOT NULL, `odometerKm` REAL NOT NULL, `fuelType` TEXT NOT NULL, `inspectionExpiryMillis` INTEGER, `insuranceExpiryMillis` INTEGER, `nextOilChangeKm` REAL, `isDefault` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `fuel_refills` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `vehicleId` INTEGER NOT NULL, `dateMillis` INTEGER NOT NULL, `liters` REAL NOT NULL, `pricePerLiter` REAL NOT NULL, `totalCost` REAL NOT NULL, `odometerKm` REAL NOT NULL, `isFullTank` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_fuel_refills_vehicleId` ON `fuel_refills` (`vehicleId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `service_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `vehicleId` INTEGER NOT NULL, `dateMillis` INTEGER NOT NULL, `title` TEXT NOT NULL, `cost` REAL NOT NULL, `odometerKm` REAL, `category` TEXT NOT NULL, `notes` TEXT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_service_entries_vehicleId` ON `service_entries` (`vehicleId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `road_hazards` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `speedLimit` INTEGER, `description` TEXT NOT NULL, `timestampMillis` INTEGER NOT NULL, `isUserReported` INTEGER NOT NULL)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -63,7 +85,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "day_tracker_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     // Kasujemy dane tylko przy cofnięciu wersji aplikacji. Każda nowa wersja bazy
                     // musi mieć migrację - inaczej użytkownik straciłby historię tras.
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)

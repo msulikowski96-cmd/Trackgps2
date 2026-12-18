@@ -1,0 +1,37 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "route_stops",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "groupKey", "order": "ASCENDING" },
+        { "fieldPath": "orderIndex", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "fuel_refills",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "vehicleKey", "order": "ASCENDING" },
+        { "fieldPath": "dateMillis", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "service_entries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "vehicleKey", "order": "ASCENDING" },
+        { "fieldPath": "dateMillis", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "day_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "activeFlag", "order": "ASCENDING" },
+        { "fieldPath": "startTime", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

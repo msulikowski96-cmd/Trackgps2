@@ -1,5 +1,5 @@
 {
-  "name": "Dziennik Tras",
+  "name": "GPS4 Trasy",
   "description": "Aplikacja do całodziennego śledzenia lokalizacji GPS, automatycznego wykrywania podróży i odwiedzonych miejsc z interaktywną mapą i historią.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

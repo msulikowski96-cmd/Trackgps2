@@ -5,6 +5,7 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
+  alias(libs.plugins.google.services)
 }
 
 android {
@@ -15,8 +16,8 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 32
-    versionName = "32.0"
+    versionCode = 1
+    versionName = "1.00"
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
     buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
@@ -151,6 +152,15 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
   implementation(libs.retrofit)
+  implementation(libs.androidx.car.app)
+  implementation(libs.androidx.car.app.projected)
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.firestore)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
+  testImplementation(libs.androidx.car.app.testing)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

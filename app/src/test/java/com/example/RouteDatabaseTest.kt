@@ -85,4 +85,50 @@ class RouteDatabaseTest {
         repo.deleteGroup(fallback)
         assertTrue(repo.dao.getVisitedStopIds(sessionId).isEmpty())
     }
+
+    @Test fun editVisitArrivalTimeUpdatesVisitAndPlace() = runBlocking {
+        val repo = RouteRepository(app)
+        val dao = AppDatabase.getDatabase(app).trackingDao()
+        val sessionId = dao.insertSession(
+            DaySessionEntity(dateString = "2026-12-10", formattedDate = "10 grudnia 2026", startTime = 1_765_350_000_000L, isActive = true)
+        )
+        val result = repo.importStops(
+            listOf(
+                ImportedStop("Klient 1", "ul. Polna 1, Warszawa", 52.23, 21.01, group = "Trasa edycji"),
+                ImportedStop("Klient 2", "ul. Leśna 2, Warszawa", 52.24, 21.02, group = "Trasa edycji")
+            ),
+            defaultGroupId = null,
+            newGroupName = null
+        )
+        val groupId = result.groupIds.single()
+        val stops = repo.dao.getStops(groupId)
+        val stop1 = stops[0]
+        val stop2 = stops[1]
+
+        val initialTime = 1_765_360_000_000L
+        val editedTime = RouteRepository.mergeHourMinuteIntoDay(initialTime, 14, 35)
+        assertTrue(repo.recordVisit(stop1, sessionId, 52.23, 21.01, 5.0, automatic = true, timestamp = initialTime))
+        assertTrue(repo.updateVisitArrivalTime(stop1, sessionId, editedTime))
+
+        val updatedVisit1 = repo.dao.getVisit(stop1.id, sessionId)
+        assertNotNull(updatedVisit1)
+        assertEquals(editedTime, updatedVisit1!!.timestamp)
+        assertFalse(updatedVisit1.automatic)
+
+        val customTime2 = RouteRepository.mergeHourMinuteIntoDay(initialTime, 9, 15)
+        assertTrue(repo.updateVisitArrivalTime(stop2, sessionId, customTime2))
+        val createdVisit2 = repo.dao.getVisit(stop2.id, sessionId)
+        assertNotNull(createdVisit2)
+        assertEquals(customTime2, createdVisit2!!.timestamp)
+        assertFalse(createdVisit2.automatic)
+
+        val places = dao.getPlacesForSessionSync(sessionId)
+        assertEquals(2, places.size)
+        val place1 = places.first { it.placeName == stop1.name }
+        val place2 = places.first { it.placeName == stop2.name }
+        assertEquals(editedTime, place1.arrivalTimestamp)
+        assertEquals(editedTime, place1.departureTimestamp)
+        assertEquals(customTime2, place2.arrivalTimestamp)
+        assertEquals(customTime2, place2.departureTimestamp)
+    }
 }

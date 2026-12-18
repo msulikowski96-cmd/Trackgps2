@@ -108,7 +108,48 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _navigationState = MutableStateFlow(NavigationGuidanceState())
     val navigationState: StateFlow<NavigationGuidanceState> = _navigationState.asStateFlow()
 
+    // --- Garaż, Pojazdy i Asystent Radarowy Fotoradarów ---
+    val garageRepository = com.example.data.repository.GarageAndSafetyRepository(application)
+    val radarAudioAlerter = com.example.data.safety.RadarAudioAlerter()
+
+    val defaultVehicle: StateFlow<com.example.data.model.VehicleEntity?> = garageRepository.defaultVehicle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val allVehicles: StateFlow<List<com.example.data.model.VehicleEntity>> = garageRepository.allVehicles
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allHazards: StateFlow<List<com.example.data.model.RoadHazardEntity>> = garageRepository.allHazards
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _activeCameraAlert = MutableStateFlow<com.example.data.safety.ActiveCameraAlert?>(null)
+    val activeCameraAlert: StateFlow<com.example.data.safety.ActiveCameraAlert?> = _activeCameraAlert.asStateFlow()
+
     init {
+        // Inicjalizacja domyślnego pojazdu i fotoradarów
+        viewModelScope.launch {
+            garageRepository.initializeDefaultsIfNeeded()
+        }
+
+        // Radar ostrzeżeń drogowych: fotoradary, OPP, kontrole
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(liveState, allHazards) { state, hazards ->
+                state to hazards
+            }.collect { (state, hazards) ->
+                val alert = com.example.data.safety.SpeedCameraDatabase.findNearestHazard(
+                    currentLat = state.currentLatitude,
+                    currentLon = state.currentLongitude,
+                    currentBearing = state.currentBearing,
+                    currentSpeedKmh = state.currentSpeedKmh,
+                    allHazards = hazards,
+                    maxDistanceMeters = 1000.0
+                )
+                _activeCameraAlert.value = alert
+                if (alert != null && (alert.alertLevel == com.example.data.safety.AlertLevel.WARNING || alert.alertLevel == com.example.data.safety.AlertLevel.CRITICAL)) {
+                    radarAudioAlerter.playWarningBeep(alert.alertLevel == com.example.data.safety.AlertLevel.CRITICAL)
+                }
+            }
+        }
+
         // Obserwator do obliczania dystansu, azymutu i automatycznego wykrywania dotarcia do celu
         viewModelScope.launch {
             liveState.collect { state ->
@@ -339,6 +380,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             repository.updateSessionOdometers(session.id, startKm, endKm)
             if (_selectedSession.value?.id == session.id) {
                 _selectedSession.value = repository.getSessionById(session.id)
+            }
+            val v = defaultVehicle.value
+            val targetKm = endKm ?: startKm
+            if (v != null && targetKm != null && targetKm > v.odometerKm) {
+                garageRepository.updateOdometer(v.id, targetKm)
             }
         }
     }
@@ -803,5 +849,131 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 onComplete(null)
             }
         }
+    }
+
+    // --- Akcje Radaru i Garażu ---
+
+    fun reportHazard(
+        type: String,
+        speedLimit: Int?,
+        description: String
+    ) {
+        viewModelScope.launch {
+            val lat = liveState.value.currentLatitude ?: 52.2297
+            val lon = liveState.value.currentLongitude ?: 21.0122
+            garageRepository.reportHazard(
+                type = type,
+                latitude = lat,
+                longitude = lon,
+                speedLimit = speedLimit,
+                description = description
+            )
+            radarAudioAlerter.playWarningBeep(false)
+        }
+    }
+
+    fun deleteHazard(id: Long) {
+        viewModelScope.launch {
+            garageRepository.deleteHazard(id)
+        }
+    }
+
+    fun addFuelRefill(
+        vehicleId: Long,
+        liters: Double,
+        pricePerLiter: Double,
+        totalCost: Double,
+        odometerKm: Double,
+        isFullTank: Boolean = true
+    ) {
+        viewModelScope.launch {
+            garageRepository.addRefill(
+                vehicleId = vehicleId,
+                dateMillis = System.currentTimeMillis(),
+                liters = liters,
+                pricePerLiter = pricePerLiter,
+                totalCost = totalCost,
+                odometerKm = odometerKm,
+                isFullTank = isFullTank
+            )
+        }
+    }
+
+    fun deleteFuelRefill(id: Long) {
+        viewModelScope.launch {
+            garageRepository.deleteRefill(id)
+        }
+    }
+
+    fun addServiceEntry(
+        vehicleId: Long,
+        title: String,
+        cost: Double,
+        odometerKm: Double?,
+        category: String,
+        notes: String?
+    ) {
+        viewModelScope.launch {
+            garageRepository.addServiceEntry(
+                vehicleId = vehicleId,
+                dateMillis = System.currentTimeMillis(),
+                title = title,
+                cost = cost,
+                odometerKm = odometerKm,
+                category = category,
+                notes = notes
+            )
+        }
+    }
+
+    fun deleteServiceEntry(id: Long) {
+        viewModelScope.launch {
+            garageRepository.deleteServiceEntry(id)
+        }
+    }
+
+    fun updateVehicle(vehicle: com.example.data.model.VehicleEntity) {
+        viewModelScope.launch {
+            garageRepository.updateVehicle(vehicle)
+        }
+    }
+
+    fun addVehicle(
+        name: String,
+        licensePlate: String,
+        odometerKm: Double,
+        fuelType: String,
+        inspectionExpiryMillis: Long?,
+        insuranceExpiryMillis: Long?,
+        nextOilChangeKm: Double?,
+        isDefault: Boolean = false
+    ) {
+        viewModelScope.launch {
+            garageRepository.addVehicle(
+                name = name,
+                licensePlate = licensePlate,
+                odometerKm = odometerKm,
+                fuelType = fuelType,
+                inspectionExpiryMillis = inspectionExpiryMillis,
+                insuranceExpiryMillis = insuranceExpiryMillis,
+                nextOilChangeKm = nextOilChangeKm,
+                isDefault = isDefault
+            )
+        }
+    }
+
+    fun setDefaultVehicle(vehicleId: Long) {
+        viewModelScope.launch {
+            garageRepository.setDefaultVehicle(vehicleId)
+        }
+    }
+
+    suspend fun getFuelStats(vehicleId: Long): com.example.data.repository.FuelConsumptionStats {
+        return garageRepository.calculateFuelStats(vehicleId)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        radarAudioAlerter.release()
     }
 }

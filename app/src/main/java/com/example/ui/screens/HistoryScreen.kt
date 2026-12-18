@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -100,7 +101,8 @@ fun HistoryScreen(
     onDeleteSession: (Long) -> Unit,
     onSeedSampleDay: () -> Unit,
     /** Narzędzia testowe (przykładowy dzień) – tylko w wersji debug. */
-    showDebugTools: Boolean = com.example.BuildConfig.DEBUG
+    showDebugTools: Boolean = com.example.BuildConfig.DEBUG,
+    onOpenAccountSync: (() -> Unit)? = null
 ) {
     var sessionToDelete by remember { mutableStateOf<DaySessionEntity?>(null) }
     var showPhotoRouteDialog by remember { mutableStateOf(false) }
@@ -196,15 +198,30 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                if (showDebugTools) {
-                    FilledTonalButton(
-                        onClick = onSeedSampleDay,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("seed_sample_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Przykład", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onOpenAccountSync != null) {
+                        FilledTonalButton(
+                            onClick = onOpenAccountSync,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("history_cloud_sync_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Kopia / GPX", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (showDebugTools) {
+                        FilledTonalButton(
+                            onClick = onSeedSampleDay,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("seed_sample_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Przykład", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }

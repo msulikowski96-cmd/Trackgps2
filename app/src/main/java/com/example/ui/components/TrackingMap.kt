@@ -43,11 +43,13 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ZoomIn
+import com.example.data.model.RoadHazardEntity
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -153,7 +155,8 @@ fun TrackingMap(
     isTrackingActive: Boolean = false,
     autoCenterOnCurrent: Boolean = true,
     activeTargetPlaceId: Long? = null,
-    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null
+    onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
+    hazards: List<RoadHazardEntity> = emptyList()
 ) {
     // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
     val defaultLat = 52.2297
@@ -171,6 +174,8 @@ fun TrackingMap(
 
     var selectedPlace by remember { mutableStateOf<PlaceEntity?>(null) }
     var selectedStopPin by remember { mutableStateOf<CustomStopPin?>(null) }
+    var selectedHazard by remember { mutableStateOf<RoadHazardEntity?>(null) }
+    var showRadarLayer by rememberSaveable { mutableStateOf(true) }
     var showRenameDialogForPin by remember { mutableStateOf<CustomStopPin?>(null) }
     var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
     var activeStopIndex by remember { mutableIntStateOf(0) }
@@ -342,33 +347,51 @@ fun TrackingMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(points.size, places.size, stopPins.size, zoomLevel, centerLat, centerLon) {
+                .pointerInput(points.size, places.size, stopPins.size, hazards.size, showRadarLayer, zoomLevel, centerLat, centerLon) {
                     detectTapGestures { tapOffset ->
-                        val tappedStop = findTappedStopPin(
+                        val tappedHazard = if (showRadarLayer) findTappedHazard(
                             tapOffset = tapOffset,
-                            stopPins = stopPins,
+                            hazards = hazards,
                             centerLat = centerLat,
                             centerLon = centerLon,
                             zoom = zoomLevel.toDouble(),
                             width = widthPx,
                             height = heightPx
-                        )
-                        if (tappedStop != null) {
-                            selectedStopPin = tappedStop
+                        ) else null
+
+                        if (tappedHazard != null) {
+                            selectedHazard = tappedHazard
+                            selectedStopPin = null
                             selectedPlace = null
                         } else {
-                            val hitPlace = findTappedPlace(
+                            val tappedStop = findTappedStopPin(
                                 tapOffset = tapOffset,
-                                places = places,
+                                stopPins = stopPins,
                                 centerLat = centerLat,
                                 centerLon = centerLon,
                                 zoom = zoomLevel.toDouble(),
                                 width = widthPx,
                                 height = heightPx
                             )
-                            selectedPlace = hitPlace
-                            if (hitPlace == null) {
-                                selectedStopPin = null
+                            if (tappedStop != null) {
+                                selectedStopPin = tappedStop
+                                selectedPlace = null
+                                selectedHazard = null
+                            } else {
+                                val hitPlace = findTappedPlace(
+                                    tapOffset = tapOffset,
+                                    places = places,
+                                    centerLat = centerLat,
+                                    centerLon = centerLon,
+                                    zoom = zoomLevel.toDouble(),
+                                    width = widthPx,
+                                    height = heightPx
+                                )
+                                selectedPlace = hitPlace
+                                if (hitPlace == null) {
+                                    selectedStopPin = null
+                                    selectedHazard = null
+                                }
                             }
                         }
                     }
@@ -523,6 +546,44 @@ fun TrackingMap(
                 }
             }
 
+            // Warstwa fotoradarów i ostrzeżeń drogowych
+            if (showRadarLayer && hazards.isNotEmpty()) {
+                val speedSignPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.BLACK
+                    textSize = 10.dp.toPx()
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
+                }
+
+                hazards.forEach { h ->
+                    val hPos = project(h.latitude, h.longitude)
+                    if (hPos.x >= -40f && hPos.x <= widthPx + 40f && hPos.y >= -40f && hPos.y <= heightPx + 40f) {
+                        val isSelected = selectedHazard?.id == h.id
+                        val r = if (isSelected) 17.dp.toPx() else 13.dp.toPx()
+
+                        if (h.isSpeedCamera) {
+                            drawCircle(Color.White, radius = r, center = hPos)
+                            drawCircle(Color(0xFFDC2626), radius = r, center = hPos, style = Stroke(width = 3.dp.toPx()))
+                            val limitText = if (h.type == "AVERAGE_SPEED_ZONE") "OPP" else "${h.speedLimit ?: 50}"
+                            val fm = speedSignPaint.fontMetrics
+                            val textY = hPos.y - (fm.ascent + fm.descent) / 2f
+                            drawContext.canvas.nativeCanvas.drawText(limitText, hPos.x, textY, speedSignPaint)
+                        } else {
+                            val dotColor = when (h.type) {
+                                "POLICE_CHECK" -> Color(0xFF3B82F6)
+                                "ACCIDENT" -> Color(0xFFF97316)
+                                "TRAFFIC_JAM" -> Color(0xFFEAB308)
+                                else -> Color(0xFFA855F7)
+                            }
+                            drawCircle(Color.White, radius = r + 2.dp.toPx(), center = hPos)
+                            drawCircle(dotColor, radius = r, center = hPos)
+                            drawCircle(Color.White, radius = r * 0.45f, center = hPos)
+                        }
+                    }
+                }
+            }
+
             // Linia kierunkowa nawigacji do aktywnego celu
             val curLat = currentLatitude ?: points.lastOrNull()?.latitude
             val curLon = currentLongitude ?: points.lastOrNull()?.longitude
@@ -642,6 +703,26 @@ fun TrackingMap(
                         contentDescription = if (snapToRoads) "Dopasowanie do ulic: WŁ" else "Wierna trasa GPS (rzeczywista)",
                         modifier = Modifier.size(18.dp),
                         tint = if (snapToRoads) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Przełącznik radaru / fotoradarów
+            Surface(
+                shape = CircleShape,
+                color = if (showRadarLayer) Color(0xFFEF4444).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = if (showRadarLayer) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFEF4444)) else null,
+                shadowElevation = 3.dp
+            ) {
+                IconButton(
+                    onClick = { showRadarLayer = !showRadarLayer },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = if (showRadarLayer) "Fotoradary: WŁ" else "Fotoradary: WYŁ",
+                        modifier = Modifier.size(18.dp),
+                        tint = if (showRadarLayer) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -1024,6 +1105,64 @@ fun TrackingMap(
             }
         }
 
+        // Karta klikniętego fotoradaru lub zgłoszenia
+        AnimatedVisibility(
+            visible = selectedHazard != null,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 12.dp, end = 60.dp)
+        ) {
+            selectedHazard?.let { h ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    modifier = Modifier.fillMaxWidth(0.92f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (h.speedLimit != null) {
+                                    EuropeanSpeedLimitSign(speedLimit = h.speedLimit, sizeDp = 34)
+                                }
+                                Column {
+                                    Text(
+                                        text = h.displayLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (h.isUserReported) "Zgłoszenie użytkownika" else "Baza CANARD",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { selectedHazard = null }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Zamknij")
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = h.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
         // Okno dialogowe edycji własnej etykiety znacznika postoju
         showRenameDialogForPin?.let { pin ->
             var tempName by remember(pin.id) { mutableStateOf(pin.placeName) }
@@ -1255,6 +1394,38 @@ private fun findTappedStopPin(
 
         if ((dx * dx + dyTip * dyTip) <= hitRadiusSq || (dx * dx + dyHead * dyHead) <= hitRadiusSq) {
             return pin
+        }
+    }
+    return null
+}
+
+/**
+ * Wykrywa kliknięty fotoradar lub zgłoszenie drogowe.
+ */
+private fun findTappedHazard(
+    tapOffset: Offset,
+    hazards: List<RoadHazardEntity>,
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
+    width: Float,
+    height: Float
+): RoadHazardEntity? {
+    if (hazards.isEmpty()) return null
+
+    val centerWorldX = lonToWorldPixelX(centerLon, zoom)
+    val centerWorldY = latToWorldPixelY(centerLat, zoom)
+    val hitRadiusSq = 36f * 36f
+
+    for (h in hazards) {
+        val px = (lonToWorldPixelX(h.longitude, zoom) - centerWorldX) + width / 2f
+        val py = (latToWorldPixelY(h.latitude, zoom) - centerWorldY) + height / 2f
+
+        val dx = tapOffset.x - px.toFloat()
+        val dy = tapOffset.y - py.toFloat()
+
+        if ((dx * dx + dy * dy) <= hitRadiusSq) {
+            return h
         }
     }
     return null

@@ -157,7 +157,23 @@ fun HomeScreen(
     onSelectRoute: (Long?) -> Unit = {},
     onOpenRoutes: () -> Unit = {},
     /** Narzędzia testowe (symulator) – tylko w wersji debug. */
-    showDebugTools: Boolean = com.example.BuildConfig.DEBUG
+    showDebugTools: Boolean = com.example.BuildConfig.DEBUG,
+    activeCameraAlert: com.example.data.safety.ActiveCameraAlert? = null,
+    allHazards: List<com.example.data.model.RoadHazardEntity> = emptyList(),
+    defaultVehicle: com.example.data.model.VehicleEntity? = null,
+    allVehicles: List<com.example.data.model.VehicleEntity> = emptyList(),
+    onReportHazard: (type: String, speedLimit: Int?, description: String) -> Unit = { _, _, _ -> },
+    onAddRefill: (vehicleId: Long, liters: Double, price: Double, total: Double, odometer: Double, isFull: Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteRefill: (Long) -> Unit = {},
+    onAddService: (vehicleId: Long, title: String, cost: Double, odometer: Double?, category: String, notes: String?) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteService: (Long) -> Unit = {},
+    onUpdateVehicle: (com.example.data.model.VehicleEntity) -> Unit = {},
+    onAddVehicle: (name: String, plate: String, odo: Double, fuel: String, insp: Long?, ins: Long?, oil: Double?, isDef: Boolean) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onSelectVehicle: (Long) -> Unit = {},
+    getRefills: suspend (Long) -> List<com.example.data.model.FuelRefillEntity> = { emptyList() },
+    getServices: suspend (Long) -> List<com.example.data.model.ServiceEntryEntity> = { emptyList() },
+    getFuelStats: suspend (Long) -> com.example.data.repository.FuelConsumptionStats = { com.example.data.repository.FuelConsumptionStats(null, null, 0.0, 0.0, 0.0) },
+    accountHeaderButton: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -170,6 +186,13 @@ fun HomeScreen(
     var showStopPromptDialog by remember { mutableStateOf(false) }
     var showRoutePicker by remember { mutableStateOf(false) }
     var isMapExpanded by remember { mutableStateOf(false) }
+    var showReportHazardDialog by remember { mutableStateOf(false) }
+    var showGarageDialog by remember { mutableStateOf(false) }
+    var fuelStats by remember { mutableStateOf<com.example.data.repository.FuelConsumptionStats?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(defaultVehicle?.id) {
+        defaultVehicle?.let { fuelStats = getFuelStats(it.id) }
+    }
 
     val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     val startTimeFormatted = liveState.startTimeMillis?.let { timeFormat.format(Date(it)) } ?: "--:--:--"
@@ -211,7 +234,10 @@ fun HomeScreen(
             .padding(top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        HomeHeader(dateLabel = todayLabel)
+        HomeHeader(
+            dateLabel = todayLabel,
+            accountButton = accountHeaderButton
+        )
 
         TrackingHeroCard(
             liveState = liveState,
@@ -223,6 +249,23 @@ fun HomeScreen(
             onResume = onResumeClick,
             onCheckpoint = { showCheckpointDialog = true }
         )
+
+        // Asystent radarowy fotoradarów CANARD i ostrzeżeń drogowych
+        com.example.ui.components.RadarWarningCard(
+            activeAlert = activeCameraAlert,
+            totalHazardsCount = allHazards.size,
+            onReportClick = { showReportHazardDialog = true },
+            onOpenRadarMap = { isMapExpanded = true }
+        )
+
+        // Karta garażu: aktywne auto, przypomnienia o przeglądzie i spalanie
+        if (defaultVehicle != null) {
+            com.example.ui.components.GarageCard(
+                vehicle = defaultVehicle,
+                stats = fuelStats,
+                onClick = { showGarageDialog = true }
+            )
+        }
 
         // Trasa z bazy adresów na dziś
         if (routeToday != null) {
@@ -295,7 +338,8 @@ fun HomeScreen(
             isTrackingActive = liveState.isTrackingActive,
             autoCenterOnCurrent = true,
             activeTargetPlaceId = navigationState.currentTargetPlace?.id,
-            onUpdatePlaceName = onUpdatePlaceName
+            onUpdatePlaceName = onUpdatePlaceName,
+            hazards = allHazards
         )
 
         // Aktualna lokalizacja
@@ -704,6 +748,35 @@ fun HomeScreen(
             }
         )
     }
+
+    if (showReportHazardDialog) {
+        com.example.ui.components.ReportHazardDialog(
+            currentAddress = liveState.currentAddress,
+            onDismiss = { showReportHazardDialog = false },
+            onReport = { type, limit, desc ->
+                onReportHazard(type, limit, desc)
+                android.widget.Toast.makeText(context, "Zgłoszono zdarzenie na trasie!", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showGarageDialog && defaultVehicle != null) {
+        com.example.ui.components.GarageDialog(
+            vehicle = defaultVehicle,
+            allVehicles = allVehicles,
+            onDismiss = { showGarageDialog = false },
+            onAddRefill = onAddRefill,
+            onDeleteRefill = onDeleteRefill,
+            onAddService = onAddService,
+            onDeleteService = onDeleteService,
+            onUpdateVehicle = onUpdateVehicle,
+            onAddVehicle = onAddVehicle,
+            onSelectVehicle = onSelectVehicle,
+            getRefills = getRefills,
+            getServices = getServices,
+            getStats = getFuelStats
+        )
+    }
 }
 
 @Composable
@@ -717,16 +790,28 @@ fun MetricCard(
     StatTile(label = title, value = value, icon = icon, accent = accentColor, modifier = modifier)
 }
 
-/** Nagłówek ekranu: dzisiejsza data i nazwa aplikacji. */
+/** Nagłówek ekranu: dzisiejsza data, nazwa aplikacji i przycisk konta/kopii. */
 @Composable
-private fun HomeHeader(dateLabel: String) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Overline(text = dateLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = "Dziennik Tras",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+private fun HomeHeader(
+    dateLabel: String,
+    accountButton: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Overline(text = dateLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = "Dziennik Tras",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+        accountButton?.invoke()
     }
 }
 

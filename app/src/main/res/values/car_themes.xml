@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="CarAppTheme">
+        <item name="carColorPrimary">@color/brand_primary</item>
+        <item name="carColorPrimaryDark">@color/widget_bg_center</item>
+        <item name="carColorSecondary">@color/widget_start</item>
+        <item name="carColorSecondaryDark">@color/widget_bg_end</item>
+    </style>
+</resources>

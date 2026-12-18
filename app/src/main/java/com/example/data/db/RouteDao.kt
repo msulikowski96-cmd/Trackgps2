@@ -79,6 +79,12 @@ interface RouteDao {
     @Query("SELECT stopId FROM stop_visits WHERE sessionId = :sessionId")
     suspend fun getVisitedStopIds(sessionId: Long): List<Long>
 
+    @Query("SELECT * FROM stop_visits WHERE stopId = :stopId AND sessionId = :sessionId LIMIT 1")
+    suspend fun getVisit(stopId: Long, sessionId: Long): StopVisitEntity?
+
+    @Query("UPDATE stop_visits SET timestamp = :timestamp, automatic = 0 WHERE stopId = :stopId AND sessionId = :sessionId")
+    suspend fun updateVisitTimestamp(stopId: Long, sessionId: Long, timestamp: Long)
+
     @Query("DELETE FROM stop_visits WHERE stopId = :stopId AND sessionId = :sessionId")
     suspend fun deleteVisit(stopId: Long, sessionId: Long)
 

@@ -353,16 +353,16 @@ class TrackingRepository(private val context: Context) {
         category: String,
         note: String,
         latitude: Double,
-        longitude: Double
+        longitude: Double,
+        timestampMillis: Long = System.currentTimeMillis()
     ): PlaceEntity = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
         val details = if (note.isNotBlank()) "[$category] $note" else "[$category]"
         val place = PlaceEntity(
             sessionId = sessionId,
             latitude = latitude,
             longitude = longitude,
-            arrivalTimestamp = now,
-            departureTimestamp = now,
+            arrivalTimestamp = timestampMillis,
+            departureTimestamp = timestampMillis,
             durationMinutes = 0,
             placeName = name,
             addressDetails = details
@@ -373,6 +373,15 @@ class TrackingRepository(private val context: Context) {
             dao.updateSession(session.copy(placeCount = session.placeCount + 1))
         }
         place.copy(id = id)
+    }
+
+    suspend fun updateWaypointArrivalTime(
+        sessionId: Long,
+        placeName: String,
+        oldTimestamp: Long,
+        newTimestamp: Long
+    ) = withContext(Dispatchers.IO) {
+        dao.updatePlaceArrivalTimestamp(sessionId, placeName, oldTimestamp, newTimestamp)
     }
 
     suspend fun addBatchWaypoints(

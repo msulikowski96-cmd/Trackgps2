@@ -114,6 +114,21 @@ interface TrackingDao {
     @Query("UPDATE places SET placeName = :newName WHERE id = :placeId")
     suspend fun updatePlaceName(placeId: Long, newName: String)
 
+    @Query(
+        """
+        UPDATE places
+        SET arrivalTimestamp = :newTimestamp,
+            departureTimestamp = CASE WHEN durationMinutes = 0 THEN :newTimestamp ELSE departureTimestamp END
+        WHERE sessionId = :sessionId AND placeName = :placeName AND arrivalTimestamp = :oldTimestamp
+        """
+    )
+    suspend fun updatePlaceArrivalTimestamp(
+        sessionId: Long,
+        placeName: String,
+        oldTimestamp: Long,
+        newTimestamp: Long
+    )
+
     @Query("DELETE FROM places WHERE sessionId = :sessionId")
     suspend fun deletePlacesForSession(sessionId: Long)
 }

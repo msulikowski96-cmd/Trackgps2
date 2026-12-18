@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Dziennik Tras"
+rootProject.name = "GPS4 Trasy"
 
 include(":app")

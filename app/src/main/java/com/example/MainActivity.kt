@@ -45,18 +45,34 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.cloud.CloudSyncRepository
+import com.example.data.export.FullBackupManager
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.authStateFlow
+import com.example.ui.components.AccountHeaderButton
+import com.example.ui.components.AccountSyncDialog
 import com.example.ui.screens.DayDetailScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.viewmodel.AccountSyncViewModel
 import com.example.ui.viewmodel.TrackerViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 enum class MainTab {
     HOME,
@@ -95,8 +111,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MyApplicationTheme {
-                MainAppContent(
-                    viewModel = trackerViewModel,
+                AppAuthRoot(
+                    trackerViewModel = trackerViewModel,
                     onRequestBackgroundPermission = {
                         requestBackgroundLocationExplicitly()
                     },
@@ -136,10 +152,72 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+fun AppAuthRoot(
+    trackerViewModel: TrackerViewModel,
+    onRequestBackgroundPermission: () -> Unit,
+    openGroupRequest: Int = 0,
+    auth: FirebaseAuth = Firebase.auth
+) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+    if (user == null) {
+        AuthScreen()
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val accountSyncViewModel: AccountSyncViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val dbId = app.getString(R.string.firestore_database_id)
+                        val firestore = FirebaseFirestore.getInstance(dbId)
+                        AccountSyncViewModel(
+                            repository = CloudSyncRepository(firestore, app),
+                            backupManager = FullBackupManager(app),
+                            currentUserId = uid
+                        )
+                    }
+                }
+            )
+            var showAccountDialog by remember { mutableStateOf(false) }
+
+            MainAppContent(
+                viewModel = trackerViewModel,
+                onRequestBackgroundPermission = onRequestBackgroundPermission,
+                openGroupRequest = openGroupRequest,
+                accountHeaderButton = {
+                    AccountHeaderButton(
+                        displayName = user.displayName,
+                        email = user.email,
+                        onClick = { showAccountDialog = true }
+                    )
+                },
+                onOpenAccountSync = { showAccountDialog = true }
+            )
+
+            if (showAccountDialog) {
+                AccountSyncDialog(
+                    viewModel = accountSyncViewModel,
+                    userDisplayName = user.displayName,
+                    userEmail = user.email,
+                    onDismiss = { showAccountDialog = false },
+                    onSignedOut = { showAccountDialog = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun MainAppContent(
     viewModel: TrackerViewModel,
     onRequestBackgroundPermission: () -> Unit,
-    openGroupRequest: Int = 0
+    openGroupRequest: Int = 0,
+    accountHeaderButton: (@Composable () -> Unit)? = null,
+    onOpenAccountSync: (() -> Unit)? = null
 ) {
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     LaunchedEffect(openGroupRequest) {
@@ -165,6 +243,12 @@ fun MainAppContent(
     val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
     val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
     val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
+    val activeCameraAlert by viewModel.activeCameraAlert.collectAsStateWithLifecycle()
+    val allHazards by viewModel.allHazards.collectAsStateWithLifecycle()
+    val defaultVehicle by viewModel.defaultVehicle.collectAsStateWithLifecycle()
+    val allVehicles by viewModel.allVehicles.collectAsStateWithLifecycle()
+
+    var showReportHazardInDriveMode by remember { mutableStateOf(false) }
 
     // Baza adresów i trasa na dziś (wspólne dla ekranu głównego i zakładki Trasy)
     val routesViewModel: com.example.ui.viewmodel.RoutesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -302,8 +386,20 @@ fun MainAppContent(
             onResume = { viewModel.resumeTracking() },
             onCheckpoint = {
                 viewModel.markCurrentPoint(liveState.currentAddress ?: "Punkt na trasie", "Punkt na trasie", "Zapisano w trybie jazdy")
-            }
+            },
+            activeAlert = activeCameraAlert,
+            onReportHazard = { showReportHazardInDriveMode = true }
         )
+        if (showReportHazardInDriveMode) {
+            com.example.ui.components.ReportHazardDialog(
+                currentAddress = liveState.currentAddress,
+                onDismiss = { showReportHazardInDriveMode = false },
+                onReport = { type, limit, desc ->
+                    viewModel.reportHazard(type, limit, desc)
+                    Toast.makeText(context, "Zgłoszono zdarzenie na trasie!", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
         return
     }
 
@@ -482,7 +578,31 @@ fun MainAppContent(
                             routeChoices = routeChoices,
                             activeRouteId = routePlan.activeGroupId,
                             onSelectRoute = { routesViewModel.selectForToday(it) },
-                            onOpenRoutes = { currentTab = MainTab.ROUTES }
+                            onOpenRoutes = { currentTab = MainTab.ROUTES },
+                            activeCameraAlert = activeCameraAlert,
+                            allHazards = allHazards,
+                            defaultVehicle = defaultVehicle,
+                            allVehicles = allVehicles,
+                            onReportHazard = { type, limit, desc ->
+                                viewModel.reportHazard(type, limit, desc)
+                            },
+                            onAddRefill = { vId, liters, price, total, odo, isFull ->
+                                viewModel.addFuelRefill(vId, liters, price, total, odo, isFull)
+                            },
+                            onDeleteRefill = { id -> viewModel.deleteFuelRefill(id) },
+                            onAddService = { vId, title, cost, odo, cat, notes ->
+                                viewModel.addServiceEntry(vId, title, cost, odo, cat, notes)
+                            },
+                            onDeleteService = { id -> viewModel.deleteServiceEntry(id) },
+                            onUpdateVehicle = { v -> viewModel.updateVehicle(v) },
+                            onAddVehicle = { name, plate, odo, fuel, insp, ins, oil, isDef ->
+                                viewModel.addVehicle(name, plate, odo, fuel, insp, ins, oil, isDef)
+                            },
+                            onSelectVehicle = { id -> viewModel.setDefaultVehicle(id) },
+                            getRefills = { vId -> viewModel.garageRepository.dao.getRefillsForVehicleOrderedByKm(vId) },
+                            getServices = { vId -> viewModel.garageRepository.dao.getServiceEntriesForVehicleSync(vId) },
+                            getFuelStats = { vId -> viewModel.getFuelStats(vId) },
+                            accountHeaderButton = accountHeaderButton
                         )
                     }
                     MainTab.ROUTES -> {
@@ -514,7 +634,8 @@ fun MainAppContent(
                             },
                             onSeedSampleDay = {
                                 viewModel.seedSampleDay()
-                            }
+                            },
+                            onOpenAccountSync = onOpenAccountSync
                         )
                     }
                     MainTab.DRIVERS -> {

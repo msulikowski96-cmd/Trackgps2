@@ -9,7 +9,9 @@ import com.example.data.model.StopVisitEntity
 import com.example.data.repository.TrackingRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 /** Baza adresów: trasy, ich punkty i zaliczenia punktów w kolejnych dniach. */
 class RouteRepository(context: Context) {
@@ -21,6 +23,23 @@ class RouteRepository(context: Context) {
     companion object {
         /** Kategoria punktu zapisanego w historii dnia po zaliczeniu punktu trasy. */
         const val VISIT_CATEGORY = "Punkt trasy"
+
+        /** Ustawia wybraną godzinę i minutę w obrębie dnia wyznaczonego przez [baseMillis]. */
+        fun mergeHourMinuteIntoDay(
+            baseMillis: Long,
+            hour: Int,
+            minute: Int,
+            timeZone: TimeZone = TimeZone.getDefault()
+        ): Long {
+            val cal = Calendar.getInstance(timeZone).apply {
+                timeInMillis = baseMillis
+                set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+                set(Calendar.MINUTE, minute.coerceIn(0, 59))
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            return cal.timeInMillis
+        }
     }
 
     fun observeGroups() = dao.observeGroups()
@@ -187,14 +206,15 @@ class RouteRepository(context: Context) {
         latitude: Double,
         longitude: Double,
         distanceMeters: Double,
-        automatic: Boolean
+        automatic: Boolean,
+        timestamp: Long = System.currentTimeMillis()
     ): Boolean = withContext(Dispatchers.IO) {
         val id = dao.insertVisit(
             StopVisitEntity(
                 stopId = stop.id,
                 groupId = stop.groupId,
                 sessionId = sessionId,
-                timestamp = System.currentTimeMillis(),
+                timestamp = timestamp,
                 latitude = latitude,
                 longitude = longitude,
                 distanceMeters = distanceMeters,
@@ -211,9 +231,40 @@ class RouteRepository(context: Context) {
             category = VISIT_CATEGORY,
             note = note,
             latitude = stop.latitude ?: latitude,
-            longitude = stop.longitude ?: longitude
+            longitude = stop.longitude ?: longitude,
+            timestampMillis = timestamp
         )
         true
+    }
+
+    /**
+     * Ręcznie ustawia lub zmienia godzinę przyjazdu do punktu w trwającym dniu.
+     * Aktualizuje także odpowiadający punkt w historii dnia.
+     */
+    suspend fun updateVisitArrivalTime(
+        stop: RouteStopEntity,
+        sessionId: Long,
+        newTimestamp: Long,
+        fallbackLatitude: Double? = null,
+        fallbackLongitude: Double? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getVisit(stop.id, sessionId)
+        if (existing != null) {
+            dao.updateVisitTimestamp(stop.id, sessionId, newTimestamp)
+            tracking.updateWaypointArrivalTime(sessionId, stop.name, existing.timestamp, newTimestamp)
+            return@withContext true
+        }
+        val lat = stop.latitude ?: fallbackLatitude ?: return@withContext false
+        val lon = stop.longitude ?: fallbackLongitude ?: return@withContext false
+        recordVisit(
+            stop = stop,
+            sessionId = sessionId,
+            latitude = lat,
+            longitude = lon,
+            distanceMeters = 0.0,
+            automatic = false,
+            timestamp = newTimestamp
+        )
     }
 
     suspend fun removeVisit(stopId: Long, sessionId: Long) = withContext(Dispatchers.IO) {

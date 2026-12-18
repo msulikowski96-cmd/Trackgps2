@@ -1,0 +1,286 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsOnUpdate(data) {
+      return data.createdAt == existing().createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.routeCount is int && data.routeCount >= 0 && data.routeCount <= 10000 &&
+             data.dayCount is int && data.dayCount >= 0 && data.dayCount <= 10000 &&
+             data.vehicleCount is int && data.vehicleCount >= 0 && data.vehicleCount <= 1000 &&
+             data.lastSyncAtMillis is int && data.lastSyncAtMillis >= 0 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200));
+    }
+
+    function isValidRouteGroup(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.localId is int && data.localId >= 0 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+             data.groupCreatedAt is int && data.groupCreatedAt >= 0;
+    }
+
+    function isValidRouteStop(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.localId is int && data.localId >= 0 &&
+             data.groupKey is string && isValidId(data.groupKey) &&
+             data.groupLocalId is int && data.groupLocalId >= 0 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.address is string && data.address.size() <= 400 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 50000 &&
+             data.geocodeFailedFlag is bool &&
+             (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    function isValidDaySession(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.localId is int && data.localId >= 0 &&
+             data.dateString is string && data.dateString.size() >= 1 && data.dateString.size() <= 30 &&
+             data.formattedDate is string && data.formattedDate.size() >= 1 && data.formattedDate.size() <= 80 &&
+             data.startTime is int && data.startTime >= 0 &&
+             data.totalDistanceMeters is number && data.totalDistanceMeters >= 0 &&
+             data.activeFlag is bool &&
+             data.tripCount is int && data.tripCount >= 0 && data.tripCount <= 10000 &&
+             data.placeCount is int && data.placeCount >= 0 && data.placeCount <= 10000 &&
+             data.trips is list && data.trips.size() <= 250 && (data.trips.size() == 0 || data.trips[0] is map) &&
+             data.places is list && data.places.size() <= 250 && (data.places.size() == 0 || data.places[0] is map) &&
+             data.stopVisits is list && data.stopVisits.size() <= 300 && (data.stopVisits.size() == 0 || data.stopVisits[0] is map) &&
+             data.points is list && data.points.size() <= 500 && (data.points.size() == 0 || data.points[0] is map) &&
+             (!('endTime' in data) || (data.endTime is int && data.endTime >= 0)) &&
+             (!('startOdometerKm' in data) || (data.startOdometerKm is number && data.startOdometerKm >= 0)) &&
+             (!('endOdometerKm' in data) || (data.endOdometerKm is number && data.endOdometerKm >= 0));
+    }
+
+    function isValidVehicle(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.localId is int && data.localId >= 0 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.licensePlate is string && data.licensePlate.size() <= 30 &&
+             data.odometerKm is number && data.odometerKm >= 0 &&
+             data.fuelType is string && data.fuelType.size() >= 1 && data.fuelType.size() <= 30 &&
+             data.defaultFlag is bool &&
+             (!('inspectionExpiryMillis' in data) || (data.inspectionExpiryMillis is int && data.inspectionExpiryMillis >= 0)) &&
+             (!('insuranceExpiryMillis' in data) || (data.insuranceExpiryMillis is int && data.insuranceExpiryMillis >= 0)) &&
+             (!('nextOilChangeKm' in data) || (data.nextOilChangeKm is number && data.nextOilChangeKm >= 0));
+    }
+
+    function isValidFuelRefill(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.vehicleKey is string && isValidId(data.vehicleKey) &&
+             data.dateMillis is int && data.dateMillis >= 0 &&
+             data.liters is number && data.liters >= 0 &&
+             data.pricePerLiter is number && data.pricePerLiter >= 0 &&
+             data.totalCost is number && data.totalCost >= 0 &&
+             data.odometerKm is number && data.odometerKm >= 0 &&
+             data.fullTankFlag is bool;
+    }
+
+    function isValidServiceEntry(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.vehicleKey is string && isValidId(data.vehicleKey) &&
+             data.dateMillis is int && data.dateMillis >= 0 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.cost is number && data.cost >= 0 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             (!('odometerKm' in data) || (data.odometerKm is number && data.odometerKm >= 0)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidUserPreference(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.prefType is string && data.prefType in ['parked_car', 'route_plan', 'user_hazards'] &&
+             data.data is map;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'routeCount', 'dayCount', 'vehicleCount', 'lastSyncAtMillis', 'appVersion', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'routeCount', 'dayCount', 'vehicleCount', 'lastSyncAtMillis', 'appVersion', 'createdAt', 'updatedAt']) &&
+                       hasValidTimestampsOnCreate(incoming()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       hasValidTimestampsOnUpdate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'routeCount', 'dayCount', 'vehicleCount', 'lastSyncAtMillis', 'appVersion', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /route_groups/{groupId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(groupId) && isOwner(userId);
+
+        allow create: if isValidId(groupId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'localId', 'name', 'groupCreatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'localId', 'name', 'groupCreatedAt', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidRouteGroup(incoming());
+
+        allow update: if isValidId(groupId) &&
+                         isOwner(userId) &&
+                         isValidRouteGroup(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['localId', 'name', 'groupCreatedAt', 'updatedAt']);
+      }
+
+      match /route_stops/{stopId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(stopId) && isOwner(userId);
+
+        allow create: if isValidId(stopId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'localId', 'groupKey', 'groupLocalId', 'name', 'address', 'orderIndex', 'geocodeFailedFlag', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'localId', 'groupKey', 'groupLocalId', 'name', 'address', 'latitude', 'longitude', 'orderIndex', 'note', 'geocodeFailedFlag', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidRouteStop(incoming());
+
+        allow update: if isValidId(stopId) &&
+                         isOwner(userId) &&
+                         isValidRouteStop(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['localId', 'groupKey', 'groupLocalId', 'name', 'address', 'latitude', 'longitude', 'orderIndex', 'note', 'geocodeFailedFlag', 'updatedAt']);
+      }
+
+      match /day_sessions/{sessionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(sessionId) && isOwner(userId);
+
+        allow create: if isValidId(sessionId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'localId', 'dateString', 'formattedDate', 'startTime', 'totalDistanceMeters', 'activeFlag', 'tripCount', 'placeCount', 'trips', 'places', 'stopVisits', 'points', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'localId', 'dateString', 'formattedDate', 'startTime', 'endTime', 'totalDistanceMeters', 'activeFlag', 'tripCount', 'placeCount', 'startOdometerKm', 'endOdometerKm', 'trips', 'places', 'stopVisits', 'points', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidDaySession(incoming());
+
+        allow update: if isValidId(sessionId) &&
+                         isOwner(userId) &&
+                         isValidDaySession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['localId', 'dateString', 'formattedDate', 'startTime', 'endTime', 'totalDistanceMeters', 'activeFlag', 'tripCount', 'placeCount', 'startOdometerKm', 'endOdometerKm', 'trips', 'places', 'stopVisits', 'points', 'updatedAt']);
+      }
+
+      match /vehicles/{vehicleId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(vehicleId) && isOwner(userId);
+
+        allow create: if isValidId(vehicleId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'localId', 'name', 'licensePlate', 'odometerKm', 'fuelType', 'defaultFlag', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'localId', 'name', 'licensePlate', 'odometerKm', 'fuelType', 'inspectionExpiryMillis', 'insuranceExpiryMillis', 'nextOilChangeKm', 'defaultFlag', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidVehicle(incoming());
+
+        allow update: if isValidId(vehicleId) &&
+                         isOwner(userId) &&
+                         isValidVehicle(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['localId', 'name', 'licensePlate', 'odometerKm', 'fuelType', 'inspectionExpiryMillis', 'insuranceExpiryMillis', 'nextOilChangeKm', 'defaultFlag', 'updatedAt']);
+      }
+
+      match /fuel_refills/{refillId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(refillId) && isOwner(userId);
+
+        allow create: if isValidId(refillId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'vehicleKey', 'dateMillis', 'liters', 'pricePerLiter', 'totalCost', 'odometerKm', 'fullTankFlag', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'vehicleKey', 'dateMillis', 'liters', 'pricePerLiter', 'totalCost', 'odometerKm', 'fullTankFlag', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidFuelRefill(incoming());
+
+        allow update: if isValidId(refillId) &&
+                         isOwner(userId) &&
+                         isValidFuelRefill(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['vehicleKey', 'dateMillis', 'liters', 'pricePerLiter', 'totalCost', 'odometerKm', 'fullTankFlag', 'updatedAt']);
+      }
+
+      match /service_entries/{entryId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(entryId) && isOwner(userId);
+
+        allow create: if isValidId(entryId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'vehicleKey', 'dateMillis', 'title', 'cost', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'vehicleKey', 'dateMillis', 'title', 'cost', 'odometerKm', 'category', 'notes', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidServiceEntry(incoming());
+
+        allow update: if isValidId(entryId) &&
+                         isOwner(userId) &&
+                         isValidServiceEntry(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['vehicleKey', 'dateMillis', 'title', 'cost', 'odometerKm', 'category', 'notes', 'updatedAt']);
+      }
+
+      match /preferences/{prefId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isValidId(prefId) && isOwner(userId);
+
+        allow create: if isValidId(prefId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'prefType', 'data', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'prefType', 'data', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidUserPreference(incoming());
+
+        allow update: if isValidId(prefId) &&
+                         isOwner(userId) &&
+                         isValidUserPreference(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         hasValidTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['prefType', 'data', 'updatedAt']);
+      }
+    }
+  }
+}

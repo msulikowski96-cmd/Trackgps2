@@ -78,6 +78,8 @@ fun DriveModeScreen(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCheckpoint: () -> Unit,
+    activeAlert: com.example.data.safety.ActiveCameraAlert? = null,
+    onReportHazard: () -> Unit = {}
 ) {
     // Ekran nie gaśnie, dopóki tryb jazdy jest otwarty
     val view = LocalView.current
@@ -99,7 +101,20 @@ fun DriveModeScreen(
             ) {
                 val landscape = maxWidth > maxHeight
                 Column(Modifier.fillMaxSize()) {
-                    TopBar(liveState, mirror = mirror, onToggleMirror = { mirror = !mirror }, onClose = onClose)
+                    TopBar(
+                        state = liveState,
+                        mirror = mirror,
+                        onToggleMirror = { mirror = !mirror },
+                        onReportHazard = onReportHazard,
+                        onClose = onClose
+                    )
+
+                    // Baner ostrzegawczy o fotoradarze w trybie jazdy
+                    if (activeAlert != null) {
+                        Spacer(Modifier.height(8.dp))
+                        DriveModeRadarAlert(activeAlert = activeAlert)
+                    }
+
                     val mirrored = Modifier.graphicsLayer { scaleX = if (mirror) -1f else 1f }
                     if (landscape) {
                         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +141,53 @@ fun DriveModeScreen(
 }
 
 @Composable
-private fun TopBar(state: LiveTrackingState, mirror: Boolean, onToggleMirror: () -> Unit, onClose: () -> Unit) {
+private fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCameraAlert) {
+    val isSpeeding = activeAlert.isSpeeding
+    val bg = if (isSpeeding) Color(0xFF7F1D1D) else Color(0xFF1E293B)
+    val border = if (isSpeeding) Color(0xFFEF4444) else Color(0xFF38BDF8)
+
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = bg,
+        border = androidx.compose.foundation.BorderStroke(2.dp, border),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            com.example.ui.components.EuropeanSpeedLimitSign(
+                speedLimit = activeAlert.speedLimit,
+                sizeDp = 38
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "🚨 ${activeAlert.hazard.displayLabel.uppercase()} za ${String.format(pl, "%.0f m", activeAlert.distanceMeters)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isSpeeding) Color(0xFFFCA5A5) else Color(0xFFFDE047)
+                )
+                Text(
+                    text = if (isSpeeding) "Zwolnij! Limit ${activeAlert.speedLimit} km/h" else activeAlert.hazard.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(
+    state: LiveTrackingState,
+    mirror: Boolean,
+    onToggleMirror: () -> Unit,
+    onReportHazard: () -> Unit,
+    onClose: () -> Unit
+) {
     val appColors = MaterialTheme.appColors
     val (label, color) = when {
         state.isTrackingActive && state.isPaused -> "PAUZA" to appColors.warning
@@ -150,6 +211,13 @@ private fun TopBar(state: LiveTrackingState, mirror: Boolean, onToggleMirror: ()
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp).weight(1f)
         )
+        IconButton(onClick = onReportHazard, modifier = Modifier.testTag("drive_report_hazard")) {
+            Icon(
+                Icons.Default.AddLocationAlt,
+                contentDescription = "Zgłoś zagrożenie na trasie",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
         IconButton(onClick = onToggleMirror, modifier = Modifier.testTag("drive_mirror")) {
             Icon(Icons.Default.Flip, contentDescription = if (mirror) "Wyłącz lustro" else "Lustro do odbicia w szybie (HUD)",
                 tint = if (mirror) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
