@@ -608,19 +608,28 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             requestJson.toString()
         )
 
-        val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
-            .post(requestBody)
-            .build()
-
         val list = mutableListOf<ParsedAddress>()
         try {
             val client = OkHttpClient.Builder()
                 .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            // Google wycofuje starsze modele dla nowych kluczy – próbujemy kolejno, aż któryś odpowie.
+            val response = GEMINI_VISION_MODELS.asSequence().map { model ->
+                val request = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                    .post(requestBody)
+                    .build()
+                client.newCall(request).execute()
+            }.firstOrNull { r ->
+                if (r.code == 404) { r.close(); false } else true
+            } ?: return@withContext list
+
+            response.use { response ->
+                if (!response.isSuccessful) {
+                    android.util.Log.e("TrackerViewModel", "Gemini OCR HTTP ${response.code}")
+                }
                 if (response.isSuccessful) {
                     val body = response.body?.string()
                     if (!body.isNullOrBlank()) {
@@ -998,3 +1007,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         radarAudioAlerter.release()
     }
 }
+
+/** Modele Gemini do odczytu adresów ze zdjęć, od najnowszego. */
+internal val GEMINI_VISION_MODELS = listOf("gemini-3.5-flash-lite", "gemini-2.5-flash")
