@@ -246,7 +246,7 @@ object HazardColors {
     val alertDistance = Graphite950
 
     fun forType(type: String): Color = when (type) {
-        "POLICE_CHECK" -> police
+        "POLICE_CHECK", "POLICE" -> police
         "SPEED_CAMERA", "AVERAGE_SPEED_ZONE" -> speedCamera
         "ACCIDENT" -> accident
         "TRAFFIC_JAM" -> trafficJam

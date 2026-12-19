@@ -414,14 +414,17 @@ class AutoMapSurfaceRenderer(
         snap.allHazards.forEach { hazard ->
             val (hx, hy) = toScreen(hazard.latitude, hazard.longitude)
             if (hx in -40f..(width + 40f) && hy in -40f..(height + 40f)) {
-                fillPaint.color = HazardColors.speedCamera.toArgb()
+                fillPaint.color = HazardColors.forType(hazard.type).toArgb()
                 canvas.drawCircle(hx, hy, 12f * scale, fillPaint)
                 strokePaint.color = Color.WHITE
                 strokePaint.strokeWidth = 2f * scale
                 canvas.drawCircle(hx, hy, 12f * scale, strokePaint)
                 textPaint.color = Color.WHITE
                 textPaint.textSize = 10f * scale
-                canvas.drawText((hazard.speedLimit ?: 50).toString(), hx, hy + 3.5f * scale, textPaint)
+                canvas.drawText(
+                    if (hazard.isSpeedCamera) (hazard.speedLimit ?: 50).toString() else hazard.mapGlyph,
+                    hx, hy + 3.5f * scale, textPaint
+                )
             }
         }
 
@@ -572,7 +575,8 @@ class AutoMapSurfaceRenderer(
                 hudTextPaint.color = Color.WHITE
                 hudTextPaint.textSize = 13f * scale
                 canvas.drawText(
-                    "RADAR ${alert.speedLimit} km/h · ${alert.distanceMeters.roundToInt()} m",
+                    (if (alert.hazard.isSpeedCamera) "RADAR ${alert.speedLimit} km/h" else alert.hazard.shortLabel) +
+                        " · ${alert.distanceMeters.roundToInt()} m",
                     alertRect.centerX(),
                     alertRect.centerY() + 5f * scale,
                     hudTextPaint
