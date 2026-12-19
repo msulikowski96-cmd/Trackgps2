@@ -662,8 +662,12 @@ class AutoCarDataBridge(
 
     fun reportHazard(type: String, speedLimit: Int?, description: String) {
         val live = _snapshot.value.live
-        val lat = live.currentLatitude ?: 52.2297
-        val lon = live.currentLongitude ?: 21.0122
+        val lat = live.currentLatitude
+        val lon = live.currentLongitude
+        if (lat == null || lon == null) {
+            showCarToast("Brak sygnału GPS – nie można zgłosić w tym miejscu")
+            return
+        }
         scope.launch {
             garageRepo.reportHazard(type, lat, lon, speedLimit, description)
             if (_snapshot.value.radarAudioEnabled) {

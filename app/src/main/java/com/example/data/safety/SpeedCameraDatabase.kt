@@ -18,7 +18,12 @@ data class ActiveCameraAlert(
     val currentSpeedKmh: Double,
     val isSpeeding: Boolean,
     val alertLevel: AlertLevel
-)
+) {
+    /** Opis ostrzeżenia zależny od typu: fotoradar z limitem albo np. „Kontrola drogowa”. */
+    fun headline(distanceText: String): String =
+        if (hazard.isSpeedCamera) "Limit $speedLimit km/h za $distanceText"
+        else "${hazard.displayLabel} za $distanceText"
+}
 
 enum class AlertLevel {
     INFO,    // 600m - 1000m

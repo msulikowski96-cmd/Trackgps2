@@ -123,7 +123,7 @@ class AutoCarSession : Session() {
 
                 lastAlertHazardId = alert.hazard.id
                 val id = nextAlertId++
-                val title = "Uwaga: Limit ${alert.speedLimit} km/h (${alert.distanceMeters.roundToInt()} m)"
+                val title = "Uwaga: " + alert.headline("${alert.distanceMeters.roundToInt()} m")
                 val carAlert = Alert.Builder(id, CarText.create(title), 8_000L)
                     .setSubtitle(CarText.create(alert.hazard.description))
                     .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_radar)).build())

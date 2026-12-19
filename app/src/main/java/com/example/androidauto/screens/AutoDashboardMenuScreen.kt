@@ -42,7 +42,7 @@ class AutoDashboardMenuScreen(
         }
 
         val radarSubtitle = snap.activeCameraAlert?.let {
-            "Uwaga: ${it.speedLimit} km/h za ${formatCarDistance(it.distanceMeters)}"
+            "Uwaga: " + it.headline(formatCarDistance(it.distanceMeters))
         } ?: "Baza radarów (${snap.allHazards.size}) · Zgłoś zdarzenie"
 
         val parkingSubtitle = snap.parkedCar?.let {

@@ -80,12 +80,31 @@ data class RoadHazardEntity(
     val isSpeedCamera: Boolean
         get() = type == "SPEED_CAMERA" || type == "AVERAGE_SPEED_ZONE" || type == "RED_LIGHT_CAMERA"
 
+    /** Krótki napis na pasku ostrzeżenia (np. na mapie w aucie). */
+    val shortLabel: String
+        get() = when (type) {
+            "SPEED_CAMERA", "AVERAGE_SPEED_ZONE", "RED_LIGHT_CAMERA" -> "RADAR"
+            "POLICE_CHECK", "POLICE" -> "KONTROLA"
+            "ACCIDENT" -> "WYPADEK"
+            "TRAFFIC_JAM" -> "KOREK"
+            else -> "UWAGA"
+        }
+
+    /** Pojedynczy znak w kółku na mapie dla zdarzeń innych niż fotoradar. */
+    val mapGlyph: String
+        get() = when (type) {
+            "POLICE_CHECK", "POLICE" -> "K"
+            "ACCIDENT" -> "W"
+            "TRAFFIC_JAM" -> "Z"
+            else -> "!"
+        }
+
     val displayLabel: String
         get() = when (type) {
             "SPEED_CAMERA" -> "Fotoradar stacjonarny"
             "AVERAGE_SPEED_ZONE" -> "Odcinkowy pomiar prędkości"
             "RED_LIGHT_CAMERA" -> "Przejazd na czerwonym świetle"
-            "POLICE_CHECK" -> "Kontrola drogowa"
+            "POLICE_CHECK", "POLICE" -> "Kontrola drogowa"
             "ACCIDENT" -> "Wypadek / Kolizja"
             "TRAFFIC_JAM" -> "Zator / Korek"
             "ROAD_DANGER" -> "Niebezpieczeństwo na drodze"
