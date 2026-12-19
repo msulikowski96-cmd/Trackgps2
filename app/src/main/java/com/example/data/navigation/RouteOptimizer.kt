@@ -158,8 +158,20 @@ object RouteOptimizer {
     fun optimizePlaces(
         places: List<PlaceEntity>,
         startLat: Double? = null,
-        startLon: Double? = null
+        startLon: Double? = null,
+        endLat: Double? = null,
+        endLon: Double? = null
     ): PlaceOptimizationResult {
+        if (endLat != null && endLon != null && places.size > 1) {
+            val original = calculatePlacesDistance(places, startLat, startLon)
+            val order = com.example.data.routes.RouteClustering.orderWithEndpoints(
+                places.map { it.latitude to it.longitude }, startLat, startLon, endLat, endLon
+            )
+            val ordered = order.map { places[it] }
+            val optimized = calculatePlacesDistance(ordered, startLat, startLon)
+            val saved = (original - optimized).coerceAtLeast(0.0)
+            return PlaceOptimizationResult(ordered, original, optimized, saved, if (original > 0) saved / original * 100.0 else 0.0)
+        }
         if (places.size <= 2) {
             val dist = calculatePlacesDistance(places, startLat, startLon)
             return PlaceOptimizationResult(

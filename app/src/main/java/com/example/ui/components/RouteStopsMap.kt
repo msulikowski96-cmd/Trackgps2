@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.MapColors
+import com.example.ui.theme.appColors
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
@@ -49,7 +50,9 @@ data class MapStop(
     val latitude: Double,
     val longitude: Double,
     val color: Color,
-    val visited: Boolean
+    val visited: Boolean,
+    /** Oznaczony jako „dziś go nie było” (czerwony z krzyżykiem). */
+    val missed: Boolean = false
 )
 
 /**
@@ -67,6 +70,9 @@ fun RouteStopsMap(
     onStopClick: (Long) -> Unit = {},
     /** Przytrzymanie palca na mapie: współrzędne wskazanego miejsca (ręczne dodanie / ustawienie punktu). */
     onMapLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
+    /** Ustawiony początek i koniec trasy (znaczniki S i K). */
+    startPoint: Pair<Double, Double>? = null,
+    endPoint: Pair<Double, Double>? = null,
 ) {
     val mapTheme = MapVisualTheme.LIGHT
     var centerLat by remember { mutableDoubleStateOf(stops.firstOrNull()?.latitude ?: myLatitude ?: 52.2297) }
@@ -116,6 +122,9 @@ fun RouteStopsMap(
     val meColor = MapColors.location
     val visitedColor = MapColors.routeStopVisited
     val selectedColor = MapColors.activeTarget
+    val missedColor = MaterialTheme.appColors.danger
+    val startColor = MapColors.start
+    val endColor = MapColors.end
 
     BoxWithConstraints(
         modifier = modifier
@@ -205,6 +214,28 @@ fun RouteStopsMap(
                 }
             }
 
+            // Początek (S) i koniec (K) trasy – kwadratowe znaczniki (rysowane nad punktami)
+            fun endpointMarker(point: Pair<Double, Double>?, label: String, col: Color) {
+                if (point == null) return
+                val c = project(point.first, point.second)
+                val half = 10f * dp
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(c.x - half - 2f * dp, c.y - half - 2f * dp),
+                    size = androidx.compose.ui.geometry.Size((half + 2f * dp) * 2, (half + 2f * dp) * 2),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f * dp)
+                )
+                drawRoundRect(
+                    color = col,
+                    topLeft = Offset(c.x - half, c.y - half),
+                    size = androidx.compose.ui.geometry.Size(half * 2, half * 2),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * dp)
+                )
+                textPaint.color = android.graphics.Color.WHITE
+                textPaint.textSize = 11f * dp
+                drawContext.canvas.nativeCanvas.drawText(label, c.x, c.y + 4f * dp, textPaint)
+            }
+
             // Najpierw nieodwiedzone, zaliczone na wierzchu; wybrany punkt na samej górze
             stops.sortedWith(compareBy<MapStop> { it.id == selectedStopId }.thenBy { it.visited }).forEach { s ->
                 val c = project(s.latitude, s.longitude)
@@ -213,6 +244,7 @@ fun RouteStopsMap(
                 val body = when {
                     selected -> selectedColor
                     s.visited -> visitedColor
+                    s.missed -> missedColor
                     else -> s.color
                 }
                 val radius = if (selected) r * 1.25f else r
@@ -222,7 +254,11 @@ fun RouteStopsMap(
                 if (bigMarkers) {
                     textPaint.color = android.graphics.Color.WHITE
                     textPaint.textSize = (if (s.label.length > 2) 9f else 11f) * dp
-                    val text = if (s.visited && !selected) "✓" else s.label
+                    val text = when {
+                        s.visited && !selected -> "✓"
+                        s.missed && !selected -> "✕"
+                        else -> s.label
+                    }
                     drawContext.canvas.nativeCanvas.drawText(text, c.x, c.y + 4f * dp, textPaint)
                 }
                 if (selected) {
@@ -240,6 +276,11 @@ fun RouteStopsMap(
                     drawContext.canvas.nativeCanvas.drawText(s.name, c.x, top + 14f * dp, textPaint)
                 }
             }
+
+            // Początek i koniec trasy nad punktami, żeby nie chowały się pod nimi
+            val sameEndpoint = startPoint != null && startPoint == endPoint
+            endpointMarker(startPoint, if (sameEndpoint) "S/K" else "S", startColor)
+            if (!sameEndpoint) endpointMarker(endPoint, "K", endColor)
 
             // Moja pozycja
             if (myLatitude != null && myLongitude != null) {

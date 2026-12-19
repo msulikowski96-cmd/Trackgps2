@@ -229,8 +229,12 @@ class FloatingBarService : Service() {
         // Przycisk Jestem na punkcie
         btnCheckpoint?.setOnClickListener {
             val state = LocationTrackingService.liveState.value
-            val lat = state.currentLatitude ?: 52.2297
-            val lon = state.currentLongitude ?: 21.0122
+            val lat = state.currentLatitude
+            val lon = state.currentLongitude
+            if (lat == null || lon == null) {
+                Toast.makeText(this, "Brak sygnału GPS – poczekaj na pozycję", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
 
             serviceScope.launch(Dispatchers.IO) {
                 val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()

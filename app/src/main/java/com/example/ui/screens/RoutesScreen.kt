@@ -292,7 +292,8 @@ private fun RoutesOverview(
                 latitude = s.latitude!!,
                 longitude = s.longitude!!,
                 color = groupColor(groups, s.groupId),
-                visited = s.id in visitedIds
+                visited = s.id in visitedIds,
+                missed = visits.any { it.stopId == s.id && it.missed }
             )
         }
         RouteStopsMap(
@@ -300,6 +301,8 @@ private fun RoutesOverview(
             myLatitude = myLatitude,
             myLongitude = myLongitude,
             radiusMeters = plan.radiusMeters,
+            startPoint = plan.start?.let { it.latitude to it.longitude },
+            endPoint = plan.end?.let { it.latitude to it.longitude },
             onStopClick = { id -> stops.firstOrNull { it.id == id }?.let { onOpenGroup(it.groupId) } },
             modifier = Modifier.fillMaxWidth().height(280.dp)
         )
@@ -688,11 +691,13 @@ private fun RouteGroupDetail(
         val numbered = stops.mapIndexed { i, s -> s to (i + 1) }
         RouteStopsMap(
             stops = numbered.filter { it.first.hasPosition }.map { (s, n) ->
-                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false)
+                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false, visitByStop[s.id]?.missed == true)
             },
             myLatitude = myLatitude,
             myLongitude = myLongitude,
             radiusMeters = plan.radiusMeters,
+            startPoint = plan.start?.let { it.latitude to it.longitude },
+            endPoint = plan.end?.let { it.latitude to it.longitude },
             selectedStopId = selectedStopId,
             onStopClick = { selectedStopId = it; editStopId = it },
             onMapLongPress = { lat, lon -> pickedPoint = lat to lon },

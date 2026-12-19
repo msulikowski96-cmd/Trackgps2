@@ -293,8 +293,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     ) {
         viewModelScope.launch {
             val curState = liveState.value
-            val lat = curState.currentLatitude ?: 52.2297
-            val lon = curState.currentLongitude ?: 21.0122
+            val lat = curState.currentLatitude
+            val lon = curState.currentLongitude
+            if (lat == null || lon == null) {
+                android.widget.Toast.makeText(getApplication(), "Brak sygnału GPS – poczekaj na pozycję", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
 
             val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
             repository.markPointOnRoute(
@@ -338,8 +342,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun addLiveWaypoint(name: String, category: String, note: String) {
         viewModelScope.launch {
             val curState = liveState.value
-            val lat = curState.currentLatitude ?: 52.2297
-            val lon = curState.currentLongitude ?: 21.0122
+            val lat = curState.currentLatitude
+            val lon = curState.currentLongitude
+            if (lat == null || lon == null) {
+                android.widget.Toast.makeText(getApplication(), "Brak sygnału GPS – poczekaj na pozycję", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             val activeSession = repository.getActiveSession()
             if (activeSession != null) {
                 repository.addCustomWaypoint(activeSession.id, name, category, note, lat, lon)
@@ -535,10 +543,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         onComplete: (Long) -> Unit
     ) {
         viewModelScope.launch {
-            val currentLat = liveState.value.currentLatitude
-            val currentLon = liveState.value.currentLongitude
-            val optimized = if (points.size > 2) {
-                com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(points, currentLat, currentLon).orderedPoints
+            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
+            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
+            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
+            val optimized = if (points.size > 2 || (plan.end != null && points.size > 1)) {
+                com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(
+                    points, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude
+                ).orderedPoints
             } else {
                 points
             }
@@ -648,11 +659,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun startRouteGuidance(sessionId: Long, optimizeFirst: Boolean = true) {
         viewModelScope.launch {
             val todaySession = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
-            val currentLat = liveState.value.currentLatitude
-            val currentLon = liveState.value.currentLongitude
+            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
+            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
+            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
 
             val places = if (optimizeFirst) {
-                repository.optimizeSessionRoute(sessionId, currentLat, currentLon).orderedPlaces
+                repository.optimizeSessionRoute(sessionId, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude).orderedPlaces
             } else {
                 repository.dao.getPlacesForSessionSync(sessionId)
             }
@@ -727,9 +739,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun optimizeTodayRoute() {
         viewModelScope.launch {
             val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
-            val currentLat = liveState.value.currentLatitude
-            val currentLon = liveState.value.currentLongitude
-            val result = repository.optimizeSessionRoute(session.id, currentLat, currentLon)
+            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
+            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
+            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
+            val result = repository.optimizeSessionRoute(session.id, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude)
             val updated = repository.dao.getPlacesForSessionSync(session.id)
             _todayPlaces.value = updated
             if (_navigationState.value.isNavigating) {
@@ -746,9 +759,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         onComplete: (com.example.data.navigation.PlaceOptimizationResult) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val currentLat = liveState.value.currentLatitude
-            val currentLon = liveState.value.currentLongitude
-            val result = repository.optimizeSessionRoute(sessionId, currentLat, currentLon)
+            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
+            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
+            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
+            val result = repository.optimizeSessionRoute(sessionId, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude)
             selectSession(sessionId)
             onComplete(result)
         }
@@ -822,10 +836,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val uncompleted = nav.allStops.filter { !nav.completedStopIds.contains(it.id) }
 
             if (uncompleted.size > 1) {
+                val routeEnd = com.example.data.routes.RoutePlanStore.current(getApplication()).end
                 val optResult = com.example.data.navigation.RouteOptimizer.optimizePlaces(
                     uncompleted,
                     currentLat,
-                    currentLon
+                    currentLon,
+                    routeEnd?.latitude,
+                    routeEnd?.longitude
                 )
                 val allNewStops = completed + optResult.orderedPlaces
 
@@ -859,8 +876,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         description: String
     ) {
         viewModelScope.launch {
-            val lat = liveState.value.currentLatitude ?: 52.2297
-            val lon = liveState.value.currentLongitude ?: 21.0122
+            val lat = liveState.value.currentLatitude
+            val lon = liveState.value.currentLongitude
+            if (lat == null || lon == null) {
+                android.widget.Toast.makeText(getApplication(), "Brak sygnału GPS – poczekaj na pozycję", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             garageRepository.reportHazard(
                 type = type,
                 latitude = lat,

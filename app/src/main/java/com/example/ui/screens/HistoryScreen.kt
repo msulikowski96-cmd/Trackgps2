@@ -524,8 +524,26 @@ data class DialogLocalPhoto(
     val address: String,
     val latitude: Double,
     val longitude: Double,
-    val isGeocoding: Boolean = false
+    val isGeocoding: Boolean = false,
+    /** false = adresu nie znaleziono / zdjęcie bez GPS; taki punkt nie trafi do trasy, dopóki nie wyszukasz adresu. */
+    val located: Boolean = true
 )
+
+/**
+ * Sprawdza, czy są punkty z pozycją. Punkty bez pozycji są pomijane (z komunikatem),
+ * żeby nie trafiły do trasy z wymyślonymi współrzędnymi.
+ */
+private fun confirmLocatedOrWarn(context: android.content.Context, photos: List<DialogLocalPhoto>): Boolean {
+    val missing = photos.count { !it.located }
+    if (missing == photos.size) {
+        Toast.makeText(context, "Żaden punkt nie ma pozycji – wpisz adresy i wyszukaj je.", Toast.LENGTH_LONG).show()
+        return false
+    }
+    if (missing > 0) {
+        Toast.makeText(context, "Pominięto punkty bez pozycji: $missing", Toast.LENGTH_LONG).show()
+    }
+    return true
+}
 
 fun getExifLocation(context: android.content.Context, uri: Uri): Pair<Double, Double>? {
     return try {
@@ -601,22 +619,20 @@ fun PhotoToRouteDialog(
         if (uris.isNotEmpty()) {
             val newList = uris.mapIndexed { idx, uri ->
                 val coords = getExifLocation(context, uri)
-                val lat = coords?.first ?: 52.2297
-                val lon = coords?.second ?: 21.0122
-                
                 DialogLocalPhoto(
                     uriString = uri.toString(),
                     name = "Zdjęcie ${idx + 1}",
-                    address = if (coords != null) "Wczytano z GPS" else "ul. Marszałkowska, Warszawa",
-                    latitude = lat,
-                    longitude = lon
+                    address = if (coords != null) "Wczytano z GPS" else "",
+                    latitude = coords?.first ?: 0.0,
+                    longitude = coords?.second ?: 0.0,
+                    located = coords != null
                 )
             }
             photosList = photosList + newList
             
             // Perform reverse geocoding on any that had coordinates!
             newList.forEach { photo ->
-                if (photo.latitude != 52.2297 || photo.longitude != 21.0122) {
+                if (photo.located) {
                     coroutineScope.launch {
                         val realAddress = viewModel?.getAddressFromLatLng(photo.latitude, photo.longitude)
                         if (realAddress != null) {
@@ -649,14 +665,13 @@ fun PhotoToRouteDialog(
                         val newList = parsed.mapIndexed { idx, item ->
                             val coords = viewModel?.searchAddress(item.address)
                             if (coords == null) notFound++
-                            val lat = coords?.first ?: 52.2297
-                            val lon = coords?.second ?: 21.0122
                             DialogLocalPhoto(
                                 uriString = uri.toString(),
                                 name = item.name,
                                 address = item.address,
-                                latitude = lat,
-                                longitude = lon
+                                latitude = coords?.first ?: 0.0,
+                                longitude = coords?.second ?: 0.0,
+                                located = coords != null
                             )
                         }
                         photosList = photosList + newList
@@ -776,14 +791,13 @@ fun PhotoToRouteDialog(
                                         )
                                         val newList = parsed.mapIndexed { idx, item ->
                                             val coords = viewModel?.searchAddress(item.address)
-                                            val lat = coords?.first ?: 52.2297
-                                            val lon = coords?.second ?: 21.0122
                                             DialogLocalPhoto(
                                                 uriString = "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop",
                                                 name = item.name,
                                                 address = item.address,
-                                                latitude = lat,
-                                                longitude = lon
+                                                latitude = coords?.first ?: 0.0,
+                                                longitude = coords?.second ?: 0.0,
+                                                located = coords != null
                                             )
                                         }
                                         photosList = photosList + newList
@@ -890,7 +904,8 @@ fun PhotoToRouteDialog(
                         if (photosList.size > 2) {
                             OutlinedButton(
                                 onClick = {
-                                    val input = photosList.map {
+                                    val unlocated = photosList.filter { !it.located }
+                                    val input = photosList.filter { it.located }.map {
                                         com.example.data.repository.PhotoLocationData(
                                             photoUri = it.uriString,
                                             address = it.address,
@@ -908,7 +923,7 @@ fun PhotoToRouteDialog(
                                             latitude = p.latitude,
                                             longitude = p.longitude
                                         )
-                                    }
+                                    } + unlocated
                                     val savedKm = opt.distanceSavedMeters / 1000.0
                                     Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(Locale.getDefault(), "%.1f km", savedKm)} (TSP)", Toast.LENGTH_SHORT).show()
                                 },
@@ -953,7 +968,8 @@ fun PhotoToRouteDialog(
                                                     it.copy(
                                                         latitude = coords.first,
                                                         longitude = coords.second,
-                                                        isGeocoding = false
+                                                        isGeocoding = false,
+                                                        located = true
                                                     )
                                                 } else {
                                                     it.copy(isGeocoding = false)
@@ -1000,8 +1016,9 @@ fun PhotoToRouteDialog(
                             Toast.makeText(context, "Dodaj przynajmniej jedno zdjęcie lub adres!", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
+                        if (!confirmLocatedOrWarn(context, photosList)) return@Button
                         isSaving = true
-                        val compiled = photosList.map {
+                        val compiled = photosList.filter { it.located }.map {
                             com.example.data.repository.PhotoLocationData(
                                 photoUri = it.uriString,
                                 address = it.address,
@@ -1035,8 +1052,9 @@ fun PhotoToRouteDialog(
                     FilledTonalButton(
                         onClick = {
                             if (photosList.isEmpty()) return@FilledTonalButton
+                            if (!confirmLocatedOrWarn(context, photosList)) return@FilledTonalButton
                             isSaving = true
-                            val compiled = photosList.map {
+                            val compiled = photosList.filter { it.located }.map {
                                 com.example.data.repository.PhotoLocationData(
                                     photoUri = it.uriString,
                                     address = it.address,
@@ -1131,9 +1149,13 @@ fun PhotoItemCard(
                 )
 
                 Text(
-                    text = String.format(Locale.US, "GPS: %.4f, %.4f", photo.latitude, photo.longitude),
+                    text = if (photo.located) {
+                        String.format(Locale.US, "GPS: %.4f, %.4f", photo.latitude, photo.longitude)
+                    } else {
+                        "Brak pozycji – wpisz adres i wyszukaj, inaczej punkt zostanie pominięty"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = if (photo.located) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.error,
                     fontSize = 10.sp
                 )
             }

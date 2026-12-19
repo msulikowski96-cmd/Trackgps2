@@ -247,8 +247,12 @@ class TrackingAppWidgetProvider : AppWidgetProvider() {
             }
             ACTION_WIDGET_CHECKPOINT -> {
                 val state = LocationTrackingService.liveState.value
-                val lat = state.currentLatitude ?: 52.2297
-                val lon = state.currentLongitude ?: 21.0122
+                val lat = state.currentLatitude
+                val lon = state.currentLongitude
+                if (lat == null || lon == null) {
+                    Toast.makeText(context, "Brak sygnału GPS – poczekaj na pozycję", Toast.LENGTH_SHORT).show()
+                    return
+                }
 
                 CoroutineScope(Dispatchers.IO).launch {
                     val repo = TrackingRepository(context)

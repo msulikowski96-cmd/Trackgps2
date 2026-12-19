@@ -29,7 +29,7 @@ class AutoRadarScreen(
         val alert = snap.activeCameraAlert
 
         val statusTitle = if (alert != null) {
-            "Uwaga: Limit ${alert.speedLimit} km/h za ${formatCarDistance(alert.distanceMeters)}"
+            "Uwaga: " + alert.headline(formatCarDistance(alert.distanceMeters))
         } else {
             "Brak zagrożeń w promieniu 1 km"
         }
@@ -57,7 +57,7 @@ class AutoRadarScreen(
                     .setTitle("Zgłoś kontrolę policji")
                     .addText("Zapisz kontrolę drogową w bieżącym punkcie")
                     .setOnClickListener {
-                        bridge.reportHazard("POLICE", null, "Kontrola drogowa (Android Auto)")
+                        bridge.reportHazard("POLICE_CHECK", null, "Kontrola drogowa (Android Auto)")
                     }
                     .build()
             )
