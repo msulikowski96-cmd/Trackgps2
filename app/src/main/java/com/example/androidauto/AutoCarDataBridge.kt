@@ -582,10 +582,26 @@ class AutoCarDataBridge(
 
     fun optimizeActiveRouteOrder() {
         val groupId = _snapshot.value.plan.activeGroupId ?: return
-        val live = _snapshot.value.live
+        val snap = _snapshot.value
+        val live = snap.live
+        val start = snap.plan.start
+        val end = snap.plan.end
         scope.launch {
-            routeRepo.optimizeOrder(groupId, live.currentLatitude, live.currentLongitude)
-            showCarToast("Ułożono kolejność od najbliższego punktu")
+            routeRepo.optimizeOrder(
+                groupId,
+                start?.latitude ?: live.currentLatitude,
+                start?.longitude ?: live.currentLongitude,
+                end?.latitude,
+                end?.longitude
+            )
+            showCarToast(
+                when {
+                    start != null && end != null -> "Ułożono trasę: od ustawionego startu do końca"
+                    start != null -> "Ułożono trasę od ustawionego startu"
+                    end != null -> "Ułożono trasę tak, by kończyła się w ustawionym miejscu"
+                    else -> "Ułożono kolejność od najbliższego punktu"
+                }
+            )
             notifyListeners()
         }
     }
@@ -598,11 +614,12 @@ class AutoCarDataBridge(
             return
         }
         scope.launch {
-            val existing = _snapshot.value.todayVisits.any { it.stopId == stop.id }
-            if (existing) {
+            val existing = _snapshot.value.todayVisits.firstOrNull { it.stopId == stop.id }
+            if (existing != null && !existing.missed) {
                 routeRepo.removeVisit(stop.id, sessionId)
                 showCarToast("Cofnięto zaliczenie: ${stop.name}")
             } else {
+                if (existing != null) routeRepo.removeVisit(stop.id, sessionId)
                 val lat = stop.latitude ?: live.currentLatitude
                 val lon = stop.longitude ?: live.currentLongitude
                 if (lat == null || lon == null) {
@@ -611,6 +628,31 @@ class AutoCarDataBridge(
                 }
                 routeRepo.recordVisit(stop, sessionId, lat, lon, 0.0, automatic = false)
                 showCarToast("Zaliczono: ${stop.name}")
+            }
+            notifyListeners()
+        }
+    }
+
+    /** „Dziś go nie było”: oznacza punkt na czerwono albo cofa to oznaczenie. */
+    fun toggleStopMissed(stop: RouteStopEntity) {
+        val live = _snapshot.value.live
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            showCarToast("Najpierw rozpocznij dzień")
+            return
+        }
+        scope.launch {
+            val existing = _snapshot.value.todayVisits.firstOrNull { it.stopId == stop.id }
+            if (existing?.missed == true) {
+                routeRepo.removeVisit(stop.id, sessionId)
+                showCarToast("Cofnięto: ${stop.name}")
+            } else {
+                routeRepo.markMissed(
+                    stop, sessionId,
+                    stop.latitude ?: live.currentLatitude ?: 0.0,
+                    stop.longitude ?: live.currentLongitude ?: 0.0
+                )
+                showCarToast("Nie było dziś: ${stop.name}")
             }
             notifyListeners()
         }

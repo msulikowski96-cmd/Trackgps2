@@ -66,14 +66,15 @@ class AutoRoutesScreen(
 
         val groupStops = snap.allStops.filter { it.groupId == activeGroup.id }
         val visitMap = snap.todayVisits.associateBy { it.stopId }
-        val visitedCount = groupStops.count { it.id in visitMap }
+        val visitedCount = groupStops.count { visitMap[it.id]?.missed == false }
+        val missedCount = groupStops.count { visitMap[it.id]?.missed == true }
         val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
 
         // Pierwszy wiersz: szybki start prowadzenia do najbliższego nieodwiedzonego punktu
         listBuilder.addItem(
             Row.Builder()
                 .setTitle("Prowadź do najbliższego punktu")
-                .addText("Postęp: $visitedCount/${groupStops.size} · promień ${snap.plan.radiusMeters} m")
+                .addText("Postęp: $visitedCount/${groupStops.size}" + (if (missedCount > 0) " · nie było: $missedCount" else "") + " · promień ${snap.plan.radiusMeters} m")
                 .setImage(carIcon(carContext, R.drawable.ic_car_nav_arrow))
                 .setOnClickListener {
                     if (bridge.navigateToNextActiveRouteStop()) {
@@ -92,14 +93,19 @@ class AutoRoutesScreen(
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle("Optymalizuj kolejność trasy")
-                    .addText("Ułóż punkty od najbliższego względem Twojej pozycji")
+                    .addText(
+                        when {
+                            snap.plan.start != null || snap.plan.end != null -> "Z uwzględnieniem ustawionego startu i końca trasy"
+                            else -> "Ułóż punkty od najbliższego względem Twojej pozycji"
+                        }
+                    )
                     .setOnClickListener { bridge.optimizeActiveRouteOrder() }
                     .build()
             )
         }
 
         // Najpierw punkty nieodwiedzone, potem odwiedzone – do limitu listy hosta
-        val orderedStops = groupStops.sortedBy { it.id in visitMap }
+        val orderedStops = groupStops.sortedWith(compareBy({ visitMap[it.id] != null }, { visitMap[it.id]?.missed == true }))
         orderedStops.take(maxStopRows).forEach { stop ->
             val visit = visitMap[stop.id]
             val distText = if (stop.hasPosition && snap.live.currentLatitude != null && snap.live.currentLongitude != null) {
@@ -114,6 +120,7 @@ class AutoRoutesScreen(
             } else null
 
             val subtitle = when {
+                visit?.missed == true -> "Dziś go nie było" + (distText?.let { " · $it" } ?: "")
                 visit != null -> "Zaliczono o ${timeFmt.format(Date(visit.timestamp))}" + (distText?.let { " · $it" } ?: "")
                 distText != null -> "$distText · ${stop.address}"
                 else -> stop.address
@@ -121,7 +128,13 @@ class AutoRoutesScreen(
 
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle(if (visit != null) "✓ ${stop.name}" else stop.name)
+                    .setTitle(
+                        when {
+                            visit?.missed == true -> "✕ ${stop.name}"
+                            visit != null -> "✓ ${stop.name}"
+                            else -> stop.name
+                        }
+                    )
                     .addText(subtitle)
                     .setBrowsable(true)
                     .setOnClickListener {
@@ -239,6 +252,7 @@ class AutoStopDetailScreen(
         }
 
         val statusText = when {
+            visit?.missed == true -> "Dziś go nie było"
             visit != null -> "Zaliczono o ${timeFmt.format(Date(visit.timestamp))}" +
                 if (visit.automatic) " (automatycznie)" else " (ręcznie)"
             !snap.live.isTrackingActive -> "Rozpocznij dzień, aby zaliczyć punkt"
@@ -280,7 +294,7 @@ class AutoStopDetailScreen(
         )
         paneBuilder.addAction(
             Action.Builder()
-                .setTitle(if (visit != null) "Cofnij zalicz." else "Zalicz teraz")
+                .setTitle(if (visit != null && !visit.missed) "Cofnij zalicz." else "Zalicz teraz")
                 .setOnClickListener { bridge.toggleStopVisit(stop) }
                 .build()
         )
@@ -288,6 +302,16 @@ class AutoStopDetailScreen(
         return PaneTemplate.Builder(paneBuilder.build())
             .setTitle("Szczegóły punktu")
             .setHeaderAction(backAction())
+            .setActionStrip(
+                ActionStrip.Builder()
+                    .addAction(
+                        Action.Builder()
+                            .setTitle(if (visit?.missed == true) "Cofnij „nie było”" else "Nie było go dziś")
+                            .setOnClickListener { bridge.toggleStopMissed(stop) }
+                            .build()
+                    )
+                    .build()
+            )
             .build()
     }
 }

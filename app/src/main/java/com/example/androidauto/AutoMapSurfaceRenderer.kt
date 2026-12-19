@@ -363,15 +363,18 @@ class AutoMapSurfaceRenderer(
         // 4. Punkty trasy na dziś (zielone zaliczone, pomarańczowy aktywny, niebieskie oczekujące)
         val activeGroupId = snap.plan.activeGroupId
         if (activeGroupId != null) {
-            val visitedIds = snap.todayVisits.map { it.stopId }.toSet()
+            val visitedIds = snap.todayVisits.filter { !it.missed }.map { it.stopId }.toSet()
+            val missedIds = snap.todayVisits.filter { it.missed }.map { it.stopId }.toSet()
             val stops = snap.allStops.filter { it.groupId == activeGroupId && it.hasPosition }
             stops.forEachIndexed { index, stop ->
                 val (sx, sy) = toScreen(stop.latitude!!, stop.longitude!!)
                 if (sx in -60f..(width + 60f) && sy in -60f..(height + 60f)) {
                     val isVisited = stop.id in visitedIds
+                    val isMissed = stop.id in missedIds
                     val isTarget = target?.stopId == stop.id
                     fillPaint.color = when {
                         isVisited -> MapColors.routeStopVisited.toArgb()
+                        isMissed -> Red600.toArgb()
                         isTarget -> MapColors.activeTarget.toArgb()
                         else -> MapColors.toTarget.toArgb()
                     }
@@ -382,7 +385,11 @@ class AutoMapSurfaceRenderer(
                     canvas.drawCircle(sx, sy, radius, strokePaint)
                     textPaint.color = Color.WHITE
                     textPaint.textSize = 11.5f * scale
-                    val label = if (isVisited) "✓" else "${index + 1}"
+                    val label = when {
+                        isVisited -> "✓"
+                        isMissed -> "✕"
+                        else -> "${index + 1}"
+                    }
                     canvas.drawText(label, sx, sy + (4f * scale), textPaint)
                 }
             }
