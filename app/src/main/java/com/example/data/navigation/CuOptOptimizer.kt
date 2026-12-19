@@ -29,8 +29,21 @@ object CuOptOptimizer {
     fun optimizeWithCuOpt(
         points: List<PhotoLocationData>,
         startLat: Double? = null,
-        startLon: Double? = null
+        startLon: Double? = null,
+        /** Ustawiony koniec trasy: wtedy kolejność liczona lokalnie, z ostatnim punktem najbliżej końca. */
+        endLat: Double? = null,
+        endLon: Double? = null
     ): OptimizationResult {
+        if (endLat != null && endLon != null && points.size > 1) {
+            val original = RouteOptimizer.totalRouteDistance(points, startLat, startLon)
+            val order = com.example.data.routes.RouteClustering.orderWithEndpoints(
+                points.map { it.latitude to it.longitude }, startLat, startLon, endLat, endLon
+            )
+            val ordered = order.map { points[it] }
+            val optimized = RouteOptimizer.totalRouteDistance(ordered, startLat, startLon)
+            val saved = (original - optimized).coerceAtLeast(0.0)
+            return OptimizationResult(ordered, original, optimized, saved, if (original > 0) saved / original * 100.0 else 0.0)
+        }
         if (points.size <= 2) {
             val dist = RouteOptimizer.totalRouteDistance(points, startLat, startLon)
             return OptimizationResult(points, dist, dist, 0.0, 0.0)

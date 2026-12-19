@@ -32,7 +32,13 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 - Trasy można podzielić automatycznie według położenia i ułożyć w nich kolejność od najbliższego punktu.
 - W Trasach można ustawić adres początkowy i końcowy (wpisany, z mojej pozycji albo „taki sam jak początek”). Układanie
   kolejności zaczyna wtedy od adresu początkowego (bez niego: od pozycji GPS) i kończy blisko końcowego (`RouteClustering.orderWithEndpoints`,
-  najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`).
+  najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`). Tak samo układane są trasy
+  ze zdjęć, z wklejonej listy i ze skanu AI. Na mapie tras początek to znacznik **S**, a koniec **K**.
+- Brakujący punkt można dodać, przytrzymując palec na mapie trasy; tak samo ustawia się pozycję punktu, którego adresu nie znaleziono.
+- Punkt, pod który dziś nie dojechałeś, oznaczasz jako „Nie było go dziś” (czerwony z ✕). Nie liczy się do zaliczonych
+  i nie trafia do historii dnia (kolumna `missed` w `stop_visits`, `MIGRATION_4_5`).
+- Adres, którego nie znaleziono na mapie, i zdjęcie bez GPS nie dostają zmyślonej pozycji – są pomijane z komunikatem
+  albo czekają, aż poprawisz adres.
 - Przed startem dnia wybierasz trasę. Gdy podjedziesz pod punkt (domyślnie ±20 m, do wyboru 15–50 m), usługa GPS
   zapisze go w historii dnia i pokaże powiadomienie. Punkt leżący między dwoma odczytami GPS też się liczy.
 - Tabele `route_groups`, `route_stops` i `stop_visits` są w bazie od wersji 3 (`MIGRATION_2_3`).
@@ -66,11 +72,17 @@ gradle assembleDebug
 gradle testDebugUnitTest
 ```
 
-APK budują też GitHub Actions przy każdym pushu (zakładka **Actions**, artefakt `dziennik-tras-v18-apk`).
-Klucze dla CI ustawia się w **Settings → Secrets and variables → Actions**:
-`GEMINI_API_KEY`, `NVIDIA_API_KEY`.
+APK instalowany w telefonie buduje się lokalnie: `gradle assembleRelease -Psideload` (podpis kluczem `debug.keystore`
+z repozytorium, zgodnym z wcześniej instalowanymi wersjami). Workflow GitHub Actions nie jest używany.
+
+## Android Auto
+
+Szablony nawigacji z mapą OSM na ekranie auta (`androidauto/`): trasa na dziś z postępem, „Zalicz” i „Nie było go dziś”,
+prowadzenie do najbliższego punktu, układanie kolejności z uwzględnieniem startu i końca, radary i zgłoszenia.
+Ostrzeżenia pokazują rodzaj zdarzenia: fotoradar z limitem, kontrola drogowa (K), wypadek (W), korek (Z).
 
 ## Sklep Play
 
-Instrukcja publikacji, gotowe teksty i grafiki: [`play-store/`](play-store/README.md).
+Aplikacja nie jest publikowana w Sklepie Play – instaluje się ją z pliku APK. Materiały przygotowane wcześniej
+(teksty, grafiki, instrukcja) zostały w [`play-store/`](play-store/README.md).
 Polityka prywatności: https://dziennik-tras.netlify.app/prywatnosc/

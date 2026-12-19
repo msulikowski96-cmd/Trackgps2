@@ -412,7 +412,9 @@ class TrackingRepository(private val context: Context) {
     suspend fun optimizeSessionRoute(
         sessionId: Long,
         startLat: Double? = null,
-        startLon: Double? = null
+        startLon: Double? = null,
+        endLat: Double? = null,
+        endLon: Double? = null
     ): com.example.data.navigation.PlaceOptimizationResult = withContext(Dispatchers.IO) {
         val places = dao.getPlacesForSessionSync(sessionId)
         if (places.size <= 1) {
@@ -428,7 +430,7 @@ class TrackingRepository(private val context: Context) {
                 longitude = it.longitude
             )
         }
-        val optResult = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(asPhotoData, startLat, startLon)
+        val optResult = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(asPhotoData, startLat, startLon, endLat, endLon)
         val ordered = optResult.orderedPoints.mapNotNull { op ->
             places.firstOrNull { it.placeName == op.name && it.latitude == op.latitude && it.longitude == op.longitude }
         }.let { matched ->

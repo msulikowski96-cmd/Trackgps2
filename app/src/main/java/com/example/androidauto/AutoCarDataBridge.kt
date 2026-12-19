@@ -554,8 +554,12 @@ class AutoCarDataBridge(
     fun markQuickCheckpoint(name: String = "Postój z Android Auto", category: String = "Punkt trasy") {
         scope.launch {
             val live = _snapshot.value.live
-            val lat = live.currentLatitude ?: 52.2297
-            val lon = live.currentLongitude ?: 21.0122
+            val lat = live.currentLatitude
+            val lon = live.currentLongitude
+            if (lat == null || lon == null) {
+                showCarToast("Brak sygnału GPS – nie zapisano punktu")
+                return@launch
+            }
             val session = trackingRepo.getActiveSession() ?: trackingRepo.getOrCreateTodaySession()
             trackingRepo.markPointOnRoute(
                 sessionId = session.id,

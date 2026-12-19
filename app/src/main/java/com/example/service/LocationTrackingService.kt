@@ -223,15 +223,13 @@ class LocationTrackingService : Service() {
                 currentSessionId = session.id
                 routeWatcher.start(session.id)
 
-                val initialLat = 52.2297
-                val initialLon = 21.0122
-
                 _liveState.update {
                     LiveTrackingState(
                         isTrackingActive = true,
                         currentSessionId = session.id,
-                        currentLatitude = initialLat,
-                        currentLongitude = initialLon,
+                        // Pozycja pojawi się przy pierwszym odczycie GPS (bez zmyślonego punktu startowego)
+                        currentLatitude = null,
+                        currentLongitude = null,
                         startTimeMillis = session.startTime,
                         lastUpdateMillis = session.startTime,
                         isAutoSimulating = autoSimulationJob?.isActive == true

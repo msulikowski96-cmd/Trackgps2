@@ -15,6 +15,8 @@
 - Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `MAPTILER_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
 
 ## Wydanie do Sklepu Play
+- **Stan: projekt zamknięty bez publikacji w Sklepie Play (decyzja użytkownika).** Aplikację instaluje się z APK
+  (`gradle assembleRelease -Psideload`). Poniższe dotyczy tylko sytuacji, gdyby użytkownik wrócił do Sklepu.
 - Paczka do sklepu: `gradle bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`, podpisana
   **kluczem przesyłania** z `keystore.properties` + `dziennik-tras-upload.jks` (katalog główny, poza gitem).
   Plików klucza nie ma w repo – poproś użytkownika o ich przesłanie. Nigdy nie generuj nowego klucza przesyłania.

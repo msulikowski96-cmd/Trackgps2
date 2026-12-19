@@ -402,6 +402,7 @@ fun PasteAddressesDialog(
                         coroutineScope.launch {
                             isGeocoding = true
                             val results = mutableListOf<PhotoLocationData>()
+                            val missing = mutableListOf<String>()
                             val total = parsedList.size
 
                             parsedList.forEachIndexed { index, (name, address) ->
@@ -409,21 +410,34 @@ fun PasteAddressesDialog(
                                 progressValue = (index + 1).toFloat() / total.toFloat()
 
                                 val coords = onGeocodeAddress(address)
-                                val lat = coords?.first ?: (52.2297 + (index * 0.005))
-                                val lon = coords?.second ?: (21.0122 + (index * 0.005))
-
-                                results.add(
-                                    PhotoLocationData(
-                                        photoUri = "",
-                                        address = address,
-                                        name = name,
-                                        latitude = lat,
-                                        longitude = lon
+                                if (coords == null) {
+                                    missing += address
+                                } else {
+                                    results.add(
+                                        PhotoLocationData(
+                                            photoUri = "",
+                                            address = address,
+                                            name = name,
+                                            latitude = coords.first,
+                                            longitude = coords.second
+                                        )
                                     )
-                                )
+                                }
                                 kotlinx.coroutines.delay(100)
                             }
 
+                            if (missing.isNotEmpty()) {
+                                Toast.makeText(
+                                    context,
+                                    "Nie znaleziono na mapie (${missing.size}): ${missing.take(3).joinToString("; ")}" +
+                                        if (missing.size > 3) "…" else "",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            if (results.isEmpty()) {
+                                isGeocoding = false
+                                return@launch
+                            }
                             val finalPoints = if (autoOptimize && results.size > 2) {
                                 val opt = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(results)
                                 if (opt.distanceSavedMeters > 300) {
@@ -482,6 +496,7 @@ fun PasteAddressesDialog(
                             coroutineScope.launch {
                                 isGeocoding = true
                                 val results = mutableListOf<PhotoLocationData>()
+                                val missing = mutableListOf<String>()
                                 val total = parsedList.size
 
                                 parsedList.forEachIndexed { index, (name, address) ->
@@ -489,21 +504,34 @@ fun PasteAddressesDialog(
                                     progressValue = (index + 1).toFloat() / total.toFloat()
 
                                     val coords = onGeocodeAddress(address)
-                                    val lat = coords?.first ?: (52.2297 + (index * 0.005))
-                                    val lon = coords?.second ?: (21.0122 + (index * 0.005))
-
-                                    results.add(
-                                        PhotoLocationData(
-                                            photoUri = "",
-                                            address = address,
-                                            name = name,
-                                            latitude = lat,
-                                            longitude = lon
+                                    if (coords == null) {
+                                        missing += address
+                                    } else {
+                                        results.add(
+                                            PhotoLocationData(
+                                                photoUri = "",
+                                                address = address,
+                                                name = name,
+                                                latitude = coords.first,
+                                                longitude = coords.second
+                                            )
                                         )
-                                    )
+                                    }
                                     kotlinx.coroutines.delay(80)
                                 }
 
+                                if (missing.isNotEmpty()) {
+                                    Toast.makeText(
+                                        context,
+                                        "Nie znaleziono na mapie (${missing.size}): ${missing.take(3).joinToString("; ")}" +
+                                            if (missing.size > 3) "…" else "",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                                if (results.isEmpty()) {
+                                    isGeocoding = false
+                                    return@launch
+                                }
                                 val finalPoints = if (autoOptimize && results.size > 2) {
                                     val opt = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(results)
                                     opt.orderedPoints
