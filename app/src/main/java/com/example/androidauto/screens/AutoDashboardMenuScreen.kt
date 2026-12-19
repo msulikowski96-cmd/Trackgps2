@@ -26,7 +26,7 @@ class AutoDashboardMenuScreen(
         val snap = bridge.snapshot.value
         val activeGroup = snap.groups.firstOrNull { it.id == snap.plan.activeGroupId }
         val groupStops = snap.allStops.filter { it.groupId == snap.plan.activeGroupId }
-        val visitedCount = snap.todayVisits.count { v -> groupStops.any { it.id == v.stopId } }
+        val visitedCount = snap.todayVisits.count { v -> !v.missed && groupStops.any { it.id == v.stopId } }
 
         val trackingStatus = when {
             snap.live.isTrackingActive && !snap.live.isPaused ->
