@@ -30,6 +30,9 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 - Adresy są wyszukiwane na mapie przez Nominatim (najwyżej 1 na sekundę). Nieznaleziony adres można poprawić
   albo ustawić jego pozycję „w mojej pozycji”.
 - Trasy można podzielić automatycznie według położenia i ułożyć w nich kolejność od najbliższego punktu.
+- W Trasach można ustawić adres początkowy i końcowy (wpisany, z mojej pozycji albo „taki sam jak początek”). Układanie
+  kolejności zaczyna wtedy od adresu początkowego (bez niego: od pozycji GPS) i kończy blisko końcowego (`RouteClustering.orderWithEndpoints`,
+  najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`).
 - Przed startem dnia wybierasz trasę. Gdy podjedziesz pod punkt (domyślnie ±20 m, do wyboru 15–50 m), usługa GPS
   zapisze go w historii dnia i pokaże powiadomienie. Punkt leżący między dwoma odczytami GPS też się liczy.
 - Tabele `route_groups`, `route_stops` i `stop_visits` są w bazie od wersji 3 (`MIGRATION_2_3`).

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.LiveTrackingState
 import com.example.data.stats.DrivingScoreCalculator
+import com.example.ui.theme.HazardColors
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.appColors
 import java.util.Locale
@@ -143,8 +144,8 @@ fun DriveModeScreen(
 @Composable
 private fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCameraAlert) {
     val isSpeeding = activeAlert.isSpeeding
-    val bg = if (isSpeeding) Color(0xFF7F1D1D) else Color(0xFF1E293B)
-    val border = if (isSpeeding) Color(0xFFEF4444) else Color(0xFF38BDF8)
+    val bg = if (isSpeeding) HazardColors.alertSpeeding else HazardColors.alertNormal
+    val border = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertNormalBorder
 
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
@@ -166,7 +167,7 @@ private fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCamer
                     text = "🚨 ${activeAlert.hazard.displayLabel.uppercase()} za ${String.format(pl, "%.0f m", activeAlert.distanceMeters)}",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isSpeeding) Color(0xFFFCA5A5) else Color(0xFFFDE047)
+                    color = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertCriticalBorder
                 )
                 Text(
                     text = if (isSpeeding) "Zwolnij! Limit ${activeAlert.speedLimit} km/h" else activeAlert.hazard.description,

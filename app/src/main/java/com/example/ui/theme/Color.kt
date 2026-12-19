@@ -50,6 +50,7 @@ val Teal300 = Color(0xFF68C1BC)
 
 // Mapa: trasa w nasyconym niebieskim (odróżnia się od pomarańczowych dróg na kafelkach OSM)
 val RouteBlue = Color(0xFF1F5AD6)
+val Plum600 = Color(0xFF8A3B6E)
 
 /**
  * Dodatkowe kolory, których nie ma w Material 3.
@@ -222,4 +223,33 @@ object CategoryColors {
     val food = Amber600
     val photo = Color(0xFF8A3B6E)
     val note = Blue600
+}
+
+/**
+ * Kolory ostrzeżeń drogowych: fotoradary, kontrole, wypadki, korki. Używane na jasnej mapie, na kartach
+ * i w oknie zgłoszenia, więc mają jeden zestaw dla trybu jasnego i ciemnego.
+ */
+object HazardColors {
+    val speedCamera = Red600
+    val police = Blue600
+    val accident = Signal500
+    val trafficJam = Amber600
+    val roadDanger = Plum600
+
+    /** Tło alarmu na ekranie głównym i w trybie jazdy. Zawsze ciemne, bo tekst na nim jest jasny. */
+    val alertNormal = Graphite850
+    val alertCritical = Color(0xFF3F2A0B)
+    val alertSpeeding = Color(0xFF4A1612)
+    val alertNormalBorder = Blue300
+    val alertCriticalBorder = Amber300
+    val alertSpeedingBorder = Red300
+    val alertDistance = Graphite950
+
+    fun forType(type: String): Color = when (type) {
+        "POLICE_CHECK" -> police
+        "SPEED_CAMERA", "AVERAGE_SPEED_ZONE" -> speedCamera
+        "ACCIDENT" -> accident
+        "TRAFFIC_JAM" -> trafficJam
+        else -> roadDanger
+    }
 }

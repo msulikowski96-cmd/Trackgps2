@@ -8,6 +8,7 @@ import com.example.data.db.AppDatabase
 import com.example.data.model.DaySessionEntity
 import com.example.data.routes.ImportedStop
 import com.example.data.routes.RouteRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,8 +25,8 @@ class RouteDatabaseTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** Baza z wersji 2 (sprzed bazy adresów) musi przejść na wersję 3 bez utraty historii. */
-    @Test fun migrationFrom2To3KeepsHistory() = runBlocking {
+    /** Baza z wersji 2 (sprzed bazy adresów) musi przejść na aktualną wersję (3, potem 4: garaż i ostrzeżenia) bez utraty historii. */
+    @Test fun migrationFrom2ToLatestKeepsHistory() = runBlocking {
         val name = "migration_test.db"
         app.deleteDatabase(name)
         val file = app.getDatabasePath(name).apply { parentFile?.mkdirs() }
@@ -42,7 +43,7 @@ class RouteDatabaseTest {
         }
 
         val room = Room.databaseBuilder(app, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         try {
@@ -50,6 +51,8 @@ class RouteDatabaseTest {
             assertNotNull(session)
             assertEquals(12345.0, session!!.totalDistanceMeters, 0.0)
             assertTrue(room.routeDao().getGroups().isEmpty())
+            // Tabele z wersji 4 (garaż) istnieją i są puste.
+            assertTrue(room.garageAndHazardDao().getAllVehicles().first().isEmpty())
         } finally {
             room.close()
         }

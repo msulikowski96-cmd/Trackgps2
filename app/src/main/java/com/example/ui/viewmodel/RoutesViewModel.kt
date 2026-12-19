@@ -12,6 +12,7 @@ import com.example.data.model.StopVisitEntity
 import com.example.data.routes.AddressFileReader
 import com.example.data.routes.AddressImport
 import com.example.data.routes.ImportedStop
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlan
 import com.example.data.routes.RoutePlanStore
 import com.example.data.routes.RouteRepository
@@ -99,14 +100,15 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     val today: StateFlow<RouteTodayState?> = combine(plan, groups, stops, todayVisits, liveState) { p, g, s, visits, live ->
         val group = g.firstOrNull { it.id == p.activeGroupId } ?: return@combine null
         val groupStops = s.filter { it.groupId == group.id }
-        val visitedIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
-        val remaining = groupStops.filter { it.id !in visitedIds && it.hasPosition }
+        val handledIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
+        val visitedIds = visits.filter { it.groupId == group.id && !it.missed }.map { it.stopId }.toSet()
+        val remaining = groupStops.filter { it.id !in handledIds && it.hasPosition }
         val lat = live.currentLatitude
         val lon = live.currentLongitude
         val next = if (lat != null && lon != null && live.isTrackingActive) {
             remaining.minByOrNull { TripAndPlaceDetector.calculateDistance(lat, lon, it.latitude!!, it.longitude!!) }
         } else remaining.firstOrNull()
-        val lastVisit = visits.filter { it.groupId == group.id }.maxByOrNull { it.timestamp }
+        val lastVisit = visits.filter { it.groupId == group.id && !it.missed }.maxByOrNull { it.timestamp }
         RouteTodayState(
             groupId = group.id,
             groupName = group.name,
@@ -143,6 +145,56 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     fun selectForToday(groupId: Long?) = RoutePlanStore.setActiveGroup(app, groupId)
     fun setRadius(meters: Int) = RoutePlanStore.setRadius(app, meters)
     fun setRequireStop(value: Boolean) = RoutePlanStore.setRequireStop(app, value)
+
+    // --- Adres początkowy i końcowy trasy ---
+
+    /** Ustawia adres początkowy ([isStart]) albo końcowy po wpisanym adresie; [onDone] dostaje true, gdy go znaleziono. */
+    fun setEndpointFromAddress(isStart: Boolean, query: String, onDone: (Boolean) -> Unit = {}) {
+        val text = query.trim()
+        if (text.isBlank()) { onDone(false); return }
+        viewModelScope.launch {
+            val pos = repo.findAddress(text)
+            if (pos == null) {
+                _messages.tryEmit("Nie znaleziono adresu na mapie. Spróbuj dodać miasto.")
+                onDone(false)
+            } else {
+                saveEndpoint(isStart, RouteEndpoint(text, pos.first, pos.second))
+                onDone(true)
+            }
+        }
+    }
+
+    /** Ustawia adres początkowy lub końcowy na obecną pozycję GPS. */
+    fun setEndpointFromCurrentLocation(isStart: Boolean) {
+        val live = liveState.value
+        val lat = live.currentLatitude
+        val lon = live.currentLongitude
+        if (lat == null || lon == null) {
+            _messages.tryEmit("Brak pozycji GPS. Włącz lokalizację i spróbuj za chwilę.")
+            return
+        }
+        viewModelScope.launch {
+            val label = live.currentAddress?.takeIf { it.isNotBlank() }
+                ?: String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon)
+            saveEndpoint(isStart, RouteEndpoint(label, lat, lon))
+        }
+    }
+
+    /** Koniec trasy w tym samym miejscu co początek (powrót do bazy). */
+    fun setEndSameAsStart() {
+        val start = plan.value.start
+        if (start == null) {
+            _messages.tryEmit("Najpierw ustaw adres początkowy.")
+            return
+        }
+        RoutePlanStore.setEnd(app, start)
+    }
+
+    fun clearEndpoint(isStart: Boolean) = saveEndpoint(isStart, null)
+
+    private fun saveEndpoint(isStart: Boolean, endpoint: RouteEndpoint?) {
+        if (isStart) RoutePlanStore.setStart(app, endpoint) else RoutePlanStore.setEnd(app, endpoint)
+    }
 
     // --- Import ---
 
@@ -242,8 +294,23 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
     fun optimizeOrder(groupId: Long) {
         viewModelScope.launch {
             val live = liveState.value
-            repo.optimizeOrder(groupId, live.currentLatitude, live.currentLongitude)
-            _messages.tryEmit("Ułożono kolejność od najbliższego punktu")
+            val p = plan.value
+            // Start z adresu początkowego, a gdy go nie ma, z pozycji GPS; koniec opcjonalnie z adresu końcowego.
+            repo.optimizeOrder(
+                groupId,
+                p.start?.latitude ?: live.currentLatitude,
+                p.start?.longitude ?: live.currentLongitude,
+                p.end?.latitude,
+                p.end?.longitude
+            )
+            _messages.tryEmit(
+                when {
+                    p.start != null && p.end != null -> "Ułożono kolejność: od adresu początkowego do końcowego"
+                    p.end != null -> "Ułożono kolejność tak, by trasa kończyła się przy adresie końcowym"
+                    p.start != null -> "Ułożono kolejność od adresu początkowego"
+                    else -> "Ułożono kolejność od najbliższego punktu"
+                }
+            )
         }
     }
 
@@ -281,6 +348,22 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Ustawia pozycję istniejącego punktu na miejsce wskazane na mapie. */
+    fun setStopPosition(stopId: Long, latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            repo.setStopPosition(stopId, latitude, longitude)
+            _messages.tryEmit("Zapisano pozycję punktu")
+        }
+    }
+
+    /** Dodaje nowy punkt w miejscu wskazanym na mapie. */
+    fun addStopAt(groupId: Long, name: String, latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            repo.addStopAt(groupId, name, latitude, longitude)
+            _messages.tryEmit("Dodano punkt")
+        }
+    }
+
     fun moveStop(stopId: Long, groupId: Long) {
         viewModelScope.launch { repo.moveStop(stopId, groupId) }
     }
@@ -305,12 +388,34 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            if (todayVisits.value.any { it.stopId == stop.id }) {
+            val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+            if (existing != null && !existing.missed) {
                 repo.removeVisit(stop.id, sessionId)
             } else {
+                if (existing != null) repo.removeVisit(stop.id, sessionId)
                 val lat = stop.latitude ?: live.currentLatitude ?: return@launch
                 val lon = stop.longitude ?: live.currentLongitude ?: return@launch
                 repo.recordVisit(stop, sessionId, lat, lon, 0.0, automatic = false)
+            }
+        }
+    }
+
+    /** „Dziś go nie było”: oznacza punkt na czerwono albo cofa to oznaczenie. */
+    fun toggleMissed(stop: RouteStopEntity) {
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            _messages.tryEmit("Najpierw rozpocznij dzień")
+            return
+        }
+        viewModelScope.launch {
+            val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+            if (existing?.missed == true) {
+                repo.removeVisit(stop.id, sessionId)
+            } else {
+                val lat = stop.latitude ?: live.currentLatitude ?: 0.0
+                val lon = stop.longitude ?: live.currentLongitude ?: 0.0
+                repo.markMissed(stop, sessionId, lat, lon)
             }
         }
     }
@@ -327,7 +432,7 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
             _messages.tryEmit("Edycja godziny przyjazdu jest dostępna dla aktywnej trasy na dziś")
             return
         }
-        val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+        val existing = todayVisits.value.firstOrNull { it.stopId == stop.id && !it.missed }
         val lat = stop.latitude ?: live.currentLatitude
         val lon = stop.longitude ?: live.currentLongitude
         if (existing == null && (lat == null || lon == null)) {

@@ -53,5 +53,7 @@ data class StopVisitEntity(
     val longitude: Double,
     /** Odległość od punktu w chwili zapisu (m). */
     val distanceMeters: Double,
-    val automatic: Boolean = true
+    val automatic: Boolean = true,
+    /** Punkt oznaczony ręcznie jako „dziś go nie było” – nie liczy się jako zaliczony i nie trafia do historii. */
+    val missed: Boolean = false
 )

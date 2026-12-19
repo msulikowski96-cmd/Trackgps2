@@ -17,12 +17,28 @@ import android.view.Surface
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
+import androidx.compose.ui.graphics.Color as ComposeColor
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.example.data.location.MapProvider
 import com.example.data.location.ReverseGeocoder
+import androidx.compose.ui.graphics.toArgb
 import com.example.data.safety.AlertLevel
+import com.example.ui.theme.Amber300
+import com.example.ui.theme.Graphite800
+import com.example.ui.theme.Graphite900
+import com.example.ui.theme.Graphite950
+import com.example.ui.theme.HazardColors
+import com.example.ui.theme.MapColors
+import com.example.ui.theme.Paper
+import com.example.ui.theme.Paper300
+import com.example.ui.theme.Plum600
+import com.example.ui.theme.Red600
+import com.example.ui.theme.Signal600
+import com.example.ui.theme.Stone400
+import com.example.ui.theme.Stone500
+import com.example.ui.theme.Stone600
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -248,10 +264,10 @@ class AutoMapSurfaceRenderer(
         val dark = carContext.isDarkMode
         val scale = (densityDpi / 160f).coerceIn(0.85f, 2.5f)
 
-        val bgColor = if (dark) Color.rgb(20, 24, 30) else Color.rgb(242, 239, 233)
-        val hudBg = if (dark) Color.argb(220, 24, 24, 26) else Color.argb(230, 255, 255, 255)
-        val hudText = if (dark) Color.rgb(244, 243, 239) else Color.rgb(24, 24, 26)
-        val mutedText = if (dark) Color.rgb(168, 164, 155) else Color.rgb(110, 108, 102)
+        val bgColor = if (dark) Graphite950.toArgb() else Paper.toArgb()
+        val hudBg = if (dark) Graphite900.copy(alpha = 0.86f).toArgb() else ComposeColor.White.copy(alpha = 0.9f).toArgb()
+        val hudText = if (dark) Paper.toArgb() else Graphite900.toArgb()
+        val mutedText = if (dark) Stone400.toArgb() else Stone500.toArgb()
 
         bgPaint.color = bgColor
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
@@ -323,7 +339,7 @@ class AutoMapSurfaceRenderer(
                 val (sx, sy) = toScreen(pt.latitude, pt.longitude)
                 if (idx == 0) trackPath.moveTo(sx, sy) else trackPath.lineTo(sx, sy)
             }
-            trackPaint.color = Color.rgb(33, 150, 243)
+            trackPaint.color = MapColors.route.toArgb()
             trackPaint.strokeWidth = 6f * scale
             canvas.drawPath(trackPath, trackPaint)
         }
@@ -333,11 +349,11 @@ class AutoMapSurfaceRenderer(
         if (target != null) {
             val (dx, dy) = toScreen(driverLat, driverLon)
             val (tx, ty) = toScreen(target.latitude, target.longitude)
-            guidePaint.color = Color.rgb(242, 92, 30)
+            guidePaint.color = MapColors.activeTarget.toArgb()
             guidePaint.strokeWidth = 5f * scale
             canvas.drawLine(dx, dy, tx, ty, guidePaint)
 
-            fillPaint.color = Color.rgb(242, 92, 30)
+            fillPaint.color = MapColors.activeTarget.toArgb()
             canvas.drawCircle(tx, ty, 13f * scale, fillPaint)
             strokePaint.color = Color.WHITE
             strokePaint.strokeWidth = 2.5f * scale
@@ -355,9 +371,9 @@ class AutoMapSurfaceRenderer(
                     val isVisited = stop.id in visitedIds
                     val isTarget = target?.stopId == stop.id
                     fillPaint.color = when {
-                        isVisited -> Color.rgb(46, 160, 67)
-                        isTarget -> Color.rgb(242, 92, 30)
-                        else -> Color.rgb(59, 130, 246)
+                        isVisited -> MapColors.routeStopVisited.toArgb()
+                        isTarget -> MapColors.activeTarget.toArgb()
+                        else -> MapColors.toTarget.toArgb()
                     }
                     val radius = (if (isTarget) 16f else 13f) * scale
                     canvas.drawCircle(sx, sy, radius, fillPaint)
@@ -376,7 +392,7 @@ class AutoMapSurfaceRenderer(
         snap.parkedCar?.let { parked ->
             val (px, py) = toScreen(parked.latitude, parked.longitude)
             if (px in -50f..(width + 50f) && py in -50f..(height + 50f)) {
-                fillPaint.color = Color.rgb(99, 102, 241)
+                fillPaint.color = Plum600.toArgb()
                 canvas.drawCircle(px, py, 13f * scale, fillPaint)
                 strokePaint.color = Color.WHITE
                 strokePaint.strokeWidth = 2f * scale
@@ -391,7 +407,7 @@ class AutoMapSurfaceRenderer(
         snap.allHazards.forEach { hazard ->
             val (hx, hy) = toScreen(hazard.latitude, hazard.longitude)
             if (hx in -40f..(width + 40f) && hy in -40f..(height + 40f)) {
-                fillPaint.color = Color.rgb(211, 47, 47)
+                fillPaint.color = HazardColors.speedCamera.toArgb()
                 canvas.drawCircle(hx, hy, 12f * scale, fillPaint)
                 strokePaint.color = Color.WHITE
                 strokePaint.strokeWidth = 2f * scale
@@ -407,7 +423,7 @@ class AutoMapSurfaceRenderer(
         drawDriverArrow(canvas, ux, uy, snap.live.currentBearing, scale)
 
         // 8. Podpis źródła mapy
-        attributionPaint.color = if (dark) Color.argb(140, 200, 200, 200) else Color.argb(140, 60, 60, 60)
+        attributionPaint.color = if (dark) Paper300.copy(alpha = 0.55f).toArgb() else Stone600.copy(alpha = 0.55f).toArgb()
         attributionPaint.textSize = 9f * scale
         canvas.drawText("© OpenStreetMap", safeRect.left + 12f * scale, safeRect.bottom - 4f * scale, attributionPaint)
 
@@ -443,7 +459,7 @@ class AutoMapSurfaceRenderer(
     }
 
     private fun drawDriverArrow(canvas: Canvas, cx: Float, cy: Float, bearing: Float, scale: Float) {
-        fillPaint.color = Color.argb(55, 242, 92, 30)
+        fillPaint.color = MapColors.activeTarget.copy(alpha = 0.22f).toArgb()
         canvas.drawCircle(cx, cy, 22f * scale, fillPaint)
 
         canvas.save()
@@ -457,7 +473,7 @@ class AutoMapSurfaceRenderer(
             lineTo(-r * 0.72f, r * 0.85f)
             close()
         }
-        fillPaint.color = Color.rgb(242, 92, 30)
+        fillPaint.color = MapColors.activeTarget.toArgb()
         canvas.drawPath(arrow, fillPaint)
         strokePaint.color = Color.WHITE
         strokePaint.strokeWidth = 2f * scale
@@ -510,8 +526,8 @@ class AutoMapSurfaceRenderer(
         canvas.drawRoundRect(statusRect, 14f * scale, 14f * scale, fillPaint)
 
         val statusColor = when {
-            snap.live.isTrackingActive && !snap.live.isPaused -> Color.rgb(46, 160, 67)
-            snap.live.isTrackingActive && snap.live.isPaused -> Color.rgb(233, 180, 85)
+            snap.live.isTrackingActive && !snap.live.isPaused -> MapColors.live.toArgb()
+            snap.live.isTrackingActive && snap.live.isPaused -> Amber300.toArgb()
             else -> mutedText
         }
         val statusText = when {
@@ -541,9 +557,9 @@ class AutoMapSurfaceRenderer(
                 val bx = safeRect.left + pad + boxW + pad
                 val alertRect = RectF(bx, safeRect.bottom - pad - boxH, bx + bannerW, safeRect.bottom - pad)
                 fillPaint.color = when (alert.alertLevel) {
-                    AlertLevel.CRITICAL -> Color.rgb(198, 40, 40)
-                    AlertLevel.WARNING -> Color.rgb(230, 81, 0)
-                    AlertLevel.INFO -> Color.rgb(45, 52, 64)
+                    AlertLevel.CRITICAL -> Red600.toArgb()
+                    AlertLevel.WARNING -> Signal600.toArgb()
+                    AlertLevel.INFO -> Graphite800.toArgb()
                 }
                 canvas.drawRoundRect(alertRect, 14f * scale, 14f * scale, fillPaint)
                 hudTextPaint.color = Color.WHITE

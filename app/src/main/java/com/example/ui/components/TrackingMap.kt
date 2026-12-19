@@ -79,7 +79,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.HazardColors
 import com.example.ui.theme.MapColors
+import com.example.ui.theme.appColors
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -564,18 +566,13 @@ fun TrackingMap(
 
                         if (h.isSpeedCamera) {
                             drawCircle(Color.White, radius = r, center = hPos)
-                            drawCircle(Color(0xFFDC2626), radius = r, center = hPos, style = Stroke(width = 3.dp.toPx()))
+                            drawCircle(HazardColors.speedCamera, radius = r, center = hPos, style = Stroke(width = 3.dp.toPx()))
                             val limitText = if (h.type == "AVERAGE_SPEED_ZONE") "OPP" else "${h.speedLimit ?: 50}"
                             val fm = speedSignPaint.fontMetrics
                             val textY = hPos.y - (fm.ascent + fm.descent) / 2f
                             drawContext.canvas.nativeCanvas.drawText(limitText, hPos.x, textY, speedSignPaint)
                         } else {
-                            val dotColor = when (h.type) {
-                                "POLICE_CHECK" -> Color(0xFF3B82F6)
-                                "ACCIDENT" -> Color(0xFFF97316)
-                                "TRAFFIC_JAM" -> Color(0xFFEAB308)
-                                else -> Color(0xFFA855F7)
-                            }
+                            val dotColor = HazardColors.forType(h.type)
                             drawCircle(Color.White, radius = r + 2.dp.toPx(), center = hPos)
                             drawCircle(dotColor, radius = r, center = hPos)
                             drawCircle(Color.White, radius = r * 0.45f, center = hPos)
@@ -710,8 +707,8 @@ fun TrackingMap(
             // Przełącznik radaru / fotoradarów
             Surface(
                 shape = CircleShape,
-                color = if (showRadarLayer) Color(0xFFEF4444).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                border = if (showRadarLayer) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFEF4444)) else null,
+                color = if (showRadarLayer) MaterialTheme.appColors.danger.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = if (showRadarLayer) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.appColors.danger) else null,
                 shadowElevation = 3.dp
             ) {
                 IconButton(
@@ -722,7 +719,7 @@ fun TrackingMap(
                         imageVector = Icons.Default.CameraAlt,
                         contentDescription = if (showRadarLayer) "Fotoradary: WŁ" else "Fotoradary: WYŁ",
                         modifier = Modifier.size(18.dp),
-                        tint = if (showRadarLayer) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurface
+                        tint = if (showRadarLayer) MaterialTheme.appColors.danger else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

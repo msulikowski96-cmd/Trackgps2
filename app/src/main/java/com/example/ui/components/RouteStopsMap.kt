@@ -65,6 +65,8 @@ fun RouteStopsMap(
     radiusMeters: Int = 20,
     selectedStopId: Long? = null,
     onStopClick: (Long) -> Unit = {},
+    /** Przytrzymanie palca na mapie: współrzędne wskazanego miejsca (ręczne dodanie / ustawienie punktu). */
+    onMapLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
 ) {
     val mapTheme = MapVisualTheme.LIGHT
     var centerLat by remember { mutableDoubleStateOf(stops.firstOrNull()?.latitude ?: myLatitude ?: 52.2297) }
@@ -162,8 +164,18 @@ fun RouteStopsMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(stops) {
-                    detectTapGestures { tap ->
+                .pointerInput(stops, onMapLongPress != null) {
+                    detectTapGestures(onLongPress = { press ->
+                        if (onMapLongPress != null) {
+                            val z = zoom.toDouble()
+                            val wx = lonToWorldPixelX(centerLon, z) + (press.x - widthPx / 2f)
+                            val wy = latToWorldPixelY(centerLat, z) + (press.y - heightPx / 2f)
+                            onMapLongPress(
+                                worldPixelYToLat(wy, z).coerceIn(-85.0, 85.0),
+                                worldPixelXToLon(wx, z).coerceIn(-180.0, 180.0)
+                            )
+                        }
+                    }) { tap ->
                         val hit = stops.minByOrNull { (project(it.latitude, it.longitude) - tap).getDistance() }
                         if (hit != null && (project(hit.latitude, hit.longitude) - tap).getDistance() < 28f * density) {
                             onStopClick(hit.id)

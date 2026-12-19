@@ -19,3 +19,4 @@ keystore.properties
 *.jks
 .netlify
 *-debug.log
+app/google-services.json

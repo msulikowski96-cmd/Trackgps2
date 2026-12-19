@@ -136,7 +136,7 @@ fun AuthScreen(
                             )
                             Column {
                                 Text(
-                                    text = "GPS4 Trasy",
+                                    text = "Dziennik Tras",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = colors.heroContent,
                                     fontWeight = FontWeight.Bold

@@ -104,7 +104,7 @@ class AutoDashboardMenuScreen(
 
         return ListTemplate.Builder()
             .setSingleList(listBuilder.build())
-            .setTitle("GPS4 Trasy")
+            .setTitle("Dziennik Tras")
             .setHeaderAction(backAction())
             .build()
     }

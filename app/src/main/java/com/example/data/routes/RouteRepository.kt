@@ -148,6 +148,15 @@ class RouteRepository(context: Context) {
             }
         }
 
+    /** Szuka adresu na mapie (adres początkowy lub końcowy trasy); null, gdy nie znaleziono. */
+    suspend fun findAddress(query: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        try {
+            tracking.geocoder.searchAddress(query) ?: simplifiedAddress(query)?.let { tracking.geocoder.searchAddress(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun retryFailedGeocodes() = withContext(Dispatchers.IO) { dao.resetFailedGeocodes() }
 
     suspend fun updateStop(stop: RouteStopEntity) = withContext(Dispatchers.IO) { dao.updateStop(stop) }
@@ -155,6 +164,23 @@ class RouteRepository(context: Context) {
     suspend fun setStopPosition(stopId: Long, latitude: Double, longitude: Double) = withContext(Dispatchers.IO) {
         val s = dao.getStop(stopId) ?: return@withContext
         dao.updateStop(s.copy(latitude = latitude, longitude = longitude, geocodeFailed = false))
+    }
+
+    /** Ręcznie dodany punkt z gotową pozycją (wskazany na mapie) – nie wymaga geokodowania. */
+    suspend fun addStopAt(groupId: Long, name: String, latitude: Double, longitude: Double): Long = withContext(Dispatchers.IO) {
+        val address = String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
+        dao.insertStops(
+            listOf(
+                RouteStopEntity(
+                    groupId = groupId,
+                    name = name.trim().ifBlank { "Punkt ręczny" },
+                    address = address,
+                    latitude = latitude,
+                    longitude = longitude,
+                    orderIndex = dao.maxOrderIndex(groupId) + 1
+                )
+            )
+        ).first()
     }
 
     suspend fun moveStop(stopId: Long, groupId: Long) = withContext(Dispatchers.IO) {
@@ -187,11 +213,20 @@ class RouteRepository(context: Context) {
         ids
     }
 
-    /** Układa kolejność punktów trasy: zawsze do najbliższego jeszcze nieodwiedzonego. */
-    suspend fun optimizeOrder(groupId: Long, startLat: Double?, startLon: Double?) = withContext(Dispatchers.IO) {
+    /**
+     * Układa kolejność punktów trasy: od adresu początkowego (albo pozycji GPS) do najbliższego nieodwiedzonego,
+     * a gdy podano adres końcowy, tak żeby trasa kończyła się blisko niego.
+     */
+    suspend fun optimizeOrder(
+        groupId: Long,
+        startLat: Double?,
+        startLon: Double?,
+        endLat: Double? = null,
+        endLon: Double? = null
+    ) = withContext(Dispatchers.IO) {
         val stops = dao.getStops(groupId)
         val located = stops.filter { it.hasPosition }
-        val order = RouteClustering.nearestNeighbourOrder(located.map { it.latitude!! to it.longitude!! }, startLat, startLon)
+        val order = RouteClustering.orderWithEndpoints(located.map { it.latitude!! to it.longitude!! }, startLat, startLon, endLat, endLon)
         val sorted = order.map { located[it] } + stops.filterNot { it.hasPosition }
         sorted.forEachIndexed { i, s -> if (s.orderIndex != i) dao.updateStop(s.copy(orderIndex = i)) }
     }
@@ -248,7 +283,11 @@ class RouteRepository(context: Context) {
         fallbackLatitude: Double? = null,
         fallbackLongitude: Double? = null
     ): Boolean = withContext(Dispatchers.IO) {
-        val existing = dao.getVisit(stop.id, sessionId)
+        var existing = dao.getVisit(stop.id, sessionId)
+        if (existing?.missed == true) {
+            dao.deleteVisit(stop.id, sessionId)
+            existing = null
+        }
         if (existing != null) {
             dao.updateVisitTimestamp(stop.id, sessionId, newTimestamp)
             tracking.updateWaypointArrivalTime(sessionId, stop.name, existing.timestamp, newTimestamp)
@@ -266,6 +305,25 @@ class RouteRepository(context: Context) {
             timestamp = newTimestamp
         )
     }
+
+    /** Oznacza punkt jako „dziś go nie było” (zastępuje ewentualne zaliczenie). */
+    suspend fun markMissed(stop: RouteStopEntity, sessionId: Long, latitude: Double, longitude: Double) =
+        withContext(Dispatchers.IO) {
+            dao.deleteVisit(stop.id, sessionId)
+            dao.insertVisit(
+                StopVisitEntity(
+                    stopId = stop.id,
+                    groupId = stop.groupId,
+                    sessionId = sessionId,
+                    timestamp = System.currentTimeMillis(),
+                    latitude = latitude,
+                    longitude = longitude,
+                    distanceMeters = 0.0,
+                    automatic = false,
+                    missed = true
+                )
+            )
+        }
 
     suspend fun removeVisit(stopId: Long, sessionId: Long) = withContext(Dispatchers.IO) {
         dao.deleteVisit(stopId, sessionId)

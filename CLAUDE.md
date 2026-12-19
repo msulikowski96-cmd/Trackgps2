@@ -42,6 +42,14 @@
   adres w `BuildConfig.DRIVERS_API_URL`. Osobne konto (e-mail + hasło), token w prefs `driver_ratings`.
 - Treści użytkowników: zasady akceptowane przy rejestracji, zgłaszanie opinii, usuwanie konta w Profilu – nie usuwać.
 
+## Android Auto i konto Google (Firebase)
+- Android Auto: `androidauto/` (szablony nawigacji, mapa OSM na powierzchni ekranu auta). Kolory na tej mapie bierz z motywu (`MapColors`, `HazardColors`) przez `toArgb()`.
+- Logowanie Google i synchronizacja z chmurą (Firestore: trasy, baza adresów, garaż, historia) są **opcjonalne**: działają tylko, gdy przy budowaniu jest
+  `app/google-services.json` (poza repozytorium, nie generuj go). Bez niego wtyczka Firebase się nie stosuje, a aplikacja działa lokalnie bez ekranu logowania
+  (`FirebaseSetup.isConfigured`). Ten plik daje użytkownik; dopiero z nim `FirebaseAuthRoot` wymaga logowania.
+- Nazwa aplikacji to „Dziennik Tras”, `rootProject.name` w `settings.gradle.kts` tak samo. Nie zmieniaj jej, a `versionCode` nigdy nie obniżaj (Android nie zaktualizuje aplikacji).
+- Kolory ostrzeżeń drogowych (fotoradar, kontrola, wypadek, korek): `HazardColors` w `ui/theme/Color.kt`.
+
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
 - Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.

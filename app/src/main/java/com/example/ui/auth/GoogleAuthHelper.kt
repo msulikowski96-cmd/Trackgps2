@@ -9,7 +9,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
+import com.example.data.cloud.FirebaseSetup
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -63,9 +63,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = FirebaseSetup.webClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -109,9 +107,7 @@ fun onGoogleSignInClicked(
         onAuthError("Nie można uruchomić logowania Google poza oknem aplikacji.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = FirebaseSetup.webClientId(context) ?: run {
         onAuthError("Brak konfiguracji logowania Google (default_web_client_id).")
         return
     }

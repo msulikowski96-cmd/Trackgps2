@@ -46,6 +46,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +84,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RouteGroupEntity
 import com.example.data.model.RouteStopEntity
 import com.example.data.model.StopVisitEntity
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlan
 import com.example.data.routes.RoutePlanStore
 import com.example.ui.components.AppCard
@@ -216,7 +222,7 @@ private fun RoutesOverview(
     modifier: Modifier
 ) {
     val colors = MaterialTheme.appColors
-    val visitedIds = visits.map { it.stopId }.toSet()
+    val visitedIds = visits.filter { !it.missed }.map { it.stopId }.toSet()
     var showPicker by remember { mutableStateOf(false) }
 
     Column(
@@ -254,6 +260,8 @@ private fun RoutesOverview(
                 }
             }
         }
+
+        RouteEndpointsCard(plan = plan, viewModel = viewModel)
 
         AutoSaveSettingsCard(plan = plan, viewModel = viewModel)
 
@@ -382,6 +390,134 @@ private fun EmptyRoutesCard(onImport: () -> Unit, onNewGroup: () -> Unit) {
     }
 }
 
+/** Adres początkowy i końcowy trasy: od niego i do niego układa się kolejność punktów. */
+@Composable
+private fun RouteEndpointsCard(plan: RoutePlan, viewModel: RoutesViewModel) {
+    // true = edytujemy adres początkowy, false = końcowy, null = okno zamknięte
+    var editing by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    AppCard(modifier = Modifier.testTag("route_endpoints_card")) {
+        Text("Start i koniec trasy", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Układając kolejność, aplikacja zaczyna od adresu początkowego i kończy przy końcowym.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        EndpointRow(
+            icon = Icons.Default.Home,
+            title = "Adres początkowy",
+            endpoint = plan.start,
+            emptyText = "Nie ustawiono · start z pozycji GPS",
+            tag = "route_start",
+            onEdit = { editing = true },
+            onClear = { viewModel.clearEndpoint(true) }
+        )
+        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.appColors.cardBorder)
+        EndpointRow(
+            icon = Icons.Default.Flag,
+            title = "Adres końcowy",
+            endpoint = plan.end,
+            emptyText = "Nie ustawiono · koniec w ostatnim punkcie",
+            tag = "route_end",
+            onEdit = { editing = false },
+            onClear = { viewModel.clearEndpoint(false) }
+        )
+    }
+    editing?.let { isStart ->
+        EndpointDialog(
+            isStart = isStart,
+            canCopyStart = !isStart && plan.start != null,
+            viewModel = viewModel,
+            onDismiss = { editing = null }
+        )
+    }
+}
+
+@Composable
+private fun EndpointRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    endpoint: RouteEndpoint?,
+    emptyText: String,
+    tag: String,
+    onEdit: () -> Unit,
+    onClear: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        IconBadge(icon, tint = if (endpoint != null) MaterialTheme.appColors.accent else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                endpoint?.label ?: emptyText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (endpoint != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = onEdit, modifier = Modifier.testTag("${tag}_edit")) { Text(if (endpoint != null) "Zmień" else "Ustaw") }
+        if (endpoint != null) {
+            IconButton(onClick = onClear, modifier = Modifier.testTag("${tag}_clear")) {
+                Icon(Icons.Default.Close, contentDescription = "Usuń adres")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndpointDialog(isStart: Boolean, canCopyStart: Boolean, viewModel: RoutesViewModel, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (isStart) "Adres początkowy" else "Adres końcowy") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Ulica, numer, miasto") },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().testTag("endpoint_input")
+                )
+                TextButton(
+                    onClick = { viewModel.setEndpointFromCurrentLocation(isStart); onDismiss() },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("endpoint_current")
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Użyj mojej pozycji")
+                }
+                if (canCopyStart) {
+                    TextButton(
+                        onClick = { viewModel.setEndSameAsStart(); onDismiss() },
+                        enabled = !busy,
+                        modifier = Modifier.testTag("endpoint_same")
+                    ) { Text("Taki sam jak początek") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    busy = true
+                    viewModel.setEndpointFromAddress(isStart, text) { ok ->
+                        busy = false
+                        if (ok) onDismiss()
+                    }
+                },
+                enabled = text.isNotBlank() && !busy,
+                modifier = Modifier.testTag("endpoint_save")
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Zapisz")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Anuluj") } }
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AutoSaveSettingsCard(plan: RoutePlan, viewModel: RoutesViewModel) {
@@ -474,6 +610,7 @@ private fun RouteGroupDetail(
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var addStop by remember { mutableStateOf(false) }
+    var pickedPoint by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var split by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var selectedStopId by remember { mutableStateOf<Long?>(null) }
@@ -505,7 +642,7 @@ private fun RouteGroupDetail(
                     DropdownMenuItem(text = { Text("Zmień nazwę") }, onClick = { menu = false; rename = true })
                     DropdownMenuItem(text = { Text("Dodaj adres") }, onClick = { menu = false; addStop = true })
                     DropdownMenuItem(text = { Text("Importuj do tej trasy") }, onClick = { menu = false; onImport() })
-                    DropdownMenuItem(text = { Text("Ułóż kolejność (najbliższy)") }, onClick = { menu = false; viewModel.optimizeOrder(group.id) })
+                    DropdownMenuItem(text = { Text("Ułóż kolejność trasy") }, onClick = { menu = false; viewModel.optimizeOrder(group.id) })
                     DropdownMenuItem(text = { Text("Podziel na kilka tras") }, onClick = { menu = false; split = true })
                     DropdownMenuItem(
                         text = { Text("Usuń trasę", color = colors.danger) },
@@ -551,14 +688,20 @@ private fun RouteGroupDetail(
         val numbered = stops.mapIndexed { i, s -> s to (i + 1) }
         RouteStopsMap(
             stops = numbered.filter { it.first.hasPosition }.map { (s, n) ->
-                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, s.id in visitByStop)
+                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false)
             },
             myLatitude = myLatitude,
             myLongitude = myLongitude,
             radiusMeters = plan.radiusMeters,
             selectedStopId = selectedStopId,
             onStopClick = { selectedStopId = it; editStopId = it },
+            onMapLongPress = { lat, lon -> pickedPoint = lat to lon },
             modifier = Modifier.fillMaxWidth().height(300.dp)
+        )
+        Text(
+            "Brakuje punktu? Przytrzymaj palec na mapie, żeby dodać go ręcznie albo przesunąć istniejący.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         SectionTitle(title = "Punkty") {
@@ -574,7 +717,8 @@ private fun RouteGroupDetail(
         }
         AppCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
             numbered.forEachIndexed { index, (s, n) ->
-                val visit = visitByStop[s.id]
+                val visit = visitByStop[s.id]?.takeIf { !it.missed }
+                val missed = visitByStop[s.id]?.missed == true
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -590,6 +734,7 @@ private fun RouteGroupDetail(
                         shape = CircleShape,
                         color = when {
                             visit != null -> MapColors.routeStopVisited
+                            missed -> colors.danger
                             !s.hasPosition -> MapColors.routeStopMissing
                             else -> color
                         },
@@ -597,7 +742,11 @@ private fun RouteGroupDetail(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                if (visit != null) "✓" else n.toString(),
+                                when {
+                                    visit != null -> "✓"
+                                    missed -> "✕"
+                                    else -> n.toString()
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
@@ -620,6 +769,11 @@ private fun RouteGroupDetail(
                                     if (visit.automatic) " · automatycznie" else " · ręcznie",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.success
+                            )
+                            missed -> Text(
+                                "Dziś go nie było",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.danger
                             )
                             !s.hasPosition && s.geocodeFailed -> Text(
                                 "Nie znaleziono adresu na mapie",
@@ -658,8 +812,10 @@ private fun RouteGroupDetail(
     if (editStop != null) {
         StopDialog(
             stop = editStop,
-            visit = visitByStop[editStop.id],
+            visit = visitByStop[editStop.id]?.takeIf { !it.missed },
+            missed = visitByStop[editStop.id]?.missed == true,
             groups = groups,
+            onToggleMissed = { viewModel.toggleMissed(editStop); editStopId = null },
             isTracking = isTracking,
             isRouteActiveToday = isToday,
             onDismiss = { editStopId = null },
@@ -695,6 +851,16 @@ private fun RouteGroupDetail(
             viewModel.renameGroup(group.id, it); rename = false
         }
     }
+    pickedPoint?.let { (lat, lon) ->
+        PickedPointDialog(
+            stops = stops,
+            latitude = lat,
+            longitude = lon,
+            onDismiss = { pickedPoint = null },
+            onAdd = { name -> viewModel.addStopAt(group.id, name, lat, lon); pickedPoint = null },
+            onMove = { stopId -> viewModel.setStopPosition(stopId, lat, lon); pickedPoint = null }
+        )
+    }
     if (addStop) {
         AddStopDialog(onDismiss = { addStop = false }) { name, address ->
             viewModel.addStop(group.id, name, address); addStop = false
@@ -726,6 +892,8 @@ private fun RouteGroupDetail(
 private fun StopDialog(
     stop: RouteStopEntity,
     visit: StopVisitEntity?,
+    missed: Boolean,
+    onToggleMissed: () -> Unit,
     groups: List<RouteGroupEntity>,
     isTracking: Boolean,
     isRouteActiveToday: Boolean,
@@ -794,6 +962,15 @@ private fun StopDialog(
                     }
                 }
                 if (isTracking) {
+                    FilledTonalButton(
+                        onClick = onToggleMissed,
+                        modifier = Modifier.fillMaxWidth().testTag("stop_toggle_missed"),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            contentColor = colors.danger
+                        )
+                    ) {
+                        Text(if (missed) "Cofnij „Nie było go dziś”" else "Nie było go dziś")
+                    }
                     TextButton(onClick = onToggleVisit, modifier = Modifier.testTag("stop_toggle_visit")) {
                         Text(if (visit != null) "Cofnij zaliczenie" else "Zalicz teraz ręcznie")
                     }
@@ -926,6 +1103,57 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDismis
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
+    )
+}
+
+@Composable
+private fun PickedPointDialog(
+    stops: List<RouteStopEntity>,
+    latitude: Double,
+    longitude: Double,
+    onDismiss: () -> Unit,
+    onAdd: (String) -> Unit,
+    onMove: (Long) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var moveMenu by remember { mutableStateOf(false) }
+    // Najpierw punkty bez pozycji (nie znaleziono adresu) – to je zwykle trzeba ustawić ręcznie
+    val sorted = remember(stops) { stops.sortedBy { it.hasPosition } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wskazane miejsce") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    String.format(Locale.US, "%.5f, %.5f", latitude, longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    name, { name = it },
+                    label = { Text("Nazwa nowego punktu") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("picked_point_name")
+                )
+                if (sorted.isNotEmpty()) {
+                    Box {
+                        TextButton(onClick = { moveMenu = true }, modifier = Modifier.testTag("picked_point_move")) {
+                            Text("Ustaw tu istniejący punkt…")
+                        }
+                        DropdownMenu(expanded = moveMenu, onDismissRequest = { moveMenu = false }) {
+                            sorted.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(if (s.hasPosition) s.name else "${s.name} (bez pozycji)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { moveMenu = false; onMove(s.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAdd(name) }, modifier = Modifier.testTag("picked_point_add")) { Text("Dodaj punkt") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
     )
 }
