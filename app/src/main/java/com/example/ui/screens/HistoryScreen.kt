@@ -561,12 +561,25 @@ fun getExifLocation(context: android.content.Context, uri: Uri): Pair<Double, Do
     }
 }
 
+/**
+ * Zdjęcie/zrzut ekranu jako JPEG w base64 do skanera AI. Duże obrazy są zmniejszane (dłuższy bok do 2000 px),
+ * a PNG ze zrzutów ekranu zamieniany na JPEG – zgodnie z typem `image/jpeg` wysyłanym do Gemini.
+ */
 fun getBase64FromUri(context: android.content.Context, uri: Uri): String? {
     return try {
-        context.contentResolver.openInputStream(uri)?.use { inputStream ->
-            val bytes = inputStream.readBytes()
-            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2000) sample *= 2
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+        bitmap.recycle()
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     } catch (e: Exception) {
         null
     }
