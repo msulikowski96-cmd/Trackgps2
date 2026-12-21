@@ -9,7 +9,12 @@ import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.LocationOn
 import com.example.androidauto.AutoCarDataBridge
+import com.example.androidauto.AutoDesign
+import com.example.ui.theme.Plum600
 import com.example.androidauto.AutoNavTarget
 import com.example.data.location.TripAndPlaceDetector
 import java.text.SimpleDateFormat
@@ -38,6 +43,7 @@ class AutoParkingScreen(
             paneBuilder.addRow(
                 Row.Builder()
                     .setTitle("Brak zapisanego miejsca parkowania")
+                    .setImage(AutoDesign.badge(Icons.Default.LocalParking))
                     .addText("Zapisz pozycję tutaj przed wyjściem z samochodu.")
                     .build()
             )
@@ -63,6 +69,7 @@ class AutoParkingScreen(
             paneBuilder.addRow(
                 Row.Builder()
                     .setTitle(parked.address ?: "Zapisana pozycja parkowania")
+                    .setImage(AutoDesign.badge(Icons.Default.LocalParking, background = Plum600))
                     .addText(
                         "Zapisano: ${timeFmt.format(Date(parked.savedAt))}" +
                             (if (parked.automatic) " · auto-Bluetooth" else " · ręcznie") +
@@ -73,6 +80,7 @@ class AutoParkingScreen(
             paneBuilder.addRow(
                 Row.Builder()
                     .setTitle("Współrzędne")
+                    .setImage(AutoDesign.badge(Icons.Default.LocationOn))
                     .addText(String.format(Locale.US, "%.5f, %.5f", parked.latitude, parked.longitude))
                     .build()
             )

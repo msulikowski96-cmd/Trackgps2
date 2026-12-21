@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.testing.SessionController
@@ -17,7 +18,6 @@ import com.example.androidauto.AutoNavTarget
 import com.example.androidauto.screens.AutoDashboardMenuScreen
 import com.example.androidauto.screens.AutoDayDetailScreen
 import com.example.androidauto.screens.AutoDriversScreen
-import com.example.androidauto.screens.AutoExtrasMenuScreen
 import com.example.androidauto.screens.AutoGarageScreen
 import com.example.androidauto.screens.AutoGroupScreen
 import com.example.androidauto.screens.AutoHistoryScreen
@@ -85,7 +85,7 @@ class AndroidAutoCarAppTest {
             bridge.stopNavigation()
 
             val menu = AutoDashboardMenuScreen(carContext, bridge).onGetTemplate()
-            assertTrue(menu is ListTemplate)
+            assertTrue(menu is GridTemplate)
 
             val tracking = AutoTrackingStatsScreen(carContext, bridge).onGetTemplate()
             assertTrue(tracking is PaneTemplate)
@@ -105,8 +105,8 @@ class AndroidAutoCarAppTest {
             val parking = AutoParkingScreen(carContext, bridge).onGetTemplate()
             assertTrue(parking is PaneTemplate)
 
-            val extras = AutoExtrasMenuScreen(carContext, bridge).onGetTemplate()
-            assertTrue(extras is ListTemplate)
+            val more = AutoDashboardMenuScreen(carContext, bridge, overflow = true).onGetTemplate() as GridTemplate
+            assertTrue(more.singleList!!.items.isNotEmpty())
 
             val garage = AutoGarageScreen(carContext, bridge).onGetTemplate()
             assertTrue(garage is PaneTemplate)
@@ -132,6 +132,47 @@ class AndroidAutoCarAppTest {
             val drivers = AutoDriversScreen(carContext, bridge).onGetTemplate()
             assertTrue(drivers is ListTemplate)
         } finally {
+            renderer.destroy()
+            bridge.destroy()
+            scope.cancel()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
+
+    /** Lista trasy z numerami, ✓ i ✕ oraz karta celu muszą przejść kontrolę szablonów Android Auto. */
+    @Test
+    fun routeTemplatesWithStopsAreValid() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val routeRepo = com.example.data.routes.RouteRepository(app)
+        val group = kotlinx.coroutines.runBlocking {
+            routeRepo.importStops(
+                List(5) { i -> com.example.data.routes.ImportedStop("Klient ${i + 1}", "ul. Długa ${i + 1}, Kraków", 50.06 + i * 0.01, 19.94, group = "Auto") },
+                null, null
+            )
+            routeRepo.dao.getGroups().first { it.name == "Auto" }
+        }
+        com.example.data.routes.RoutePlanStore.setActiveGroup(app, group.id)
+        val carContext = TestCarContext.createCarContext(app)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val bridge = AutoCarDataBridge(carContext, scope)
+        val renderer = AutoMapSurfaceRenderer(carContext, bridge)
+        try {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (bridge.snapshot.value.allStops.count { it.groupId == group.id } < 5 && System.currentTimeMillis() < deadline) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+            val routes = AutoRoutesScreen(carContext, bridge).onGetTemplate() as ListTemplate
+            assertTrue(routes.sectionedLists.size == 2)
+            assertTrue(bridge.navigateToNextActiveRouteStop(group.id))
+            val stop = bridge.snapshot.value.allStops.first { it.groupId == group.id }
+            assertTrue(AutoStopDetailScreen(carContext, bridge, stop.id).onGetTemplate() is PaneTemplate)
+            // Bez pozycji GPS karta celu pokazuje wczytywanie, a nie „1 m”
+            val home = AutoNavigationHomeScreen(carContext, bridge, renderer).onGetTemplate() as NavigationTemplate
+            val info = home.navigationInfo as androidx.car.app.navigation.model.RoutingInfo
+            assertTrue(info.isLoading)
+        } finally {
+            com.example.data.routes.RoutePlanStore.setActiveGroup(app, null)
             renderer.destroy()
             bridge.destroy()
             scope.cancel()

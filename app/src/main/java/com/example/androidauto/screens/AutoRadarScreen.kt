@@ -8,8 +8,19 @@ import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
-import com.example.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CarCrash
+import androidx.compose.material.icons.filled.GppGood
+import androidx.compose.material.icons.filled.LocalPolice
+import androidx.compose.material.icons.filled.Traffic
 import com.example.androidauto.AutoCarDataBridge
+import com.example.androidauto.AutoDashboardPainter
+import com.example.androidauto.AutoDesign
+import com.example.ui.theme.Green600
+import com.example.ui.theme.HazardColors
 
 /**
  * Ekran asystenta radarowego w Android Auto: aktywne ostrzeżenie oraz szybkie zgłaszanie
@@ -33,19 +44,26 @@ class AutoRadarScreen(
         } else {
             "Brak zagrożeń w promieniu 1 km"
         }
-        val statusSub = alert?.hazard?.description ?: "Aktywna baza punktów: ${snap.allHazards.size}"
+        val statusSub = alert?.hazard?.description ?: "Punkty w bazie: ${snap.allHazards.size}"
 
         val listBuilder = ItemList.Builder()
             .addItem(
                 Row.Builder()
                     .setTitle(statusTitle)
                     .addText(statusSub)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_radar))
+                    .setImage(
+                        if (alert == null) AutoDesign.badge(Icons.Default.GppGood, background = Green600)
+                        else AutoDesign.badge(
+                            if (alert.hazard.isSpeedCamera) Icons.Default.CameraAlt else AutoDashboardPainter.hazardIcon(alert.hazard.type),
+                            background = HazardColors.forType(alert.hazard.type)
+                        )
+                    )
                     .build()
             )
             .addItem(
                 Row.Builder()
                     .setTitle("Zgłoś fotoradar (50 km/h)")
+                    .setImage(AutoDesign.badge(Icons.Default.CameraAlt, background = HazardColors.speedCamera))
                     .addText("Zapisz fotoradar w Twojej bieżącej pozycji")
                     .setOnClickListener {
                         bridge.reportHazard("SPEED_CAMERA", 50, "Fotoradar zgłoszony z auta")
@@ -55,6 +73,7 @@ class AutoRadarScreen(
             .addItem(
                 Row.Builder()
                     .setTitle("Zgłoś kontrolę policji")
+                    .setImage(AutoDesign.badge(Icons.Default.LocalPolice, background = HazardColors.police))
                     .addText("Zapisz kontrolę drogową w bieżącym punkcie")
                     .setOnClickListener {
                         bridge.reportHazard("POLICE_CHECK", null, "Kontrola drogowa (Android Auto)")
@@ -64,6 +83,7 @@ class AutoRadarScreen(
             .addItem(
                 Row.Builder()
                     .setTitle("Zgłoś wypadek / przeszkodę")
+                    .setImage(AutoDesign.badge(Icons.Default.CarCrash, background = HazardColors.accident))
                     .addText("Oznacz utrudnienie na trasie")
                     .setOnClickListener {
                         bridge.reportHazard("ACCIDENT", null, "Wypadek / przeszkoda (Android Auto)")
@@ -73,6 +93,7 @@ class AutoRadarScreen(
             .addItem(
                 Row.Builder()
                     .setTitle("Zgłoś korek")
+                    .setImage(AutoDesign.badge(Icons.Default.Traffic, background = HazardColors.trafficJam))
                     .addText("Oznacz zator drogowy na trasie")
                     .setOnClickListener {
                         bridge.reportHazard("TRAFFIC_JAM", null, "Korek drogowy (Android Auto)")
@@ -83,7 +104,8 @@ class AutoRadarScreen(
         val strip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
-                    .setTitle(if (snap.radarAudioEnabled) "Dźwięk: Wł." else "Dźwięk: Wył.")
+                    .setTitle(if (snap.radarAudioEnabled) "Dźwięk wł." else "Dźwięk wył.")
+                    .setIcon(AutoDesign.actionIcon(if (snap.radarAudioEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff))
                     .setOnClickListener { bridge.toggleRadarAudio() }
                     .build()
             )
@@ -91,7 +113,7 @@ class AutoRadarScreen(
 
         return ListTemplate.Builder()
             .setSingleList(listBuilder.build())
-            .setTitle("Radary i Zgłoszenia")
+            .setTitle("Radar drogowy")
             .setHeaderAction(backAction())
             .setActionStrip(strip)
             .build()

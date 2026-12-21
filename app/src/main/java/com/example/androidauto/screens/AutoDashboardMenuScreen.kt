@@ -2,20 +2,49 @@ package com.example.androidauto.screens
 
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
+import androidx.car.app.constraints.ConstraintManager
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ItemList
-import androidx.car.app.model.ListTemplate
-import androidx.car.app.model.Row
 import androidx.car.app.model.Template
-import com.example.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAlert
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.androidauto.AutoCarDataBridge
-import java.util.Locale
+import com.example.androidauto.AutoCarSnapshot
+import com.example.androidauto.AutoDashboardPainter
+import com.example.androidauto.AutoDesign
+import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Red600
+import com.example.ui.theme.Signal600
+
+/** Kafelek menu: ikona jak w dolnym pasku telefonu, nazwa i bieżący stan. */
+private class MenuTile(
+    val title: String,
+    val text: String,
+    val icon: ImageVector,
+    val background: Color = Graphite750,
+    val screen: () -> Screen
+)
 
 /**
- * Główne menu funkcji aplikacji w Android Auto – dostęp do wszystkich modułów z wersji telefonowej.
+ * Menu główne w Android Auto: duże kafelki z tymi samymi działami co aplikacja na telefonie.
+ * Gdy ekran auta mieści mniej kafelków, reszta trafia pod „Więcej”.
  */
 class AutoDashboardMenuScreen(
     carContext: CarContext,
-    private val bridge: AutoCarDataBridge
+    private val bridge: AutoCarDataBridge,
+    /** true = kafelki, które nie zmieściły się w menu głównym. */
+    private val overflow: Boolean = false
 ) : Screen(carContext) {
 
     init {
@@ -23,89 +52,91 @@ class AutoDashboardMenuScreen(
     }
 
     override fun onGetTemplate(): Template {
-        val snap = bridge.snapshot.value
-        val activeGroup = snap.groups.firstOrNull { it.id == snap.plan.activeGroupId }
-        val groupStops = snap.allStops.filter { it.groupId == snap.plan.activeGroupId }
-        val visitedCount = snap.todayVisits.count { v -> !v.missed && groupStops.any { it.id == v.stopId } }
-
-        val trackingStatus = when {
-            snap.live.isTrackingActive && !snap.live.isPaused ->
-                String.format(Locale.getDefault(), "Aktywny · %.1f km", snap.live.totalDistanceMeters / 1000.0)
-            snap.live.isTrackingActive && snap.live.isPaused -> "Pauza · ${formatCarDistance(snap.live.totalDistanceMeters)}"
-            else -> "Dzień niezaczęty"
+        val tiles = tiles(bridge.snapshot.value)
+        val limit = gridLimit()
+        val split = tiles.size > limit
+        val shown = when {
+            overflow -> tiles.drop(limit - 1).take(limit)
+            split -> tiles.take(limit - 1)
+            else -> tiles
         }
-
-        val routeSubtitle = if (activeGroup != null) {
-            "${activeGroup.name}: $visitedCount/${groupStops.size} pkt"
-        } else {
-            "Wybierz trasę lub przeglądaj punkty (${snap.groups.size})"
+        val list = ItemList.Builder()
+        shown.forEach { list.addItem(gridItem(it)) }
+        if (split && !overflow) {
+            list.addItem(gridItem(MenuTile("Więcej", "Pozostałe działy", Icons.Default.MoreHoriz) {
+                AutoDashboardMenuScreen(carContext, bridge, overflow = true)
+            }))
         }
-
-        val radarSubtitle = snap.activeCameraAlert?.let {
-            "Uwaga: " + it.headline(formatCarDistance(it.distanceMeters))
-        } ?: "Baza radarów (${snap.allHazards.size}) · Zgłoś zdarzenie"
-
-        val parkingSubtitle = snap.parkedCar?.let {
-            it.address ?: "Zapisano pozycję parkowania"
-        } ?: "Zapisz miejsce lub prowadź do auta"
-
-        val extrasSubtitle = buildString {
-            append(snap.defaultVehicle?.name ?: "Garaż")
-            snap.groupSnapshot?.info?.let { append(" · Grupa: ${it.name}") }
-            append(" · Historia (${snap.allSessions.size})")
-        }
-
-        val listBuilder = ItemList.Builder()
-            .addItem(
-                Row.Builder()
-                    .setTitle("Śledzenie dnia i Statystyki")
-                    .addText(trackingStatus)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_nav_arrow))
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoTrackingStatsScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Trasy i Punkty na dziś")
-                    .addText(routeSubtitle)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_flag))
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoRoutesScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Fotoradary i Zgłoszenia")
-                    .addText(radarSubtitle)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_radar))
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoRadarScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Gdzie stoi auto (Parkowanie)")
-                    .addText(parkingSubtitle)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_parking))
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoParkingScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Garaż, Grupa (SOS), Historia i Kierowcy")
-                    .addText(extrasSubtitle)
-                    .setImage(carIcon(carContext, R.drawable.ic_car_menu))
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoExtrasMenuScreen(carContext, bridge)) }
-                    .build()
-            )
-
-        return ListTemplate.Builder()
-            .setSingleList(listBuilder.build())
-            .setTitle("Dziennik Tras")
+        return GridTemplate.Builder()
+            .setSingleList(list.build())
+            .setTitle(if (overflow) "Więcej" else "Dziennik Tras")
             .setHeaderAction(backAction())
             .build()
+    }
+
+    private fun gridItem(tile: MenuTile): GridItem = GridItem.Builder()
+        .setTitle(tile.title)
+        .setText(tile.text)
+        .setImage(AutoDesign.badge(tile.icon, background = tile.background, size = AutoDesign.TILE_PX), GridItem.IMAGE_TYPE_LARGE)
+        .setOnClickListener { screenManager.push(tile.screen()) }
+        .build()
+
+    private fun gridLimit(): Int {
+        if (carContext.safeCarAppApiLevel() < 2) return 6
+        return try {
+            carContext.getCarService(ConstraintManager::class.java)
+                .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID).coerceAtLeast(6)
+        } catch (_: Exception) {
+            6
+        }
+    }
+
+    private fun tiles(snap: AutoCarSnapshot): List<MenuTile> {
+        val live = snap.live
+        val progress = AutoDashboardPainter.routeProgress(snap)
+        return listOf(
+            MenuTile(
+                "Śledzenie",
+                when {
+                    live.isTrackingActive && live.isPaused -> "Pauza"
+                    live.isTrackingActive -> formatCarDistance(live.totalDistanceMeters)
+                    else -> "Dzień nie rozpoczęty"
+                },
+                Icons.Default.MyLocation,
+                if (live.isTrackingActive) Signal600 else Graphite750
+            ) { AutoTrackingStatsScreen(carContext, bridge) },
+            MenuTile(
+                "Trasy",
+                progress?.let { (done, total) -> "$done z $total punktów" } ?: "Wybierz na dziś",
+                Icons.Default.Route
+            ) { AutoRoutesScreen(carContext, bridge) },
+            MenuTile(
+                "Radar",
+                snap.activeCameraAlert?.let { "Uwaga: " + formatCarDistance(it.distanceMeters) } ?: "Zgłoś zdarzenie",
+                Icons.Default.AddAlert,
+                if (snap.activeCameraAlert != null) Red600 else Graphite750
+            ) { AutoRadarScreen(carContext, bridge) },
+            MenuTile(
+                "Parking",
+                if (snap.parkedCar != null) "Prowadź do auta" else "Zapisz miejsce",
+                Icons.Default.LocalParking
+            ) { AutoParkingScreen(carContext, bridge) },
+            MenuTile(
+                "Grupa",
+                when {
+                    snap.groupSosActive -> "Alarm SOS"
+                    else -> snap.groupSnapshot?.info?.name ?: "Połącz na telefonie"
+                },
+                Icons.Default.Groups,
+                if (snap.groupSosActive) Red600 else Graphite750
+            ) { AutoGroupScreen(carContext, bridge) },
+            MenuTile("Historia", "Zapisane dni: ${snap.allSessions.size}", Icons.Default.History) { AutoHistoryScreen(carContext, bridge) },
+            MenuTile("Garaż", snap.defaultVehicle?.name ?: "Brak pojazdu", Icons.Default.DirectionsCar) { AutoGarageScreen(carContext, bridge) },
+            MenuTile(
+                "Kierowcy",
+                if (snap.driverLoggedIn) "Ranking" else "Zaloguj na telefonie",
+                Icons.Default.EmojiEvents
+            ) { AutoDriversScreen(carContext, bridge) }
+        )
     }
 }

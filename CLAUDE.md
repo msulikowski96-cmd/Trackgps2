@@ -46,6 +46,7 @@
 
 ## Android Auto i konto Google (Firebase)
 - Android Auto: `androidauto/` (szablony nawigacji, mapa OSM na powierzchni ekranu auta). Kolory na tej mapie bierz z motywu (`MapColors`, `HazardColors`) przez `toArgb()`.
+  Wygląd: `AutoDesign` (ikony, odznaki, kroje) i `AutoDashboardPainter` (pulpit na mapie); mapa w aucie też zostaje jasna (nocą tylko przygaszona).
 - Logowanie Google i synchronizacja z chmurą (Firestore: trasy, baza adresów, garaż, historia) są **opcjonalne**: działają tylko, gdy przy budowaniu jest
   `app/google-services.json` (poza repozytorium, nie generuj go). Bez niego wtyczka Firebase się nie stosuje, a aplikacja działa lokalnie bez ekranu logowania
   (`FirebaseSetup.isConfigured`). Ten plik daje użytkownik; dopiero z nim `FirebaseAuthRoot` wymaga logowania.

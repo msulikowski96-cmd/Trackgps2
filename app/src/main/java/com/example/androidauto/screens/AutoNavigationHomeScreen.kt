@@ -13,8 +13,20 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
-import com.example.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAlert
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.androidauto.AutoCarDataBridge
+import com.example.androidauto.AutoDesign
 import com.example.androidauto.AutoMapSurfaceRenderer
 import java.util.TimeZone
 
@@ -36,90 +48,54 @@ class AutoNavigationHomeScreen(
         val snap = bridge.snapshot.value
         val target = snap.navTarget
 
-        val builder = NavigationTemplate.Builder()
+        // Karta prowadzenia w tym samym graficie co karta „Prowadzenie punkt po punkcie” na telefonie
+        val builder = NavigationTemplate.Builder().setBackgroundColor(AutoDesign.panelColor)
 
-        // Karta prowadzenia aktywnego celu (kolejny punkt trasy, zaparkowane auto lub członek grupy)
         if (target != null) {
-            val distMeters = snap.distanceToTargetMeters ?: 0.0
-            val distObj = if (distMeters < 1000.0) {
-                Distance.create(distMeters.coerceAtLeast(1.0), Distance.UNIT_METERS)
+            val meters = snap.distanceToTargetMeters
+            val etaMin = snap.etaMinutes
+            if (meters == null || etaMin == null) {
+                // Bez pozycji GPS nie znamy odległości – host pokazuje wczytywanie
+                builder.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             } else {
-                Distance.create((distMeters / 1000.0).coerceAtLeast(0.1), Distance.UNIT_KILOMETERS)
-            }
-
-            val maneuver = Maneuver.Builder(bridge.computeRelativeManeuverType())
-                .setIcon(carIcon(carContext, R.drawable.ic_car_nav_arrow))
-                .build()
-
-            val cue = bridge.buildDirectionCue(target)
-            val step = Step.Builder(cue)
-                .setManeuver(maneuver)
-                .setRoad(target.subtitle.ifBlank { target.title })
-                .build()
-
-            val routingInfo = RoutingInfo.Builder()
-                .setCurrentStep(step, distObj)
-                .build()
-
-            val etaMin = snap.etaMinutes ?: 1
-            val arrivalEpoch = System.currentTimeMillis() + etaMin * 60_000L
-            val travelEstimate = TravelEstimate.Builder(
-                distObj,
-                DateTimeWithZone.create(arrivalEpoch, TimeZone.getDefault())
-            )
-                .setRemainingTimeSeconds(etaMin * 60L)
-                .setRemainingTimeColor(CarColor.GREEN)
-                .build()
-
-            builder.setNavigationInfo(routingInfo)
-            builder.setDestinationTravelEstimate(travelEstimate)
-        }
-
-        // Pasek akcji głównych (maks. 4 akcje)
-        val actionStripBuilder = ActionStrip.Builder()
-        if (target != null) {
-            actionStripBuilder.addAction(
-                Action.Builder()
-                    .setTitle("Stop naw.")
-                    .setOnClickListener { bridge.stopNavigation() }
+                val distance = if (meters < 1000.0) {
+                    Distance.create(meters.coerceAtLeast(1.0), Distance.UNIT_METERS)
+                } else {
+                    Distance.create(meters / 1000.0, Distance.UNIT_KILOMETERS)
+                }
+                val step = Step.Builder(bridge.buildDirectionCue(target))
+                    .setManeuver(Maneuver.Builder(bridge.computeRelativeManeuverType()).setIcon(bridge.directionIcon()).build())
+                    .setRoad(target.subtitle.ifBlank { target.title })
                     .build()
-            )
-            val targetStop = target.stopId?.let { id -> snap.allStops.firstOrNull { it.id == id } }
-            if (targetStop != null && snap.live.isTrackingActive) {
-                actionStripBuilder.addAction(
-                    Action.Builder()
-                        .setTitle("Zalicz")
-                        .setOnClickListener { bridge.toggleStopVisit(targetStop) }
+                builder.setNavigationInfo(RoutingInfo.Builder().setCurrentStep(step, distance).build())
+                builder.setDestinationTravelEstimate(
+                    TravelEstimate.Builder(
+                        distance,
+                        DateTimeWithZone.create(System.currentTimeMillis() + etaMin * 60_000L, TimeZone.getDefault())
+                    )
+                        .setRemainingTimeSeconds(etaMin * 60L)
+                        .setRemainingTimeColor(CarColor.GREEN)
                         .build()
                 )
-            } else {
-                actionStripBuilder.addAction(trackingToggleAction(snap.live.isTrackingActive, snap.live.isPaused))
             }
-        } else {
-            actionStripBuilder.addAction(trackingToggleAction(snap.live.isTrackingActive, snap.live.isPaused))
-            actionStripBuilder.addAction(
-                Action.Builder()
-                    .setTitle("Trasa")
-                    .setIcon(carIcon(carContext, R.drawable.ic_car_flag))
-                    .setOnClickListener { screenManager.push(AutoRoutesScreen(carContext, bridge)) }
-                    .build()
-            )
         }
 
-        actionStripBuilder.addAction(
-            Action.Builder()
-                .setIcon(carIcon(carContext, R.drawable.ic_car_radar))
-                .setOnClickListener { screenManager.push(AutoRadarScreen(carContext, bridge)) }
-                .build()
-        )
-        actionStripBuilder.addAction(
-            Action.Builder()
-                .setTitle("Menu")
-                .setIcon(carIcon(carContext, R.drawable.ic_car_menu))
-                .setOnClickListener { screenManager.push(AutoDashboardMenuScreen(carContext, bridge)) }
-                .build()
-        )
-        builder.setActionStrip(actionStripBuilder.build())
+        // Pasek akcji głównych (maks. 4)
+        val strip = ActionStrip.Builder()
+        val targetStop = target?.stopId?.let { id -> snap.allStops.firstOrNull { it.id == id } }
+        if (targetStop != null && snap.live.isTrackingActive) {
+            strip.addAction(action(Icons.Default.CheckCircle, "Odwiedzono") { bridge.toggleStopVisit(targetStop) })
+        } else {
+            strip.addAction(trackingToggleAction(snap.live.isTrackingActive, snap.live.isPaused))
+        }
+        if (target != null) {
+            strip.addAction(action(Icons.Default.Close, null) { bridge.stopNavigation() })
+        } else {
+            strip.addAction(action(Icons.Default.Route, "Trasa") { screenManager.push(AutoRoutesScreen(carContext, bridge)) })
+        }
+        strip.addAction(action(Icons.Default.AddAlert, null) { screenManager.push(AutoRadarScreen(carContext, bridge)) })
+        strip.addAction(action(Icons.Default.GridView, null) { screenManager.push(AutoDashboardMenuScreen(carContext, bridge)) })
+        builder.setActionStrip(strip.build())
 
         // Pasek interakcji z mapą (wymaga Car App API >= 2)
         if (carContext.safeCarAppApiLevel() >= 2) {
@@ -127,19 +103,19 @@ class AutoNavigationHomeScreen(
                 .addAction(Action.PAN)
                 .addAction(
                     Action.Builder()
-                        .setIcon(carIcon(carContext, R.drawable.ic_car_zoom_in))
+                        .setIcon(AutoDesign.actionIcon(Icons.Default.Add))
                         .setOnClickListener { surfaceRenderer.zoomIn() }
                         .build()
                 )
                 .addAction(
                     Action.Builder()
-                        .setIcon(carIcon(carContext, R.drawable.ic_car_zoom_out))
+                        .setIcon(AutoDesign.actionIcon(Icons.Default.Remove))
                         .setOnClickListener { surfaceRenderer.zoomOut() }
                         .build()
                 )
                 .addAction(
                     Action.Builder()
-                        .setIcon(carIcon(carContext, R.drawable.ic_car_recenter))
+                        .setIcon(AutoDesign.actionIcon(Icons.Default.MyLocation))
                         .setOnClickListener { surfaceRenderer.recenter() }
                         .build()
                 )
@@ -151,15 +127,15 @@ class AutoNavigationHomeScreen(
         return builder.build()
     }
 
-    private fun trackingToggleAction(active: Boolean, paused: Boolean): Action {
-        val label = when {
-            !active -> "Start"
-            paused -> "Wznów"
-            else -> "Pauza"
-        }
-        return Action.Builder()
-            .setTitle(label)
-            .setOnClickListener { bridge.pauseOrResumeTracking() }
-            .build()
+    private fun trackingToggleAction(active: Boolean, paused: Boolean): Action = when {
+        !active -> action(Icons.Default.PlayArrow, "Start") { bridge.pauseOrResumeTracking() }
+        paused -> action(Icons.Default.PlayArrow, "Wznów") { bridge.pauseOrResumeTracking() }
+        else -> action(Icons.Default.Pause, "Pauza") { bridge.pauseOrResumeTracking() }
+    }
+
+    private fun action(icon: ImageVector, title: String?, onClick: () -> Unit): Action {
+        val builder = Action.Builder().setIcon(AutoDesign.actionIcon(icon)).setOnClickListener(onClick)
+        if (title != null) builder.setTitle(title)
+        return builder.build()
     }
 }

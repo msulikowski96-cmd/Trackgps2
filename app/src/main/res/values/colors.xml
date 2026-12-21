@@ -17,4 +17,6 @@
     <color name="widget_stop">#FFBF342A</color>           <!-- Red600 -->
     <color name="widget_paused">#FFE9B455</color>         <!-- Amber300 -->
     <color name="widget_idle">#FF9C988F</color>           <!-- Stone400 -->
+    <!-- Drugi kolor przycisków w Android Auto -->
+    <color name="car_secondary">#FF3C3B38</color>         <!-- Graphite700 -->
 </resources>

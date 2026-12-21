@@ -13,7 +13,6 @@ import androidx.car.app.navigation.model.Trip
 import androidx.car.app.model.DateTimeWithZone
 import androidx.car.app.model.Distance
 import androidx.car.app.navigation.model.Maneuver
-import com.example.R
 import com.example.data.drivers.DriverRatingsRepository
 import com.example.data.drivers.RankEntry
 import com.example.data.model.DaySessionEntity
@@ -46,7 +45,8 @@ import com.example.data.stats.DrivingScoreCalculator
 import com.example.service.LocationTrackingService
 import com.example.service.TrackingServiceController
 import androidx.car.app.model.CarIcon
-import androidx.core.graphics.drawable.IconCompat
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Navigation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -371,7 +371,7 @@ class AutoCarDataBridge(
 
             val maneuverType = computeRelativeManeuverType()
             val maneuver = Maneuver.Builder(maneuverType)
-                .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_nav_arrow)).build())
+                .setIcon(directionIcon())
                 .build()
             val step = Step.Builder(buildDirectionCue(target))
                 .setManeuver(maneuver)
@@ -414,24 +414,14 @@ class AutoCarDataBridge(
     }
 
     fun buildDirectionCue(target: AutoNavTarget): String {
-        val snap = _snapshot.value
-        val bearing = snap.bearingToTarget
-        val dir = bearing?.let { compassLabel(it) } ?: "Kieruj się do celu"
-        return "$dir · ${target.title}"
+        return target.title
     }
 
-    private fun compassLabel(bearing: Float): String {
-        val idx = (((bearing % 360f) + 360f) % 360f / 45f).roundToInt() % 8
-        return when (idx) {
-            0 -> "Kierunek północ"
-            1 -> "Kierunek północny wschód"
-            2 -> "Kierunek wschód"
-            3 -> "Kierunek południowy wschód"
-            4 -> "Kierunek południe"
-            5 -> "Kierunek południowy zachód"
-            6 -> "Kierunek zachód"
-            else -> "Kierunek północny zachód"
-        }
+    /** Strzałka do celu względem kierunku jazdy, jak „KIERUNEK” na telefonie. */
+    fun directionIcon(): CarIcon {
+        val snap = _snapshot.value
+        val bearing = snap.bearingToTarget ?: 0f
+        return AutoDesign.directionIcon(Icons.Default.Navigation, bearing - snap.live.currentBearing)
     }
 
     // --- Sterowanie nawigacją z Android Auto ---
@@ -468,9 +458,9 @@ class AutoCarDataBridge(
         )
     }
 
-    fun navigateToNextActiveRouteStop(): Boolean {
+    fun navigateToNextActiveRouteStop(routeId: Long? = null): Boolean {
         val snap = _snapshot.value
-        val groupId = snap.plan.activeGroupId ?: return false
+        val groupId = routeId ?: snap.plan.activeGroupId ?: return false
         val visited = snap.todayVisits.map { it.stopId }.toSet()
         val remaining = snap.allStops.filter { it.groupId == groupId && it.hasPosition && it.id !in visited }
         val lat = snap.live.currentLatitude
