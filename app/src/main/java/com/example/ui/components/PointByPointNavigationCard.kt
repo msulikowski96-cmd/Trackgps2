@@ -103,12 +103,13 @@ fun PointByPointNavigationCard(
     )
 
     val currentTarget = navigationState.currentTargetPlace
-    val isArrived = navigationState.distanceToTargetMeters < 45.0
+    val distance = navigationState.distanceToTargetMeters
+    val isArrived = distance != null && distance < 45.0
 
-    val distanceText = if (navigationState.distanceToTargetMeters >= 1000) {
-        String.format(Locale.getDefault(), "%.1f km", navigationState.distanceToTargetMeters / 1000.0)
-    } else {
-        "${navigationState.distanceToTargetMeters.toInt()} m"
+    val distanceText = when {
+        distance == null -> "—"
+        distance >= 1000 -> String.format(Locale.getDefault(), "%.1f km", distance / 1000.0)
+        else -> "${distance.toInt()} m"
     }
 
     // Obliczenie względnego kąta strzałki względem aktualnego kierunku telefonu/pojazdu
@@ -240,7 +241,7 @@ fun PointByPointNavigationCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "ETA: ok. ${navigationState.estimatedTimeMinutes} min",
+                                text = if (distance == null) "Czekam na GPS" else "ETA: ok. ${navigationState.estimatedTimeMinutes} min",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.heroContentMuted
@@ -389,6 +390,7 @@ fun PointByPointNavigationCard(
                         .testTag("nav_next_stop_button"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.heroSuccess, contentColor = MaterialTheme.appColors.hero),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
                     Icon(
@@ -398,7 +400,9 @@ fun PointByPointNavigationCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (navigationState.currentStopIndex >= navigationState.totalStops - 1) "ODWIEDZONO (KONIEC)" else "ODWIEDZONO / DALEJ",
+                        text = if (navigationState.currentStopIndex >= navigationState.totalStops - 1) "KONIEC TRASY" else "ODWIEDZONO",
+                        maxLines = 1,
+                        softWrap = false,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -507,7 +511,7 @@ fun PointByPointNavigationCard(
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         Text(
-                            text = "Optymalna kolejność przejazdu (dotknij punktu, aby go wybrać):",
+                            text = "Kolejność przejazdu (dotknij punktu, aby go wybrać):",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.appColors.heroContentMuted,
@@ -523,6 +527,7 @@ fun PointByPointNavigationCard(
                             itemsIndexed(navigationState.allStops) { index, place ->
                                 val isCurrent = (index == navigationState.currentStopIndex)
                                 val isCompleted = navigationState.completedStopIds.contains(place.id)
+                                val isMissed = navigationState.missedStopIds.contains(place.id)
 
                                 Row(
                                     modifier = Modifier
@@ -547,6 +552,7 @@ fun PointByPointNavigationCard(
                                             .background(
                                                 when {
                                                     isCompleted -> MaterialTheme.appColors.heroSuccess
+                                                    isMissed -> MaterialTheme.appColors.heroDanger
                                                     isCurrent -> MaterialTheme.appColors.heroAccent
                                                     else -> MaterialTheme.appColors.heroLine
                                                 },
@@ -554,9 +560,9 @@ fun PointByPointNavigationCard(
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isCompleted) {
+                                        if (isCompleted || isMissed) {
                                             Icon(
-                                                imageVector = Icons.Default.Check,
+                                                imageVector = if (isMissed) Icons.Default.Close else Icons.Default.Check,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.appColors.heroContent,
                                                 modifier = Modifier.size(14.dp)
@@ -576,7 +582,7 @@ fun PointByPointNavigationCard(
                                             text = place.placeName,
                                             fontSize = 12.sp,
                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isCompleted) MaterialTheme.appColors.heroContentMuted else MaterialTheme.appColors.heroContent,
+                                            color = if (isCompleted || isMissed) MaterialTheme.appColors.heroContentMuted else MaterialTheme.appColors.heroContent,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

@@ -42,10 +42,13 @@ data class NavigationGuidanceState(
     val currentStopIndex: Int = 0,
     val totalStops: Int = 0,
     val currentTargetPlace: PlaceEntity? = null,
-    val distanceToTargetMeters: Double = 0.0,
+    /** null = nie ma jeszcze pozycji GPS. */
+    val distanceToTargetMeters: Double? = null,
     val bearingToTarget: Float = 0f,
     val estimatedTimeMinutes: Int = 0,
     val completedStopIds: Set<Long> = emptySet(),
+    /** Punkty oznaczone „nie było go dziś” (tylko trasy z bazy adresów). */
+    val missedStopIds: Set<Long> = emptySet(),
     val routeSessionId: Long? = null,
     val allStops: List<PlaceEntity> = emptyList()
 )
@@ -166,7 +169,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     val bearing = com.example.data.navigation.RouteOptimizer.calculateBearing(
                         currentLat, currentLon, target.latitude, target.longitude
                     )
-                    val eta = ((dist / 1000.0) / 40.0 * 60.0).toInt().coerceAtLeast(1)
+                    val eta = RouteGuidance.estimateMinutes(dist)
 
                     _navigationState.value = nav.copy(
                         distanceToTargetMeters = dist,
@@ -554,7 +557,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 points
             }
             val sessionId = repository.createSessionFromPhotos(routeName, optimized)
-            startRouteGuidance(sessionId, optimizeFirst = false)
+            // Prowadzenie włącza ekran (activateRoute) – drugi start tutaj zapisywał punkty równolegle.
             onComplete(sessionId)
         }
     }

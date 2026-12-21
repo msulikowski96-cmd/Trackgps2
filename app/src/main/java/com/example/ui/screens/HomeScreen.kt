@@ -151,6 +151,8 @@ fun HomeScreen(
     onReoptimizeRoute: () -> Unit = {},
     onOpenExternalMap: (Double, Double, String) -> Unit = { _, _, _ -> },
     /** Trasa z bazy adresów wybrana na dziś (punkty zapisują się same po podjechaniu). */
+    /** Prowadzenie po trasie z bazy adresów: na mapie widać jej punkty zamiast miejsc z historii dnia. */
+    isRouteGuidance: Boolean = false,
     routeToday: com.example.ui.viewmodel.RouteTodayState? = null,
     routeChoices: List<com.example.ui.viewmodel.RouteChoice> = emptyList(),
     activeRouteId: Long? = null,
@@ -331,7 +333,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(if (isMapExpanded) 460.dp else 300.dp),
             points = recentPoints,
-            places = todayPlaces,
+            places = if (isRouteGuidance) navigationState.allStops else todayPlaces,
             currentLatitude = liveState.currentLatitude,
             currentLongitude = liveState.currentLongitude,
             currentBearing = liveState.currentBearing,

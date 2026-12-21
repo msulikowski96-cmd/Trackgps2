@@ -278,6 +278,24 @@ fun MainAppContent(
     val routeToday by routesViewModel.today.collectAsStateWithLifecycle()
     val routeChoices by routesViewModel.choices.collectAsStateWithLifecycle()
     val routePlan by routesViewModel.plan.collectAsStateWithLifecycle()
+    val routeGuidance by routesViewModel.guidance.collectAsStateWithLifecycle()
+    // Trasa z bazy adresów prowadzi tak samo jak wpisana ręcznie, o ile ta druga nie jest właśnie włączona
+    val isRouteGuidance = !navigationState.isNavigating && routeGuidance.isNavigating
+    LaunchedEffect(Unit) {
+        routesViewModel.routeSelected.collect {
+            viewModel.stopRouteGuidance()
+            currentTab = MainTab.HOME
+        }
+    }
+    val messageContext = LocalContext.current
+    LaunchedEffect(currentTab) {
+        // Na zakładce Trasy komunikaty pokazuje RoutesScreen
+        if (currentTab != MainTab.ROUTES) {
+            routesViewModel.messages.collect {
+                android.widget.Toast.makeText(messageContext, it, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     // Permissions launcher
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -560,7 +578,8 @@ fun MainAppContent(
                             todayTrips = todayTrips,
                             activeSession = currentTodaySession,
                             isFloatingBarActive = isFloatingBarActive,
-                            navigationState = navigationState,
+                            navigationState = if (isRouteGuidance) routeGuidance else navigationState,
+                            isRouteGuidance = isRouteGuidance,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
                             onPauseClick = { viewModel.pauseTracking() },
@@ -579,14 +598,16 @@ fun MainAppContent(
                                 viewModel.updateTodayOdometers(startKm, endKm)
                             },
                             onUpdatePlaceName = { placeId, newName ->
-                                viewModel.updatePlaceName(placeId, newName)
+                                if (isRouteGuidance) routesViewModel.renameStop(placeId, newName)
+                                else viewModel.updatePlaceName(placeId, newName)
                             },
-                            onNextStop = { viewModel.nextStop() },
-                            onPrevStop = { viewModel.prevStop() },
-                            onSelectStop = { viewModel.selectStop(it) },
-                            onStopRouteGuidance = { viewModel.stopRouteGuidance() },
+                            onNextStop = { if (isRouteGuidance) routesViewModel.guidanceVisited() else viewModel.nextStop() },
+                            onPrevStop = { if (isRouteGuidance) routesViewModel.guidancePrevious() else viewModel.prevStop() },
+                            onSelectStop = { if (isRouteGuidance) routesViewModel.guidanceSelect(it) else viewModel.selectStop(it) },
+                            onStopRouteGuidance = { if (isRouteGuidance) routesViewModel.guidanceClose() else viewModel.stopRouteGuidance() },
                             onReoptimizeRoute = {
-                                viewModel.reoptimizeRemainingStops { res ->
+                                if (isRouteGuidance) routesViewModel.guidanceReoptimize()
+                                else viewModel.reoptimizeRemainingStops { res ->
                                     if (res != null) {
                                         android.widget.Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(java.util.Locale.getDefault(), "%.1f km", res.distanceSavedMeters / 1000.0)}", android.widget.Toast.LENGTH_SHORT).show()
                                     } else {

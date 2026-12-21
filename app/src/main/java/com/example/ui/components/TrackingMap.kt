@@ -986,7 +986,11 @@ fun TrackingMap(
                         val arrival = timeFormat.format(Date(stopPin.arrivalTimestamp))
                         val departure = timeFormat.format(Date(stopPin.departureTimestamp))
                         Text(
-                            text = "🕒 Godz. $arrival – $departure • ${stopPin.durationMinutes} min",
+                            text = when {
+                                stopPin.arrivalTimestamp <= 0L -> "Jeszcze nieodwiedzony"
+                                stopPin.arrivalTimestamp == stopPin.departureTimestamp -> "🕒 Godz. $arrival"
+                                else -> "🕒 Godz. $arrival – $departure • ${stopPin.durationMinutes} min"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
@@ -1079,7 +1083,7 @@ fun TrackingMap(
                                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
                                 val arrival = timeFormat.format(Date(place.arrivalTimestamp))
                                 Text(
-                                    text = "Godz. $arrival • ${place.durationMinutes} min",
+                                    text = if (place.arrivalTimestamp <= 0L) "Jeszcze nieodwiedzony" else "Godz. $arrival • ${place.durationMinutes} min",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 11.sp

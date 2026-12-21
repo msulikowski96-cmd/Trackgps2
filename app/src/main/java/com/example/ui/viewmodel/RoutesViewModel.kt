@@ -126,6 +126,74 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // --- Prowadzenie punkt po punkcie po trasie wybranej na dziś ---
+
+    private val guidanceSelection = MutableStateFlow<GuidanceSelection?>(null)
+    /** Trasa, dla której kierowca zamknął kartę prowadzenia („Zakończ”); automatyczny zapis działa dalej. */
+    private val hiddenGuidanceGroup = MutableStateFlow<Long?>(null)
+
+    private val _routeSelected = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    /** Kierowca wybrał trasę na dziś – ekran główny pokazuje prowadzenie. */
+    val routeSelected: SharedFlow<Long> = _routeSelected.asSharedFlow()
+
+    val guidance: StateFlow<NavigationGuidanceState> =
+        combine(plan, stops, todayVisits, liveState, combine(guidanceSelection, hiddenGuidanceGroup, ::Pair)) { p, s, visits, live, (selection, hidden) ->
+            val groupId = p.activeGroupId
+            if (groupId == null || groupId == hidden) NavigationGuidanceState()
+            else RouteGuidance.build(
+                stops = s.filter { it.groupId == groupId },
+                visits = visits.filter { it.groupId == groupId },
+                selection = selection,
+                latitude = live.currentLatitude,
+                longitude = live.currentLongitude
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, NavigationGuidanceState())
+
+    fun guidanceSelect(index: Int) {
+        val stop = guidance.value.allStops.getOrNull(index) ?: return
+        guidanceSelection.value = GuidanceSelection(stop.id, todayVisits.value.any { it.stopId == stop.id })
+    }
+
+    fun guidancePrevious() = guidanceSelect(guidance.value.currentStopIndex - 1)
+
+    /** „Odwiedzono / dalej”: zalicza bieżący punkt i przechodzi do następnego niezałatwionego. */
+    fun guidanceVisited() {
+        val target = guidance.value.currentTargetPlace ?: return
+        val stop = stops.value.firstOrNull { it.id == target.id } ?: return
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) {
+            _messages.tryEmit("Najpierw rozpocznij dzień")
+            return
+        }
+        viewModelScope.launch {
+            val existing = todayVisits.value.firstOrNull { it.stopId == stop.id }
+            if (existing?.missed == true) repo.removeVisit(stop.id, sessionId)
+            if (existing == null || existing.missed) {
+                repo.recordVisit(stop, sessionId, target.latitude, target.longitude, 0.0, automatic = false)
+            }
+            guidanceSelection.value = null
+        }
+    }
+
+    fun guidanceClose() {
+        hiddenGuidanceGroup.value = plan.value.activeGroupId
+        guidanceSelection.value = null
+        _messages.tryEmit("Zamknięto prowadzenie. Trasa zostaje na dziś, punkty nadal zapisują się same.")
+    }
+
+    /** Układa kolejność aktywnej trasy; gdy część punktów jest już załatwiona, liczy od bieżącej pozycji. */
+    fun guidanceReoptimize() {
+        val groupId = plan.value.activeGroupId ?: return
+        guidanceSelection.value = null
+        optimizeOrder(groupId, fromCurrentPosition = todayVisits.value.any { it.groupId == groupId })
+    }
+
+    fun renameStop(stopId: Long, name: String) {
+        val stop = stops.value.firstOrNull { it.id == stopId } ?: return
+        updateStop(stop, name, stop.address, stop.note)
+    }
+
     private val _geocode = MutableStateFlow<GeocodeProgress?>(null)
     val geocode: StateFlow<GeocodeProgress?> = _geocode.asStateFlow()
     private var geocodeJob: Job? = null
@@ -142,7 +210,12 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Plan dnia ---
 
-    fun selectForToday(groupId: Long?) = RoutePlanStore.setActiveGroup(app, groupId)
+    fun selectForToday(groupId: Long?) {
+        guidanceSelection.value = null
+        hiddenGuidanceGroup.value = null
+        RoutePlanStore.setActiveGroup(app, groupId)
+        if (groupId != null) _routeSelected.tryEmit(groupId)
+    }
     fun setRadius(meters: Int) = RoutePlanStore.setRadius(app, meters)
     fun setRequireStop(value: Boolean) = RoutePlanStore.setRequireStop(app, value)
 
@@ -291,10 +364,11 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun optimizeOrder(groupId: Long) {
+    fun optimizeOrder(groupId: Long, fromCurrentPosition: Boolean = false) {
         viewModelScope.launch {
             val live = liveState.value
-            val p = plan.value
+            val gps = fromCurrentPosition && live.currentLatitude != null && live.currentLongitude != null
+            val p = plan.value.let { if (gps) it.copy(start = null) else it }
             // Start z adresu początkowego, a gdy go nie ma, z pozycji GPS; koniec opcjonalnie z adresu końcowego.
             repo.optimizeOrder(
                 groupId,
