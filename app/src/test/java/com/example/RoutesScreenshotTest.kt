@@ -83,6 +83,46 @@ class RoutesScreenshotTest {
 
   @Test fun routes_empty() = shot("routes_empty") { RoutesScreen(viewModel = RoutesViewModel(app)) }
 
+  private fun waitUntil(condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + 10_000
+    while (!condition() && System.currentTimeMillis() < deadline) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      Thread.sleep(50)
+    }
+    org.junit.Assert.assertTrue("warunek nie został spełniony", condition())
+  }
+
+  /** Trasa wybrana w menu Trasy pokazuje na ekranie głównym kartę prowadzenia, a „Zakończ” ją chowa. */
+  @Test fun home_route_guidance() {
+    seed()
+    val vm = RoutesViewModel(app)
+    val groupId = RoutePlanStore.current(app).activeGroupId!!
+    waitUntil { vm.guidance.value.allStops.size == 7 }
+    vm.guidanceClose()
+    waitUntil { !vm.guidance.value.isNavigating }
+    org.junit.Assert.assertEquals(groupId, RoutePlanStore.current(app).activeGroupId)
+    vm.selectForToday(groupId)
+    waitUntil { vm.guidance.value.isNavigating }
+    vm.guidanceSelect(2)
+    waitUntil { vm.guidance.value.currentStopIndex == 2 }
+    vm.guidancePrevious()
+    waitUntil { vm.guidance.value.currentStopIndex == 1 }
+    val live = LiveTrackingState(isTrackingActive = true, currentSessionId = 1, currentLatitude = 50.06, currentLongitude = 19.93,
+      trackingDurationMillis = 3_600_000L, totalDistanceMeters = 23400.0, lastUpdateMillis = 1L)
+    val visit = com.example.data.model.StopVisitEntity(stopId = vm.guidance.value.allStops[0].id, groupId = groupId, sessionId = 1,
+      timestamp = 1788768300000L, latitude = 50.06, longitude = 19.93, distanceMeters = 5.0)
+    val guidance = com.example.ui.viewmodel.RouteGuidance.build(
+      vm.stops.value.filter { it.groupId == groupId }, listOf(visit), null, live.currentLatitude, live.currentLongitude)
+    shot("home_route_guidance", dark = true) {
+      HomeScreen(
+        liveState = live, recentPoints = emptyList(),
+        onStartClick = {}, onStopClick = {}, onSimulateClick = {},
+        navigationState = guidance, isRouteGuidance = true,
+        routeToday = vm.today.value?.copy(visited = 1), routeChoices = vm.choices.value, activeRouteId = groupId
+      )
+    }
+  }
+
   @Test fun home_with_route() = shot("home_with_route") {
     HomeScreen(
       liveState = LiveTrackingState(isTrackingActive = true, currentSessionId = 1, currentLatitude = 50.06, currentLongitude = 19.93,
