@@ -9,8 +9,16 @@ import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Speed
+import com.example.BuildConfig
 import com.example.androidauto.AutoCarDataBridge
-import java.util.Locale
+import com.example.androidauto.AutoDesign
+import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Signal600
 import kotlin.math.roundToInt
 
 /**
@@ -30,31 +38,27 @@ class AutoTrackingStatsScreen(
         val live = snap.live
 
         val statusLabel = when {
-            live.isTrackingActive && live.isPaused -> "Wstrzymany (Pauza)"
-            live.isTrackingActive -> "Śledzenie aktywne"
-            else -> "Dzień niezaczęty"
+            live.isTrackingActive && live.isPaused -> "Pauza"
+            live.isTrackingActive -> "W trasie"
+            else -> "Dzień nie rozpoczęty"
         }
 
         val paneBuilder = Pane.Builder()
             .addRow(
                 Row.Builder()
                     .setTitle(statusLabel)
+                    .setImage(AutoDesign.badge(Icons.Default.MyLocation, background = if (live.isTrackingActive) Signal600 else Graphite750))
                     .addText(
-                        String.format(
-                            Locale.getDefault(),
-                            "Dystans: %.2f km · Czas: %s · Punkty GPS: %d",
-                            live.totalDistanceMeters / 1000.0,
-                            formatCarDuration(live.trackingDurationMillis),
-                            live.pointsCount
-                        )
+                        "${formatCarDistance(live.totalDistanceMeters)} · ${formatCarDuration(live.trackingDurationMillis)}"
                     )
                     .build()
             )
             .addRow(
                 Row.Builder()
-                    .setTitle("Prędkość i Postoje")
+                    .setTitle("Zapisane miejsca: ${live.visitedPlacesCount}")
+                    .setImage(AutoDesign.badge(Icons.Default.Place))
                     .addText(
-                        "Prędkość: ${live.currentSpeedKmh.roundToInt()} km/h · Zapisane miejsca: ${live.visitedPlacesCount}"
+                        "Prędkość ${live.currentSpeedKmh.roundToInt()} km/h"
                     )
                     .build()
             )
@@ -63,11 +67,12 @@ class AutoTrackingStatsScreen(
         paneBuilder.addRow(
             Row.Builder()
                 .setTitle("Ocena stylu jazdy")
+                    .setImage(AutoDesign.badge(Icons.Default.Speed))
                 .addText(
                     if (score != null) {
                         "${score.score}/100 (${score.label}) · Maks. ${score.maxSpeedKmh.roundToInt()} km/h"
                     } else {
-                        "Zbieranie danych (wymagane min. 1 km jazdy)"
+                        "Pojawi się po przejechaniu 1 km"
                     }
                 )
                 .build()
@@ -106,22 +111,23 @@ class AutoTrackingStatsScreen(
         val headerStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
-                    .setIcon(carIcon(carContext, com.example.R.drawable.ic_car_flag))
+                    .setIcon(AutoDesign.actionIcon(Icons.Default.AddLocationAlt))
                     .setOnClickListener { bridge.markQuickCheckpoint() }
                     .build()
             )
-            .addAction(
+        if (BuildConfig.DEBUG) {
+            headerStrip.addAction(
                 Action.Builder()
                     .setTitle(if (live.isAutoSimulating) "Sym. OFF" else "Sym. ON")
                     .setOnClickListener { bridge.toggleAutoSimulation() }
                     .build()
             )
-            .build()
+        }
 
         return PaneTemplate.Builder(paneBuilder.build())
             .setTitle("Śledzenie dnia")
             .setHeaderAction(backAction())
-            .setActionStrip(headerStrip)
+            .setActionStrip(headerStrip.build())
             .build()
     }
 }

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Wersje „Dark” to kolory przycisków na ciemnym ekranie auta (nie odcienie dla jasnego). -->
     <style name="CarAppTheme">
         <item name="carColorPrimary">@color/brand_primary</item>
-        <item name="carColorPrimaryDark">@color/widget_bg_center</item>
-        <item name="carColorSecondary">@color/widget_start</item>
-        <item name="carColorSecondaryDark">@color/widget_bg_end</item>
+        <item name="carColorPrimaryDark">@color/brand_primary</item>
+        <item name="carColorSecondary">@color/car_secondary</item>
+        <item name="carColorSecondaryDark">@color/car_secondary</item>
     </style>
 </resources>

@@ -5,16 +5,30 @@ import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
+import androidx.car.app.model.SectionedItemList
 import androidx.car.app.model.Template
-import com.example.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.SwapVert
 import com.example.androidauto.AutoCarDataBridge
+import com.example.androidauto.AutoDesign
 import com.example.data.location.TripAndPlaceDetector
 import com.example.data.model.RouteStopEntity
+import com.example.data.model.StopVisitEntity
+import com.example.ui.theme.Green600
+import com.example.ui.theme.MapColors
+import com.example.ui.theme.Red600
+import com.example.ui.theme.Signal600
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +56,7 @@ class AutoRoutesScreen(
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle("Brak wybranej trasy na dziś")
+                    .setImage(AutoDesign.badge(Icons.Default.Route))
                     .addText("Dotknij, aby wybrać trasę z bazy (${snap.groups.size})")
                     .setBrowsable(true)
                     .setOnClickListener { screenManager.push(AutoRoutePickerScreen(carContext, bridge)) }
@@ -52,8 +67,9 @@ class AutoRoutesScreen(
                 listBuilder.addItem(
                     Row.Builder()
                         .setTitle(group.name)
-                        .addText("Liczba punktów: $count")
-                        .setOnClickListener { bridge.selectRouteForToday(group.id) }
+                        .addText("Punkty: $count")
+                        .setImage(AutoDesign.badge(Icons.Default.Route, background = Signal600))
+                        .setOnClickListener { startRoute(bridge, group.id) }
                         .build()
                 )
             }
@@ -73,9 +89,9 @@ class AutoRoutesScreen(
         // Pierwszy wiersz: szybki start prowadzenia do najbliższego nieodwiedzonego punktu
         listBuilder.addItem(
             Row.Builder()
-                .setTitle("Prowadź do najbliższego punktu")
+                .setTitle("Prowadź do najbliższego")
                 .addText("Postęp: $visitedCount/${groupStops.size}" + (if (missedCount > 0) " · nie było: $missedCount" else "") + " · promień ${snap.plan.radiusMeters} m")
-                .setImage(carIcon(carContext, R.drawable.ic_car_nav_arrow))
+                .setImage(AutoDesign.badge(Icons.Default.Navigation, background = Signal600))
                 .setOnClickListener {
                     if (bridge.navigateToNextActiveRouteStop()) {
                         screenManager.popToRoot()
@@ -92,7 +108,8 @@ class AutoRoutesScreen(
         if (includeOptimizeRow) {
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("Optymalizuj kolejność trasy")
+                    .setTitle("Ułóż kolejność trasy")
+                    .setImage(AutoDesign.badge(Icons.Default.SwapVert))
                     .addText(
                         when {
                             snap.plan.start != null || snap.plan.end != null -> "Z uwzględnieniem ustawionego startu i końca trasy"
@@ -106,7 +123,12 @@ class AutoRoutesScreen(
 
         // Najpierw punkty nieodwiedzone, potem odwiedzone – do limitu listy hosta
         val orderedStops = groupStops.sortedWith(compareBy({ visitMap[it.id] != null }, { visitMap[it.id]?.missed == true }))
-        orderedStops.take(maxStopRows).forEach { stop ->
+        val numbers = groupStops.withIndex().associate { (i, s) -> s.id to i + 1 }
+        val pending = ItemList.Builder()
+        val handled = ItemList.Builder()
+        var pendingCount = 0
+        var handledCount = 0
+        orderedStops.take(maxStopRows).forEachIndexed { index, stop ->
             val visit = visitMap[stop.id]
             val distText = if (stop.hasPosition && snap.live.currentLatitude != null && snap.live.currentLongitude != null) {
                 formatCarDistance(
@@ -126,35 +148,36 @@ class AutoRoutesScreen(
                 else -> stop.address
             }
 
-            listBuilder.addItem(
-                Row.Builder()
-                    .setTitle(
-                        when {
-                            visit?.missed == true -> "✕ ${stop.name}"
-                            visit != null -> "✓ ${stop.name}"
-                            else -> stop.name
-                        }
-                    )
-                    .addText(subtitle)
-                    .setBrowsable(true)
-                    .setOnClickListener {
-                        screenManager.push(AutoStopDetailScreen(carContext, bridge, stop.id))
-                    }
-                    .build()
-            )
+            val row = Row.Builder()
+                .setTitle(stop.name)
+                .addText(subtitle)
+                .setBrowsable(true)
+                .setOnClickListener { screenManager.push(AutoStopDetailScreen(carContext, bridge, stop.id)) }
+            if (index < MAX_STOP_BADGES) row.setImage(stopBadge(carContext, visit, numbers.getValue(stop.id), snap.navTarget?.stopId == stop.id))
+            if (visit == null) {
+                pending.addItem(row.build())
+                pendingCount++
+            } else {
+                handled.addItem(row.build())
+                handledCount++
+            }
         }
 
         val strip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
                     .setTitle("Zmień trasę")
+                    .setIcon(AutoDesign.actionIcon(Icons.Default.Route))
                     .setOnClickListener { screenManager.push(AutoRoutePickerScreen(carContext, bridge)) }
                     .build()
             )
             .build()
 
-        return ListTemplate.Builder()
-            .setSingleList(listBuilder.build())
+        val template = ListTemplate.Builder()
+            .addSectionedList(SectionedItemList.create(listBuilder.build(), "Trasa na dziś"))
+        if (pendingCount > 0) template.addSectionedList(SectionedItemList.create(pending.build(), "Do odwiedzenia"))
+        if (handledCount > 0) template.addSectionedList(SectionedItemList.create(handled.build(), "Załatwione"))
+        return template
             .setTitle(activeGroup.name)
             .setHeaderAction(backAction())
             .setActionStrip(strip)
@@ -179,7 +202,8 @@ class AutoRoutePickerScreen(
 
         listBuilder.addItem(
             Row.Builder()
-                .setTitle(if (snap.plan.activeGroupId == null) "✓ Bez trasy" else "Bez trasy")
+                .setTitle("Bez trasy")
+                .setImage(if (snap.plan.activeGroupId == null) AutoDesign.badge(Icons.Default.Check, background = Green600) else AutoDesign.badge(Icons.Default.Close))
                 .addText("Odznacz aktywną trasę na dziś")
                 .setOnClickListener {
                     bridge.selectRouteForToday(null)
@@ -193,11 +217,11 @@ class AutoRoutePickerScreen(
             val count = snap.allStops.count { it.groupId == group.id }
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle(if (selected) "✓ ${group.name}" else group.name)
+                    .setTitle(group.name)
+                    .setImage(if (selected) AutoDesign.badge(Icons.Default.Check, background = Green600) else AutoDesign.badge(Icons.Default.Route))
                     .addText("Punkty: $count")
                     .setOnClickListener {
-                        bridge.selectRouteForToday(group.id)
-                        screenManager.pop()
+                        startRoute(bridge, group.id)
                     }
                     .build()
             )
@@ -209,6 +233,23 @@ class AutoRoutePickerScreen(
             .setHeaderAction(backAction())
             .build()
     }
+}
+
+/** Wybór trasy od razu włącza prowadzenie i wraca na mapę, tak jak w aplikacji na telefonie. */
+private fun Screen.startRoute(bridge: AutoCarDataBridge, groupId: Long) {
+    bridge.selectRouteForToday(groupId)
+    bridge.navigateToNextActiveRouteStop(groupId)
+    screenManager.popToRoot()
+}
+
+/** Ile wierszy dostaje kółko z numerem (każde to osobny obrazek przesyłany do ekranu auta). */
+private const val MAX_STOP_BADGES = 16
+
+/** Kółko punktu: numer w kolejności, ✓ zaliczony, ✕ nie było; bieżący cel na pomarańczowo. */
+private fun stopBadge(context: CarContext, visit: StopVisitEntity?, number: Int, isTarget: Boolean): CarIcon = when {
+    visit?.missed == true -> AutoDesign.stopBadge(context, Red600, icon = Icons.Default.Close)
+    visit != null -> AutoDesign.stopBadge(context, MapColors.routeStopVisited, icon = Icons.Default.Check)
+    else -> AutoDesign.stopBadge(context, if (isTarget) MapColors.activeTarget else MapColors.place, number = number)
 }
 
 /** Szczegóły punktu trasy: nawigacja do punktu oraz ręczne zaliczenie lub cofnięcie. */
@@ -237,6 +278,7 @@ class AutoStopDetailScreen(
         }
 
         val visit = snap.todayVisits.firstOrNull { it.stopId == stop.id }
+        val stopNumber = snap.allStops.filter { it.groupId == stop.groupId }.indexOfFirst { it.id == stop.id } + 1
         val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         val distText = if (stop.hasPosition && snap.live.currentLatitude != null && snap.live.currentLongitude != null) {
             formatCarDistance(
@@ -264,12 +306,14 @@ class AutoStopDetailScreen(
                 Row.Builder()
                     .setTitle(stop.name)
                     .addText(stop.address)
+                    .setImage(stopBadge(carContext, visit, stopNumber, snap.navTarget?.stopId == stop.id))
                     .build()
             )
             .addRow(
                 Row.Builder()
-                    .setTitle("Status i odległość")
-                    .addText("$statusText · $distText")
+                    .setTitle(distText)
+                    .addText(statusText)
+                    .setImage(AutoDesign.badge(Icons.Default.Navigation))
                     .build()
             )
 
@@ -277,6 +321,7 @@ class AutoStopDetailScreen(
             paneBuilder.addRow(
                 Row.Builder()
                     .setTitle("Uwagi")
+                    .setImage(AutoDesign.badge(Icons.AutoMirrored.Filled.Notes))
                     .addText(stop.note)
                     .build()
             )
@@ -294,13 +339,13 @@ class AutoStopDetailScreen(
         )
         paneBuilder.addAction(
             Action.Builder()
-                .setTitle(if (visit != null && !visit.missed) "Cofnij zalicz." else "Zalicz teraz")
+                .setTitle(if (visit != null && !visit.missed) "Cofnij" else "Odwiedzono")
                 .setOnClickListener { bridge.toggleStopVisit(stop) }
                 .build()
         )
 
         return PaneTemplate.Builder(paneBuilder.build())
-            .setTitle("Szczegóły punktu")
+            .setTitle("Punkt trasy")
             .setHeaderAction(backAction())
             .setActionStrip(
                 ActionStrip.Builder()

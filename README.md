@@ -79,6 +79,10 @@ z repozytorium, zgodnym z wcześniej instalowanymi wersjami). Workflow GitHub Ac
 
 ## Android Auto
 
+Wygląd jak na telefonie (`AutoDesign`: te same kolory, kroje i ikony). Na mapie jest grafitowy pulpit z prędkością, dystansem,
+czasem i postępem trasy oraz karta ostrzeżeń (`AutoDashboardPainter`); menu to kafelki. Układ list i przycisków narzuca Android Auto.
+Podgląd mapy bez auta: `gradle testDebugUnitTest --tests 'com.example.AutoDashboardScreenshotTest'` → `app/build/screens/auto_*.png`.
+
 Szablony nawigacji z mapą OSM na ekranie auta (`androidauto/`): trasa na dziś z postępem, „Zalicz” i „Nie było go dziś”,
 prowadzenie do najbliższego punktu, układanie kolejności z uwzględnieniem startu i końca, radary i zgłoszenia.
 Ostrzeżenia pokazują rodzaj zdarzenia: fotoradar z limitem, kontrola drogowa (K), wypadek (W), korek (Z).

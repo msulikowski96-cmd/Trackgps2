@@ -3,41 +3,36 @@ package com.example.androidauto
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
 import android.view.Surface
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.ui.graphics.Color as ComposeColor
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.example.data.location.MapProvider
 import com.example.data.location.ReverseGeocoder
+import com.example.data.routes.RouteEndpoint
 import androidx.compose.ui.graphics.toArgb
-import com.example.data.safety.AlertLevel
-import com.example.ui.theme.Amber300
-import com.example.ui.theme.Graphite800
 import com.example.ui.theme.Graphite900
 import com.example.ui.theme.Graphite950
 import com.example.ui.theme.HazardColors
 import com.example.ui.theme.MapColors
-import com.example.ui.theme.Paper
-import com.example.ui.theme.Paper300
 import com.example.ui.theme.Plum600
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Signal600
-import com.example.ui.theme.Stone400
-import com.example.ui.theme.Stone500
 import com.example.ui.theme.Stone600
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,21 +41,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sinh
 
 /**
  * Renderuje prawdziwą mapę drogową (OpenStreetMap / MapTiler) na powierzchni ekranu Android Auto
- * wraz ze śladem GPS, punktami trasy na dziś, fotoradarami, zaparkowanym autem,
- * pozycją kierowcy oraz prędkościomierzem i statystykami.
+ * wraz ze śladem GPS, punktami trasy na dziś, fotoradarami, zaparkowanym autem i pozycją kierowcy.
+ * Pulpit z prędkością i ostrzeżeniami rysuje [AutoDashboardPainter].
  */
 class AutoMapSurfaceRenderer(
     private val carContext: CarContext,
@@ -82,14 +75,13 @@ class AutoMapSurfaceRenderer(
     private val renderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Pamięć podręczna pobranych kafelków mapy. */
-    private val tileCache = object : LruCache<String, Bitmap>(128) {
+    internal val tileCache = object : LruCache<String, Bitmap>(128) {
         override fun sizeOf(key: String, value: Bitmap): Int = 1
     }
     private val pendingTiles: MutableSet<String> = Collections.synchronizedSet(HashSet<String>())
 
     private val listener: () -> Unit = { redraw() }
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -99,34 +91,15 @@ class AutoMapSurfaceRenderer(
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
-        pathEffect = DashPathEffect(floatArrayOf(24f, 14f), 0f)
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    private val hudTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        textSize = 10f
-    }
+    private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    /** Tryb nocny: odwraca i tonuje kafelki w elegancki, ciemny grafit / chłodny błękit. */
-    private val nightColorFilter by lazy {
-        val matrix = ColorMatrix(
-            floatArrayOf(
-                -0.72f,  0f,     0f,     0f, 205f,
-                 0f,    -0.72f,  0f,     0f, 205f,
-                 0f,     0f,    -0.68f,  0f, 220f,
-                 0f,     0f,     0f,     1f, 0f
-            )
-        )
-        ColorMatrixColorFilter(matrix)
-    }
+    private val dashboard = AutoDashboardPainter(carContext)
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
         surface = surfaceContainer.surface
@@ -241,8 +214,7 @@ class AutoMapSurfaceRenderer(
         }
     }
 
-    private fun snapLat(): Double {
-        val snap = bridge.snapshot.value
+    private fun snapLat(snap: AutoCarSnapshot = bridge.snapshot.value): Double {
         return snap.live.currentLatitude
             ?: snap.recentPoints.lastOrNull()?.latitude
             ?: snap.navTarget?.latitude
@@ -250,8 +222,7 @@ class AutoMapSurfaceRenderer(
             ?: 52.2297
     }
 
-    private fun snapLon(): Double {
-        val snap = bridge.snapshot.value
+    private fun snapLon(snap: AutoCarSnapshot = bridge.snapshot.value): Double {
         return snap.live.currentLongitude
             ?: snap.recentPoints.lastOrNull()?.longitude
             ?: snap.navTarget?.longitude
@@ -260,185 +231,237 @@ class AutoMapSurfaceRenderer(
     }
 
     private fun drawMap(canvas: Canvas) {
-        val snap = bridge.snapshot.value
-        val dark = carContext.isDarkMode
-        val scale = (densityDpi / 160f).coerceIn(0.85f, 2.5f)
+        render(
+            canvas = canvas,
+            snap = bridge.snapshot.value,
+            width = width,
+            height = height,
+            scale = (densityDpi / 160f).coerceIn(0.85f, 2.5f),
+            visible = visibleArea?.takeIf { !it.isEmpty } ?: Rect(0, 0, width, height),
+            dark = carContext.isDarkMode
+        )
+    }
 
-        val bgColor = if (dark) Graphite950.toArgb() else Paper.toArgb()
-        val hudBg = if (dark) Graphite900.copy(alpha = 0.86f).toArgb() else ComposeColor.White.copy(alpha = 0.9f).toArgb()
-        val hudText = if (dark) Paper.toArgb() else Graphite900.toArgb()
-        val mutedText = if (dark) Stone400.toArgb() else Stone500.toArgb()
+    /** Cała klatka: mapa, trasa, znaczniki i pulpit. Osobno od powierzchni auta, żeby dało się ją obejrzeć w teście. */
+    internal fun render(
+        canvas: Canvas,
+        snap: AutoCarSnapshot,
+        width: Int,
+        height: Int,
+        scale: Float,
+        visible: Rect,
+        dark: Boolean
+    ) {
+        canvas.drawColor(MapColors.placeholder.toArgb())
 
-        bgPaint.color = bgColor
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        // Środek widocznej części mapy (nie pod kartą prowadzenia), nieco wyżej, bo na dole jest pulpit
+        val centerPxX = visible.exactCenterX().toDouble()
+        val centerPxY = visible.top + visible.height() * (if (isPanning) 0.5 else 0.46)
 
-        val safeRect = visibleArea ?: Rect(0, 0, width, height)
-        val centerPxX = width / 2.0
-        val centerPxY = height / 2.0
-
-        val driverLat = snapLat()
-        val driverLon = snapLon()
-
-        val mapCenterLat = driverLat + panLatOffset
-        val mapCenterLon = driverLon + panLonOffset
+        val driverLat = snapLat(snap)
+        val driverLon = snapLon(snap)
 
         val intZoom = floor(zoomLevel.toDouble()).toInt().coerceIn(10, 18)
         val scaleFactor = 2.0.pow(zoomLevel.toDouble() - intZoom).toFloat()
+        val centerWorldX = lonToWorldPixelX(driverLon + panLonOffset, intZoom.toDouble())
+        val centerWorldY = latToWorldPixelY(driverLat + panLatOffset, intZoom.toDouble())
 
-        val centerWorldX = lonToWorldPixelX(mapCenterLon, intZoom.toDouble())
-        val centerWorldY = latToWorldPixelY(mapCenterLat, intZoom.toDouble())
-
-        // 1. Rysowanie prawdziwych kafelków mapy (OpenStreetMap / MapTiler)
-        val minTileX = floor((centerWorldX - (centerPxX / scaleFactor)) / 256.0).toInt()
-        val maxTileX = floor((centerWorldX + (centerPxX / scaleFactor)) / 256.0).toInt()
-        val minTileY = floor((centerWorldY - (centerPxY / scaleFactor)) / 256.0).toInt()
-        val maxTileY = floor((centerWorldY + (centerPxY / scaleFactor)) / 256.0).toInt()
-
-        val maxTileIndex = (1 shl intZoom) - 1
-
+        // 1. Kafelki mapy
+        val minTileX = floor((centerWorldX - centerPxX / scaleFactor) / 256.0).toInt()
+        val maxTileX = floor((centerWorldX + (width - centerPxX) / scaleFactor) / 256.0).toInt()
+        val minTileY = floor((centerWorldY - centerPxY / scaleFactor) / 256.0).toInt()
+        val maxTileY = floor((centerWorldY + (height - centerPxY) / scaleFactor) / 256.0).toInt()
+        val tileCount = 1 shl intZoom
         for (tileX in minTileX..maxTileX) {
-            val normTileX = ((tileX % (maxTileIndex + 1)) + (maxTileIndex + 1)) % (maxTileIndex + 1)
             for (tileY in minTileY..maxTileY) {
-                if (tileY in 0..maxTileIndex) {
-                    val tileLeft = ((tileX * 256.0 - centerWorldX) * scaleFactor + centerPxX).toFloat()
-                    val tileTop = ((tileY * 256.0 - centerWorldY) * scaleFactor + centerPxY).toFloat()
-                    val tileSize = 256f * scaleFactor
-                    val destRect = RectF(tileLeft, tileTop, tileLeft + tileSize, tileTop + tileSize)
-
-                    val tileUrl = MapProvider.tileUrl(
-                        style = MapProvider.Style.STREETS,
-                        zoom = intZoom,
-                        x = normTileX,
-                        y = tileY
-                    )
-
-                    val cachedBitmap = tileCache.get(tileUrl)
-                    if (cachedBitmap != null && !cachedBitmap.isRecycled) {
-                        tilePaint.colorFilter = if (dark) nightColorFilter else null
-                        canvas.drawBitmap(cachedBitmap, null, destRect, tilePaint)
-                    } else {
-                        requestTile(tileUrl)
-                    }
+                if (tileY !in 0 until tileCount) continue
+                val left = ((tileX * 256.0 - centerWorldX) * scaleFactor + centerPxX).toFloat()
+                val top = ((tileY * 256.0 - centerWorldY) * scaleFactor + centerPxY).toFloat()
+                val size = 256f * scaleFactor
+                val url = MapProvider.tileUrl(MapProvider.Style.STREETS, intZoom, Math.floorMod(tileX, tileCount), tileY)
+                val bitmap = tileCache.get(url)
+                if (bitmap != null && !bitmap.isRecycled) {
+                    canvas.drawBitmap(bitmap, null, RectF(left, top, left + size, top + size), tilePaint)
+                } else {
+                    requestTile(url)
                 }
             }
         }
+        // Mapa zostaje jasna także nocą (odwrócone kafelki były nieczytelne) – tylko ją przygaszamy, żeby nie raziła
+        if (dark) canvas.drawColor(Graphite950.copy(alpha = 0.32f).toArgb())
 
         fun toScreen(lat: Double, lon: Double): Pair<Float, Float> {
-            val wx = lonToWorldPixelX(lon, intZoom.toDouble())
-            val wy = latToWorldPixelY(lat, intZoom.toDouble())
-            val sx = ((wx - centerWorldX) * scaleFactor + centerPxX).toFloat()
-            val sy = ((wy - centerWorldY) * scaleFactor + centerPxY).toFloat()
-            return sx to sy
+            val sx = (lonToWorldPixelX(lon, intZoom.toDouble()) - centerWorldX) * scaleFactor + centerPxX
+            val sy = (latToWorldPixelY(lat, intZoom.toDouble()) - centerWorldY) * scaleFactor + centerPxY
+            return sx.toFloat() to sy.toFloat()
         }
+        fun onScreen(x: Float, y: Float) = x in -60f..(width + 60f) && y in -60f..(height + 60f)
 
-        // 2. Ślad GPS bieżącego dnia (niebieska linia na drogach)
-        val points = snap.recentPoints
-        if (points.size >= 2) {
-            val trackPath = Path()
-            points.forEachIndexed { idx, pt ->
-                val (sx, sy) = toScreen(pt.latitude, pt.longitude)
-                if (idx == 0) trackPath.moveTo(sx, sy) else trackPath.lineTo(sx, sy)
-            }
-            trackPaint.color = MapColors.route.toArgb()
-            trackPaint.strokeWidth = 6f * scale
-            canvas.drawPath(trackPath, trackPaint)
-        }
-
-        // 3. Linia prowadzenia do aktywnego celu (przerywana pomarańczowa)
+        val activeStops = snap.plan.activeGroupId?.let { id ->
+            snap.allStops.filter { it.groupId == id && it.hasPosition }
+        }.orEmpty()
         val target = snap.navTarget
-        if (target != null) {
-            val (dx, dy) = toScreen(driverLat, driverLon)
-            val (tx, ty) = toScreen(target.latitude, target.longitude)
-            guidePaint.color = MapColors.activeTarget.toArgb()
-            guidePaint.strokeWidth = 5f * scale
-            canvas.drawLine(dx, dy, tx, ty, guidePaint)
-
-            fillPaint.color = MapColors.activeTarget.toArgb()
-            canvas.drawCircle(tx, ty, 13f * scale, fillPaint)
-            strokePaint.color = Color.WHITE
-            strokePaint.strokeWidth = 2.5f * scale
-            canvas.drawCircle(tx, ty, 13f * scale, strokePaint)
-        }
-
-        // 4. Punkty trasy na dziś (zielone zaliczone, pomarańczowy aktywny, niebieskie oczekujące)
-        val activeGroupId = snap.plan.activeGroupId
-        if (activeGroupId != null) {
-            val visitedIds = snap.todayVisits.filter { !it.missed }.map { it.stopId }.toSet()
-            val missedIds = snap.todayVisits.filter { it.missed }.map { it.stopId }.toSet()
-            val stops = snap.allStops.filter { it.groupId == activeGroupId && it.hasPosition }
-            stops.forEachIndexed { index, stop ->
-                val (sx, sy) = toScreen(stop.latitude!!, stop.longitude!!)
-                if (sx in -60f..(width + 60f) && sy in -60f..(height + 60f)) {
-                    val isVisited = stop.id in visitedIds
-                    val isMissed = stop.id in missedIds
-                    val isTarget = target?.stopId == stop.id
-                    fillPaint.color = when {
-                        isVisited -> MapColors.routeStopVisited.toArgb()
-                        isMissed -> Red600.toArgb()
-                        isTarget -> MapColors.activeTarget.toArgb()
-                        else -> MapColors.toTarget.toArgb()
-                    }
-                    val radius = (if (isTarget) 16f else 13f) * scale
-                    canvas.drawCircle(sx, sy, radius, fillPaint)
-                    strokePaint.color = Color.WHITE
-                    strokePaint.strokeWidth = 2f * scale
-                    canvas.drawCircle(sx, sy, radius, strokePaint)
-                    textPaint.color = Color.WHITE
-                    textPaint.textSize = 11.5f * scale
-                    val label = when {
-                        isVisited -> "✓"
-                        isMissed -> "✕"
-                        else -> "${index + 1}"
-                    }
-                    canvas.drawText(label, sx, sy + (4f * scale), textPaint)
-                }
-            }
-        }
-
-        // 5. Zaparkowane auto ("P" w fioletowym kółku)
-        snap.parkedCar?.let { parked ->
-            val (px, py) = toScreen(parked.latitude, parked.longitude)
-            if (px in -50f..(width + 50f) && py in -50f..(height + 50f)) {
-                fillPaint.color = Plum600.toArgb()
-                canvas.drawCircle(px, py, 13f * scale, fillPaint)
-                strokePaint.color = Color.WHITE
-                strokePaint.strokeWidth = 2f * scale
-                canvas.drawCircle(px, py, 13f * scale, strokePaint)
-                textPaint.color = Color.WHITE
-                textPaint.textSize = 12f * scale
-                canvas.drawText("P", px, py + 4.5f * scale, textPaint)
-            }
-        }
-
-        // 6. Fotoradary i zagrożenia w pobliżu
-        snap.allHazards.forEach { hazard ->
-            val (hx, hy) = toScreen(hazard.latitude, hazard.longitude)
-            if (hx in -40f..(width + 40f) && hy in -40f..(height + 40f)) {
-                fillPaint.color = HazardColors.forType(hazard.type).toArgb()
-                canvas.drawCircle(hx, hy, 12f * scale, fillPaint)
-                strokePaint.color = Color.WHITE
-                strokePaint.strokeWidth = 2f * scale
-                canvas.drawCircle(hx, hy, 12f * scale, strokePaint)
-                textPaint.color = Color.WHITE
-                textPaint.textSize = 10f * scale
-                canvas.drawText(
-                    if (hazard.isSpeedCamera) (hazard.speedLimit ?: 50).toString() else hazard.mapGlyph,
-                    hx, hy + 3.5f * scale, textPaint
-                )
-            }
-        }
-
-        // 7. Pozycja kierowcy (dynamiczna strzałka obrócona w stronę kierunku jazdy)
         val (ux, uy) = toScreen(driverLat, driverLon)
-        drawDriverArrow(canvas, ux, uy, snap.live.currentBearing, scale)
 
-        // 8. Podpis źródła mapy
-        attributionPaint.color = if (dark) Paper300.copy(alpha = 0.55f).toArgb() else Stone600.copy(alpha = 0.55f).toArgb()
+        // 2. Zaplanowana kolejność punktów (przerywana linia, jak na telefonie)
+        if (activeStops.size >= 2) {
+            val planned = Path()
+            activeStops.forEachIndexed { i, stop ->
+                val (x, y) = toScreen(stop.latitude!!, stop.longitude!!)
+                if (i == 0) planned.moveTo(x, y) else planned.lineTo(x, y)
+            }
+            dashed(MapColors.planned.copy(alpha = 0.6f).toArgb(), 3.5f, 9f, 8f, scale)
+            canvas.drawPath(planned, guidePaint)
+        }
+
+        // 3. Ślad GPS dnia z białym obrysem
+        if (snap.recentPoints.size >= 2) {
+            val track = Path()
+            snap.recentPoints.forEachIndexed { i, pt ->
+                val (x, y) = toScreen(pt.latitude, pt.longitude)
+                if (i == 0) track.moveTo(x, y) else track.lineTo(x, y)
+            }
+            trackPaint.color = Color.WHITE
+            trackPaint.strokeWidth = 9f * scale
+            canvas.drawPath(track, trackPaint)
+            trackPaint.color = MapColors.route.toArgb()
+            trackPaint.strokeWidth = 5.5f * scale
+            canvas.drawPath(track, trackPaint)
+        }
+
+        // 4. Kierunek do celu
+        if (target != null) {
+            val (tx, ty) = toScreen(target.latitude, target.longitude)
+            dashed(MapColors.toTarget.toArgb(), 4.5f, 12f, 8f, scale)
+            canvas.drawLine(ux, uy, tx, ty, guidePaint)
+        }
+
+        // 5. Fotoradary i ostrzeżenia
+        snap.allHazards.forEach { hazard ->
+            val (x, y) = toScreen(hazard.latitude, hazard.longitude)
+            if (!onScreen(x, y)) return@forEach
+            val color = HazardColors.forType(hazard.type).toArgb()
+            if (hazard.isSpeedCamera) {
+                disc(canvas, x, y, 14f, Color.WHITE, scale)
+                strokePaint.color = color
+                strokePaint.strokeWidth = 3.5f * scale
+                canvas.drawCircle(x, y, 12f * scale, strokePaint)
+                number(canvas, (hazard.speedLimit ?: 50).toString(), x, y, 12f, Graphite900.toArgb(), scale)
+            } else {
+                disc(canvas, x, y, 14f, color, scale)
+                fillPaint.color = Color.WHITE
+                AutoDesign.drawIcon(canvas, AutoDashboardPainter.hazardIcon(hazard.type), x, y, 17f * scale, fillPaint)
+            }
+        }
+
+        // 6. Zaparkowane auto
+        snap.parkedCar?.let { parked ->
+            val (x, y) = toScreen(parked.latitude, parked.longitude)
+            if (onScreen(x, y)) {
+                disc(canvas, x, y, 14f, Plum600.toArgb(), scale)
+                number(canvas, "P", x, y, 16f, Color.WHITE, scale)
+            }
+        }
+
+        // 7. Punkty trasy: numer, ✓ zaliczony, ✕ nie było; cel na wierzchu
+        val visitByStop = snap.todayVisits.associateBy { it.stopId }
+        activeStops.withIndex().sortedBy { it.value.id == target?.stopId }.forEach { (index, stop) ->
+            val (x, y) = toScreen(stop.latitude!!, stop.longitude!!)
+            if (!onScreen(x, y)) return@forEach
+            val visit = visitByStop[stop.id]
+            val isTarget = stop.id == target?.stopId
+            if (isTarget) {
+                fillPaint.color = MapColors.activeTarget.copy(alpha = 0.25f).toArgb()
+                canvas.drawCircle(x, y, 26f * scale, fillPaint)
+            }
+            val color = when {
+                visit?.missed == true -> Red600
+                visit != null -> MapColors.routeStopVisited
+                isTarget -> MapColors.activeTarget
+                else -> MapColors.place
+            }
+            disc(canvas, x, y, if (isTarget) 17f else 13f, color.toArgb(), scale)
+            if (visit != null) {
+                fillPaint.color = Color.WHITE
+                val icon = if (visit.missed) Icons.Default.Close else Icons.Default.Check
+                AutoDesign.drawIcon(canvas, icon, x, y, 18f * scale, fillPaint)
+            } else {
+                number(canvas, "${index + 1}", x, y, if (isTarget) 18f else 14f, Color.WHITE, scale)
+            }
+        }
+        if (target != null && target.stopId == null) {
+            val (x, y) = toScreen(target.latitude, target.longitude)
+            disc(canvas, x, y, 17f, MapColors.activeTarget.toArgb(), scale)
+            fillPaint.color = Color.WHITE
+            AutoDesign.drawIcon(canvas, Icons.Default.Flag, x, y, 20f * scale, fillPaint)
+        }
+
+        // 8. Początek (S) i koniec (K) trasy
+        endpoint(canvas, snap.plan.start, "S", MapColors.start.toArgb(), scale, ::toScreen)
+        endpoint(canvas, snap.plan.end, "K", MapColors.end.toArgb(), scale, ::toScreen)
+
+        // 9. Pozycja kierowcy
+        drawDriver(canvas, ux, uy, snap, scale)
+
+        // 10. Podpis źródła mapy (wymagany przez licencję) i pulpit
+        drawAttribution(canvas, visible, scale)
+        dashboard.draw(canvas, RectF(visible), snap, scale, dark)
+    }
+
+    private fun dashed(color: Int, widthDp: Float, on: Float, off: Float, scale: Float) {
+        guidePaint.color = color
+        guidePaint.strokeWidth = widthDp * scale
+        guidePaint.pathEffect = DashPathEffect(floatArrayOf(on * scale, off * scale), 0f)
+    }
+
+    /** Kółko z białą obwódką i lekkim cieniem. */
+    private fun disc(canvas: Canvas, x: Float, y: Float, radiusDp: Float, color: Int, scale: Float) {
+        fillPaint.color = Graphite950.copy(alpha = 0.22f).toArgb()
+        canvas.drawCircle(x, y + 1.5f * scale, (radiusDp + 2.5f) * scale, fillPaint)
+        fillPaint.color = Color.WHITE
+        canvas.drawCircle(x, y, (radiusDp + 2f) * scale, fillPaint)
+        fillPaint.color = color
+        canvas.drawCircle(x, y, radiusDp * scale, fillPaint)
+    }
+
+    private fun number(canvas: Canvas, value: String, x: Float, y: Float, sizeDp: Float, color: Int, scale: Float) {
+        textPaint.typeface = AutoDesign.numbers(carContext)
+        textPaint.color = color
+        textPaint.textSize = (if (value.length > 2) sizeDp * 0.8f else sizeDp) * scale
+        canvas.drawText(value, x, y - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+    }
+
+    private fun endpoint(
+        canvas: Canvas,
+        point: RouteEndpoint?,
+        label: String,
+        color: Int,
+        scale: Float,
+        toScreen: (Double, Double) -> Pair<Float, Float>
+    ) {
+        if (point == null) return
+        val (x, y) = toScreen(point.latitude, point.longitude)
+        val half = 12f * scale
+        fillPaint.color = Color.WHITE
+        canvas.drawRoundRect(x - half - 2 * scale, y - half - 2 * scale, x + half + 2 * scale, y + half + 2 * scale, 7 * scale, 7 * scale, fillPaint)
+        fillPaint.color = color
+        canvas.drawRoundRect(x - half, y - half, x + half, y + half, 5 * scale, 5 * scale, fillPaint)
+        number(canvas, label, x, y, 15f, Color.WHITE, scale)
+    }
+
+    private fun drawAttribution(canvas: Canvas, visible: Rect, scale: Float) {
+        val label = MapProvider.attribution(MapProvider.Style.STREETS)
+        attributionPaint.typeface = AutoDesign.text(carContext)
         attributionPaint.textSize = 9f * scale
-        canvas.drawText("© OpenStreetMap", safeRect.left + 12f * scale, safeRect.bottom - 4f * scale, attributionPaint)
-
-        // 9. Licznik prędkości, status śledzenia i alert radarowy
-        drawHud(canvas, safeRect, snap, scale, hudBg, hudText, mutedText)
+        attributionPaint.color = Stone600.toArgb()
+        val x = visible.left + 14f * scale
+        val y = visible.top + 20f * scale
+        fillPaint.color = ComposeColor.White.copy(alpha = 0.78f).toArgb()
+        canvas.drawRoundRect(
+            x - 5 * scale, y - 11 * scale, x + attributionPaint.measureText(label) + 5 * scale, y + 5 * scale,
+            4 * scale, 4 * scale, fillPaint
+        )
+        canvas.drawText(label, x, y, attributionPaint)
     }
 
     private fun requestTile(tileUrl: String) {
@@ -468,120 +491,17 @@ class AutoMapSurfaceRenderer(
         }
     }
 
-    private fun drawDriverArrow(canvas: Canvas, cx: Float, cy: Float, bearing: Float, scale: Float) {
-        fillPaint.color = MapColors.activeTarget.copy(alpha = 0.22f).toArgb()
-        canvas.drawCircle(cx, cy, 22f * scale, fillPaint)
-
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(bearing)
-        val r = 14f * scale
-        val arrow = Path().apply {
-            moveTo(0f, -r)
-            lineTo(r * 0.72f, r * 0.85f)
-            lineTo(0f, r * 0.42f)
-            lineTo(-r * 0.72f, r * 0.85f)
-            close()
-        }
-        fillPaint.color = MapColors.activeTarget.toArgb()
-        canvas.drawPath(arrow, fillPaint)
-        strokePaint.color = Color.WHITE
-        strokePaint.strokeWidth = 2f * scale
-        canvas.drawPath(arrow, strokePaint)
-        canvas.restore()
-    }
-
-    private fun drawHud(
-        canvas: Canvas,
-        safeRect: Rect,
-        snap: AutoCarSnapshot,
-        scale: Float,
-        hudBg: Int,
-        hudText: Int,
-        mutedText: Int
-    ) {
-        val pad = 12f * scale
-        val boxW = 92f * scale
-        val boxH = 54f * scale
-
-        // Prędkość w lewym dolnym rogu
-        val speedRect = RectF(
-            safeRect.left + pad,
-            safeRect.bottom - pad - boxH,
-            safeRect.left + pad + boxW,
-            safeRect.bottom - pad
-        )
-        fillPaint.color = hudBg
-        canvas.drawRoundRect(speedRect, 14f * scale, 14f * scale, fillPaint)
-
-        hudTextPaint.color = hudText
-        hudTextPaint.textAlign = Paint.Align.CENTER
-        hudTextPaint.textSize = 22f * scale
-        val speedStr = snap.live.currentSpeedKmh.roundToInt().toString()
-        canvas.drawText(speedStr, speedRect.centerX(), speedRect.top + 28f * scale, hudTextPaint)
-
-        hudTextPaint.color = mutedText
-        hudTextPaint.textSize = 11f * scale
-        canvas.drawText("km/h", speedRect.centerX(), speedRect.bottom - 10f * scale, hudTextPaint)
-
-        // Dystans i status śledzenia w prawym dolnym rogu
-        val statusW = 148f * scale
-        val statusRect = RectF(
-            safeRect.right - pad - statusW,
-            safeRect.bottom - pad - boxH,
-            safeRect.right - pad,
-            safeRect.bottom - pad
-        )
-        fillPaint.color = hudBg
-        canvas.drawRoundRect(statusRect, 14f * scale, 14f * scale, fillPaint)
-
-        val statusColor = when {
-            snap.live.isTrackingActive && !snap.live.isPaused -> MapColors.live.toArgb()
-            snap.live.isTrackingActive && snap.live.isPaused -> Amber300.toArgb()
-            else -> mutedText
-        }
-        val statusText = when {
-            snap.live.isTrackingActive && !snap.live.isPaused -> "ŚLEDZENIE"
-            snap.live.isTrackingActive && snap.live.isPaused -> "PAUZA"
-            else -> "ZATRZYMANE"
-        }
-        hudTextPaint.color = statusColor
-        hudTextPaint.textSize = 10.5f * scale
-        canvas.drawText(statusText, statusRect.centerX(), statusRect.top + 19f * scale, hudTextPaint)
-
-        val distKm = snap.live.totalDistanceMeters / 1000.0
-        hudTextPaint.color = hudText
-        hudTextPaint.textSize = 17f * scale
-        canvas.drawText(
-            String.format(Locale.getDefault(), "%.1f km", distKm),
-            statusRect.centerX(),
-            statusRect.bottom - 11f * scale,
-            hudTextPaint
-        )
-
-        // Ostrzeżenie o fotoradarze na środku ekranu
-        val alert = snap.activeCameraAlert
-        if (alert != null) {
-            val bannerW = (safeRect.width() - boxW - statusW - pad * 4).coerceAtLeast(180f * scale)
-            if (bannerW >= 160f * scale) {
-                val bx = safeRect.left + pad + boxW + pad
-                val alertRect = RectF(bx, safeRect.bottom - pad - boxH, bx + bannerW, safeRect.bottom - pad)
-                fillPaint.color = when (alert.alertLevel) {
-                    AlertLevel.CRITICAL -> Red600.toArgb()
-                    AlertLevel.WARNING -> Signal600.toArgb()
-                    AlertLevel.INFO -> Graphite800.toArgb()
-                }
-                canvas.drawRoundRect(alertRect, 14f * scale, 14f * scale, fillPaint)
-                hudTextPaint.color = Color.WHITE
-                hudTextPaint.textSize = 13f * scale
-                canvas.drawText(
-                    (if (alert.hazard.isSpeedCamera) "RADAR ${alert.speedLimit} km/h" else alert.hazard.shortLabel) +
-                        " · ${alert.distanceMeters.roundToInt()} m",
-                    alertRect.centerX(),
-                    alertRect.centerY() + 5f * scale,
-                    hudTextPaint
-                )
-            }
+    /** Niebieska pozycja jak na telefonie; w ruchu strzałka w stronę jazdy. */
+    private fun drawDriver(canvas: Canvas, x: Float, y: Float, snap: AutoCarSnapshot, scale: Float) {
+        val color = (if (snap.live.isTrackingActive) MapColors.location else MapColors.idleLocation)
+        fillPaint.color = color.copy(alpha = 0.2f).toArgb()
+        canvas.drawCircle(x, y, 28f * scale, fillPaint)
+        disc(canvas, x, y, 15f, color.toArgb(), scale)
+        fillPaint.color = Color.WHITE
+        if (snap.live.currentBearing != 0f) {
+            AutoDesign.drawIcon(canvas, Icons.Default.Navigation, x, y, 21f * scale, fillPaint, snap.live.currentBearing)
+        } else {
+            canvas.drawCircle(x, y, 5f * scale, fillPaint)
         }
     }
 

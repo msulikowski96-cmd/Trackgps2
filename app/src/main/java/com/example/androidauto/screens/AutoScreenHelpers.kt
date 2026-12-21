@@ -4,8 +4,6 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
-import androidx.car.app.model.CarIcon
-import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.androidauto.AutoCarDataBridge
@@ -45,9 +43,6 @@ fun Screen.safeListLimit(defaultMin: Int = 6): Int {
         defaultMin
     }
 }
-
-fun carIcon(context: CarContext, drawableRes: Int): CarIcon =
-    CarIcon.Builder(IconCompat.createWithResource(context, drawableRes)).build()
 
 fun formatCarDistance(meters: Double): String = when {
     meters < 1000.0 -> "${meters.roundToInt()} m"

@@ -11,16 +11,16 @@ import androidx.car.app.ScreenManager
 import androidx.car.app.Session
 import androidx.car.app.model.Action
 import androidx.car.app.model.Alert
-import androidx.car.app.model.CarIcon
 import androidx.car.app.model.CarText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.example.R
 import com.example.androidauto.screens.AutoNavigationHomeScreen
 import com.example.androidauto.screens.AutoPermissionsScreen
 import com.example.data.safety.AlertLevel
+import com.example.ui.theme.HazardColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -126,7 +126,12 @@ class AutoCarSession : Session() {
                 val title = "Uwaga: " + alert.headline("${alert.distanceMeters.roundToInt()} m")
                 val carAlert = Alert.Builder(id, CarText.create(title), 8_000L)
                     .setSubtitle(CarText.create(alert.hazard.description))
-                    .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_radar)).build())
+                    .setIcon(
+                        AutoDesign.badge(
+                            if (alert.hazard.isSpeedCamera) Icons.Default.CameraAlt else AutoDashboardPainter.hazardIcon(alert.hazard.type),
+                            background = HazardColors.forType(alert.hazard.type)
+                        )
+                    )
                     .addAction(
                         Action.Builder()
                             .setTitle("OK")

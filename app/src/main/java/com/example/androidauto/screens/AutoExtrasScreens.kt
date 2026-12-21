@@ -11,7 +11,26 @@ import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.LocationOff
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Speed
 import com.example.androidauto.AutoCarDataBridge
+import com.example.androidauto.AutoDesign
+import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Green600
+import com.example.ui.theme.Red600
+import com.example.ui.theme.Signal600
 import com.example.androidauto.AutoNavTarget
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.PlaceEntity
@@ -24,68 +43,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
-
-/**
- * Menu pozostałych funkcji aplikacji w Android Auto: Garaż, Grupa/SOS, Historia dni i Ranking kierowców.
- */
-class AutoExtrasMenuScreen(
-    carContext: CarContext,
-    private val bridge: AutoCarDataBridge
-) : Screen(carContext) {
-
-    init {
-        bindBridgeLifecycle(bridge)
-    }
-
-    override fun onGetTemplate(): Template {
-        val snap = bridge.snapshot.value
-        val vehicleText = snap.defaultVehicle?.let { "${it.name} (${it.licensePlate})" } ?: "Brak pojazdu"
-        val groupText = snap.groupSnapshot?.let {
-            "${it.info.name} · ${it.members.size} os." + if (snap.groupSosActive) " · SOS!" else ""
-        } ?: "Połącz się z grupą w telefonie"
-
-        val list = ItemList.Builder()
-            .addItem(
-                Row.Builder()
-                    .setTitle("Garaż i Spalanie")
-                    .addText(vehicleText)
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoGarageScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Grupa i Alarm SOS")
-                    .addText(groupText)
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoGroupScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Historia dni")
-                    .addText("Zapisane dni: ${snap.allSessions.size}")
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoHistoryScreen(carContext, bridge)) }
-                    .build()
-            )
-            .addItem(
-                Row.Builder()
-                    .setTitle("Oceny kierowców")
-                    .addText(if (snap.driverLoggedIn) "Ranking społeczności (${snap.driverRanking.size})" else "Zaloguj się w aplikacji na telefonie")
-                    .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(AutoDriversScreen(carContext, bridge)) }
-                    .build()
-            )
-            .build()
-
-        return ListTemplate.Builder()
-            .setSingleList(list)
-            .setTitle("Więcej funkcji")
-            .setHeaderAction(backAction())
-            .build()
-    }
-}
 
 /** Garaż i dane aktywnego auta: przebieg, spalanie, przegląd i olej. */
 class AutoGarageScreen(
@@ -107,6 +64,7 @@ class AutoGarageScreen(
             pane.addRow(
                 Row.Builder()
                     .setTitle("Brak pojazdu w garażu")
+                    .setImage(AutoDesign.badge(Icons.Default.DirectionsCar))
                     .addText("Dodaj pojazd w aplikacji na telefonie.")
                     .build()
             )
@@ -114,6 +72,7 @@ class AutoGarageScreen(
             pane.addRow(
                 Row.Builder()
                     .setTitle("${vehicle.name} · ${vehicle.licensePlate}")
+                    .setImage(AutoDesign.badge(Icons.Default.DirectionsCar))
                     .addText("Przebieg: ${vehicle.odometerKm.roundToInt()} km · Paliwo: ${vehicle.fuelType}")
                     .build()
             )
@@ -130,6 +89,7 @@ class AutoGarageScreen(
             pane.addRow(
                 Row.Builder()
                     .setTitle("Spalanie i koszty")
+                    .setImage(AutoDesign.badge(Icons.Default.LocalGasStation))
                     .addText(fuelText)
                     .build()
             )
@@ -146,6 +106,7 @@ class AutoGarageScreen(
             pane.addRow(
                 Row.Builder()
                     .setTitle("Serwis i przeglądy")
+                    .setImage(AutoDesign.badge(Icons.Default.Build))
                     .addText(reminders)
                     .build()
             )
@@ -166,7 +127,7 @@ class AutoGarageScreen(
         }
 
         return PaneTemplate.Builder(pane.build())
-            .setTitle("Garaż i Auto")
+            .setTitle("Garaż")
             .setHeaderAction(backAction())
             .build()
     }
@@ -192,6 +153,7 @@ class AutoGroupScreen(
             list.addItem(
                 Row.Builder()
                     .setTitle("Nie należysz do żadnej grupy")
+                    .setImage(AutoDesign.badge(Icons.Default.Groups))
                     .addText("Utwórz grupę lub wpisz 6-znakowy kod w aplikacji na telefonie.")
                     .build()
             )
@@ -204,8 +166,14 @@ class AutoGroupScreen(
 
         list.addItem(
             Row.Builder()
-                .setTitle(if (snap.groupSharingEnabled) "Udostępnianie pozycji: WŁĄCZONE" else "Udostępnianie pozycji: WYŁĄCZONE")
-                .addText("Grupa: ${group.info.name} (kod ${group.info.joinCode}) · dotknij, aby przełączyć")
+                .setTitle(if (snap.groupSharingEnabled) "Udostępniasz pozycję" else "Pozycja ukryta")
+                .setImage(
+                    AutoDesign.badge(
+                        if (snap.groupSharingEnabled) Icons.Default.LocationOn else Icons.Default.LocationOff,
+                        background = if (snap.groupSharingEnabled) Green600 else Graphite750
+                    )
+                )
+                .addText("Kod grupy ${group.info.joinCode} · dotknij, aby przełączyć")
                 .setOnClickListener { bridge.toggleGroupSharing() }
                 .build()
         )
@@ -219,6 +187,7 @@ class AutoGroupScreen(
             }
             val rowBuilder = Row.Builder()
                 .setTitle(if (m.isMe) "${m.name} (Ty)" else m.name)
+                .setImage(AutoDesign.badge(Icons.Default.Person, background = if (m.sos) Red600 else Graphite750))
                 .addText(desc)
             if (m.hasLocation && !m.isMe) {
                 rowBuilder.setOnClickListener {
@@ -245,7 +214,7 @@ class AutoGroupScreen(
             )
             .addAction(
                 Action.Builder()
-                    .setIcon(carIcon(carContext, com.example.R.drawable.ic_car_recenter))
+                    .setIcon(AutoDesign.actionIcon(Icons.Default.Refresh))
                     .setOnClickListener { bridge.refreshGroupNow() }
                     .build()
             )
@@ -279,6 +248,7 @@ class AutoHistoryScreen(
             list.addItem(
                 Row.Builder()
                     .setTitle("Brak zapisanych dni")
+                    .setImage(AutoDesign.badge(Icons.Default.History))
                     .addText("Rozpocznij pierwszy dzień, aby zapisać historię tras.")
                     .build()
             )
@@ -289,6 +259,7 @@ class AutoHistoryScreen(
                 list.addItem(
                     Row.Builder()
                         .setTitle(session.formattedDate)
+                        .setImage(AutoDesign.badge(Icons.Default.CalendarMonth))
                         .addText(
                             String.format(
                                 Locale.getDefault(),
@@ -355,18 +326,21 @@ class AutoDayDetailScreen(
             pane.addRow(
                 Row.Builder()
                     .setTitle(session.formattedDate)
+                        .setImage(AutoDesign.badge(Icons.Default.CalendarMonth))
                     .addText(String.format(Locale.getDefault(), "Dystans GPS: %.2f km%s", distKm, odoText))
                     .build()
             )
             pane.addRow(
                 Row.Builder()
                     .setTitle("Aktywność")
+                    .setImage(AutoDesign.badge(Icons.Default.Route))
                     .addText("Przejazdy: ${trips.size} · Odwiedzone miejsca: ${places.size}")
                     .build()
             )
             pane.addRow(
                 Row.Builder()
                     .setTitle("Styl jazdy")
+                    .setImage(AutoDesign.badge(Icons.Default.Speed))
                     .addText(
                         score?.let { "${it.score}/100 (${it.label}) · Maks. ${it.maxSpeedKmh.roundToInt()} km/h" }
                             ?: "Brak oceny (za krótka trasa)"
@@ -421,6 +395,7 @@ class AutoDriversScreen(
             list.addItem(
                 Row.Builder()
                     .setTitle("Wymagane logowanie na telefonie")
+                    .setImage(AutoDesign.badge(Icons.Default.EmojiEvents))
                     .addText("Zaloguj się w zakładce Kierowcy w aplikacji na telefonie.")
                     .build()
             )
@@ -428,6 +403,7 @@ class AutoDriversScreen(
             list.addItem(
                 Row.Builder()
                     .setTitle("Brak wpisów w rankingu")
+                    .setImage(AutoDesign.badge(Icons.Default.EmojiEvents))
                     .addText("Kliknij Odśwież, aby pobrać listę kierowców.")
                     .build()
             )
@@ -435,7 +411,8 @@ class AutoDriversScreen(
             snap.driverRanking.take(limit).forEachIndexed { idx, entry ->
                 list.addItem(
                     Row.Builder()
-                        .setTitle("${idx + 1}. ${entry.plate}")
+                        .setTitle(entry.plate)
+                        .setImage(AutoDesign.stopBadge(carContext, if (idx < 3) Signal600 else Graphite750, number = idx + 1))
                         .addText(
                             String.format(
                                 Locale.getDefault(),
