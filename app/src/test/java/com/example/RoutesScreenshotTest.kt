@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.LiveTrackingState
@@ -32,6 +33,11 @@ class RoutesScreenshotTest {
 
   @get:Rule val composeTestRule = createComposeRule()
   private val app: Application = ApplicationProvider.getApplicationContext()
+
+  /** Każdy test ma własną bazę – singleton z poprzedniego testu wskazuje na nieistniejący już plik. */
+  @org.junit.Before fun freshDatabase() {
+    com.example.data.db.AppDatabase::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }.set(null, null)
+  }
 
   private fun shot(name: String, dark: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
     composeTestRule.setContent {
@@ -92,35 +98,47 @@ class RoutesScreenshotTest {
     org.junit.Assert.assertTrue("warunek nie został spełniony", condition())
   }
 
-  /** Trasa wybrana w menu Trasy pokazuje na ekranie głównym kartę prowadzenia, a „Zakończ” ją chowa. */
-  @Test fun home_route_guidance() {
+  private fun live() = LiveTrackingState(isTrackingActive = true, currentSessionId = 1, currentLatitude = 50.06, currentLongitude = 19.93,
+    trackingDurationMillis = 3_600_000L, totalDistanceMeters = 23400.0, lastUpdateMillis = 1L)
+
+  /** Sama trasa z zakładki Trasy: karta „Trasa na dziś” i punkty na mapie, bez karty prowadzenia. */
+  @Test fun home_active_route_only() {
     seed()
     val vm = RoutesViewModel(app)
-    val groupId = RoutePlanStore.current(app).activeGroupId!!
-    waitUntil { vm.guidance.value.allStops.size == 7 }
-    vm.guidanceClose()
-    waitUntil { !vm.guidance.value.isNavigating }
-    org.junit.Assert.assertEquals(groupId, RoutePlanStore.current(app).activeGroupId)
-    vm.selectForToday(groupId)
-    waitUntil { vm.guidance.value.isNavigating }
-    vm.guidanceSelect(2)
-    waitUntil { vm.guidance.value.currentStopIndex == 2 }
-    vm.guidancePrevious()
-    waitUntil { vm.guidance.value.currentStopIndex == 1 }
-    val live = LiveTrackingState(isTrackingActive = true, currentSessionId = 1, currentLatitude = 50.06, currentLongitude = 19.93,
-      trackingDurationMillis = 3_600_000L, totalDistanceMeters = 23400.0, lastUpdateMillis = 1L)
-    val visit = com.example.data.model.StopVisitEntity(stopId = vm.guidance.value.allStops[0].id, groupId = groupId, sessionId = 1,
-      timestamp = 1788768300000L, latitude = 50.06, longitude = 19.93, distanceMeters = 5.0)
-    val guidance = com.example.ui.viewmodel.RouteGuidance.build(
-      vm.stops.value.filter { it.groupId == groupId }, listOf(visit), null, live.currentLatitude, live.currentLongitude)
-    shot("home_route_guidance", dark = true) {
+    waitUntil { vm.activeRoutePlaces.value.size == 7 && vm.today.value != null }
+    shot("home_active_route_only", dark = true) {
       HomeScreen(
-        liveState = live, recentPoints = emptyList(),
-        onStartClick = {}, onStopClick = {}, onSimulateClick = {},
-        navigationState = guidance, isRouteGuidance = true,
-        routeToday = vm.today.value?.copy(visited = 1), routeChoices = vm.choices.value, activeRouteId = groupId
+        liveState = live(), recentPoints = emptyList(), onStartClick = {}, onStopClick = {}, onSimulateClick = {},
+        routePlaces = vm.activeRoutePlaces.value,
+        routeToday = vm.today.value?.copy(isTracking = true, visited = 1), routeChoices = vm.choices.value,
+        activeRouteId = RoutePlanStore.current(app).activeGroupId
       )
     }
+    composeTestRule.onNodeWithTag("route_today_card").assertExists()
+    composeTestRule.onNodeWithTag("point_by_point_navigation_card").assertDoesNotExist()
+  }
+
+  /** Wklejone adresy: karta prowadzi tylko po nich, a trasa z zakładki zostaje aktywna obok. */
+  @Test fun home_pasted_guidance() {
+    seed()
+    val vm = RoutesViewModel(app)
+    waitUntil { vm.activeRoutePlaces.value.size == 7 && vm.today.value != null }
+    val stops = List(3) { i ->
+      com.example.data.model.PlaceEntity(id = 100L + i, sessionId = 9, latitude = 50.063 + i * 0.003, longitude = 19.934, arrivalTimestamp = 0L,
+        departureTimestamp = 0L, durationMinutes = 0, placeName = "Wklejony ${i + 1}", addressDetails = "ul. Krótka ${i + 1}, Kraków")
+    }
+    shot("home_pasted_guidance", dark = true) {
+      HomeScreen(
+        liveState = live(), recentPoints = emptyList(), onStartClick = {}, onStopClick = {}, onSimulateClick = {},
+        navigationState = com.example.ui.viewmodel.NavigationGuidanceState(isNavigating = true, totalStops = 3, currentTargetPlace = stops[0],
+          distanceToTargetMeters = 440.0, bearingToTarget = 40f, estimatedTimeMinutes = 1, allStops = stops),
+        routePlaces = vm.activeRoutePlaces.value,
+        routeToday = vm.today.value?.copy(isTracking = true, visited = 1), routeChoices = vm.choices.value,
+        activeRouteId = RoutePlanStore.current(app).activeGroupId
+      )
+    }
+    composeTestRule.onNodeWithTag("route_today_card").assertExists()
+    composeTestRule.onNodeWithTag("point_by_point_navigation_card").assertExists()
   }
 
   @Test fun home_with_route() = shot("home_with_route") {

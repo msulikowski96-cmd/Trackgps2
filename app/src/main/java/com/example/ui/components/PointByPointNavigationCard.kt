@@ -472,7 +472,7 @@ fun PointByPointNavigationCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Optymalizuj trasę (TSP)",
+                        text = "Ułóż od mojej pozycji",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.appColors.heroAccent
@@ -527,7 +527,6 @@ fun PointByPointNavigationCard(
                             itemsIndexed(navigationState.allStops) { index, place ->
                                 val isCurrent = (index == navigationState.currentStopIndex)
                                 val isCompleted = navigationState.completedStopIds.contains(place.id)
-                                val isMissed = navigationState.missedStopIds.contains(place.id)
 
                                 Row(
                                     modifier = Modifier
@@ -552,7 +551,6 @@ fun PointByPointNavigationCard(
                                             .background(
                                                 when {
                                                     isCompleted -> MaterialTheme.appColors.heroSuccess
-                                                    isMissed -> MaterialTheme.appColors.heroDanger
                                                     isCurrent -> MaterialTheme.appColors.heroAccent
                                                     else -> MaterialTheme.appColors.heroLine
                                                 },
@@ -560,9 +558,9 @@ fun PointByPointNavigationCard(
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isCompleted || isMissed) {
+                                        if (isCompleted) {
                                             Icon(
-                                                imageVector = if (isMissed) Icons.Default.Close else Icons.Default.Check,
+                                                imageVector = Icons.Default.Check,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.appColors.heroContent,
                                                 modifier = Modifier.size(14.dp)
@@ -582,7 +580,7 @@ fun PointByPointNavigationCard(
                                             text = place.placeName,
                                             fontSize = 12.sp,
                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isCompleted || isMissed) MaterialTheme.appColors.heroContentMuted else MaterialTheme.appColors.heroContent,
+                                            color = if (isCompleted) MaterialTheme.appColors.heroContentMuted else MaterialTheme.appColors.heroContent,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

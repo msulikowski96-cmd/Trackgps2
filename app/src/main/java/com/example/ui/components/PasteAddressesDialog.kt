@@ -115,7 +115,8 @@ fun PasteAddressesDialog(
     confirmButtonLabel: String? = null,
     onDismiss: () -> Unit,
     onGeocodeAddress: suspend (String) -> Pair<Double, Double>?,
-    onConfirmPoints: (List<PhotoLocationData>, String, Boolean) -> Unit
+    /** (punkty w kolejności wklejenia, nazwa trasy, czy zacząć prowadzenie, czy układać od pozycji GPS) */
+    onConfirmPoints: (List<PhotoLocationData>, String, Boolean, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -279,13 +280,13 @@ fun PasteAddressesDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Optymalizuj trasę (TSP)",
+                                "Ułóż od mojej pozycji",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = if (autoOptimize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Najkrótsza i najbardziej optymalna kolejność punktów",
+                                "Najkrótsza kolejność, licząc od aktualnej pozycji GPS",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -438,20 +439,9 @@ fun PasteAddressesDialog(
                                 isGeocoding = false
                                 return@launch
                             }
-                            val finalPoints = if (autoOptimize && results.size > 2) {
-                                val opt = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(results)
-                                if (opt.distanceSavedMeters > 300) {
-                                    val savedKm = opt.distanceSavedMeters / 1000.0
-                                    Toast.makeText(context, "Zoptymalizowano trasę przez NVIDIA cuOpt! Zaoszczędzono ${String.format(Locale.getDefault(), "%.1f km", savedKm)}", Toast.LENGTH_LONG).show()
-                                }
-                                opt.orderedPoints
-                            } else {
-                                results
-                            }
-
                             isGeocoding = false
-                            Toast.makeText(context, "Uruchamianie nawigacji dla ${finalPoints.size} punktów!", Toast.LENGTH_SHORT).show()
-                            onConfirmPoints(finalPoints, routeName, true)
+                            Toast.makeText(context, "Uruchamianie nawigacji dla ${results.size} punktów!", Toast.LENGTH_SHORT).show()
+                            onConfirmPoints(results, routeName, true, autoOptimize)
                             onDismiss()
                         }
                     },
@@ -532,16 +522,9 @@ fun PasteAddressesDialog(
                                     isGeocoding = false
                                     return@launch
                                 }
-                                val finalPoints = if (autoOptimize && results.size > 2) {
-                                    val opt = com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(results)
-                                    opt.orderedPoints
-                                } else {
-                                    results
-                                }
-
                                 isGeocoding = false
-                                Toast.makeText(context, "Zapisano trasę (${finalPoints.size} punktów)!", Toast.LENGTH_SHORT).show()
-                                onConfirmPoints(finalPoints, routeName, false)
+                                Toast.makeText(context, "Zapisano trasę (${results.size} punktów)!", Toast.LENGTH_SHORT).show()
+                                onConfirmPoints(results, routeName, false, autoOptimize)
                                 onDismiss()
                             }
                         },

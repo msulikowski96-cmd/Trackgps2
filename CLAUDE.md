@@ -12,7 +12,7 @@
      nim podpisane są APK instalowane u użytkownika. **Nigdy nie generuj nowego** (inny podpis = aplikacja się nie zaktualizuje,
      a odinstalowanie kasuje historię tras). To nie jest klucz Sklepu Play.
   3. `gradle assembleRelease testDebugUnitTest` → `app/build/outputs/apk/release/app-release.apk`.
-- Klucze API (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `MAPTILER_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
+- Klucze API (`GEMINI_API_KEY`, `MAPTILER_KEY`) czytane są ze zmiennych środowiskowych, `.env` lub `local.properties`; nigdy nie wpisuj ich do kodu.
 
 ## Wydanie do Sklepu Play
 - **Stan: projekt zamknięty bez publikacji w Sklepie Play (decyzja użytkownika).** Aplikację instaluje się z APK
@@ -20,7 +20,7 @@
 - Paczka do sklepu: `gradle bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`, podpisana
   **kluczem przesyłania** z `keystore.properties` + `dziennik-tras-upload.jks` (katalog główny, poza gitem).
   Plików klucza nie ma w repo – poproś użytkownika o ich przesłanie. Nigdy nie generuj nowego klucza przesyłania.
-- Paczkę do sklepu buduj **bez** kluczy NVIDIA/Gemini (`env -u GEMINI_API_KEY -u NVIDIA_API_KEY ...`), za to z `MAPTILER_KEY`
+- Paczkę do sklepu buduj **bez** klucza Gemini (`env -u GEMINI_API_KEY ...`), za to z `MAPTILER_KEY`
   (bez niego mapy idą z serwerów OSM, których zasady nie pozwalają na publikowane aplikacje).
 - APK do bezpośredniej instalacji u użytkownika: `gradle assembleRelease -Psideload` (klucz `debug.keystore`,
   zgodny z wcześniej instalowanymi APK).
@@ -52,6 +52,11 @@
   (`FirebaseSetup.isConfigured`). Ten plik daje użytkownik; dopiero z nim `FirebaseAuthRoot` wymaga logowania.
 - Nazwa aplikacji to „Dziennik Tras”, `rootProject.name` w `settings.gradle.kts` tak samo. Nie zmieniaj jej, a `versionCode` nigdy nie obniżaj (Android nie zaktualizuje aplikacji).
 - Kolory ostrzeżeń drogowych (fotoradar, kontrola, wypadek, korek): `HazardColors` w `ui/theme/Color.kt`.
+
+## Trasa z zakładki Trasy a wklejone adresy
+- To dwie niezależne rzeczy naraz (decyzja użytkownika): karta „Prowadzenie punkt po punkcie” pokazuje **tylko wklejone adresy** (`PastedGuidance`),
+  a trasa z zakładki Trasy działa obok w tle (automatyczny zapis, karta „Trasa na dziś”, punkty na mapie).
+- Prowadzenie nie zmienia historii dnia; dopisuje tylko odwiedzone punkty. Kolejność liczy `RouteClustering.orderWithEndpoints` od aktualnego GPS (`CurrentPosition`).
 
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.
