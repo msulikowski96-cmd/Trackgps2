@@ -7,8 +7,10 @@ import com.example.data.navigation.RouteOptimizer
 import com.example.data.repository.PhotoLocationData
 import com.example.data.repository.TrackingRepository
 import com.example.data.routes.PastedGuidance
+import com.example.data.routes.PastedProgress
 import com.example.data.routes.RoutePlanStore
 import com.example.ui.viewmodel.TrackerViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,7 +80,7 @@ class PastedGuidanceTest {
         else items.indices.asSequence().flatMap { i -> permutations(items - items[i]).map { listOf(items[i]) + it } }
 
     @Test fun visitingMovesToNextAndReturnsToSkippedStops() {
-        var g = PastedGuidance(1, listOf(place(1, 50.01), place(2, 50.02), place(3, 50.03))).select(1)
+        var g = PastedGuidance(listOf(place(1, 50.01), place(2, 50.02), place(3, 50.03))).select(1)
         g = g.visitCurrent()
         assertEquals(3L, g.currentId)
         g = g.visitCurrent()
@@ -88,33 +90,63 @@ class PastedGuidanceTest {
     }
 
     @Test fun reorderKeepsVisitedAndStartsNearest() {
-        val g = PastedGuidance(1, listOf(place(1, 50.01), place(2, 50.02), place(3, 50.03), place(4, 50.04))).visitCurrent()
+        val g = PastedGuidance(listOf(place(1, 50.01), place(2, 50.02), place(3, 50.03), place(4, 50.04))).visitCurrent()
         val reordered = g.reorderFrom(50.05, 19.0)
         assertEquals(listOf(1L, 4L, 3L, 2L), reordered.stops.map { it.id })
         assertEquals(4L, reordered.currentId)
     }
 
-    @Test fun pastedRouteDoesNotTouchTodayAndSurvivesRestart() {
+    @Test fun nextPastedAddressesJoinTheSameList() {
+        var g = PastedGuidance.EMPTY.plus(listOf(point("A", 50.01), point("B", 50.02))).visitCurrent()
+        g = g.plus(listOf(point("B", 50.02), point("C", 50.03)))
+        assertEquals(listOf("A", "B", "C"), g.stops.map { it.placeName })
+        assertEquals("B", g.current?.placeName)
+        assertEquals(3, g.stops.map { it.id }.toSet().size)
+        assertTrue(g.stops.all { it.id < 0 })
+        assertEquals(PastedProgress(1, 3), g.progress)
+        // Zamknięcie karty: zostają odwiedzone, a następne wklejenie zaczyna nową listę z nowymi identyfikatorami
+        val closed = g.copy(active = false)
+        assertEquals(PastedProgress(1, 1), closed.progress)
+        val again = closed.plus(listOf(point("D", 50.04)))
+        assertEquals(listOf("A", "D"), again.stops.map { it.placeName })
+        assertEquals("D", again.current?.placeName)
+        assertEquals(2, again.stops.map { it.id }.toSet().size)
+    }
+
+    @Test fun newDayDropsYesterdaysVisits() {
+        val g = PastedGuidance.EMPTY.plus(listOf(point("A", 50.01), point("B", 50.02))).forDay(1)!!.visitCurrent()
+        assertEquals(1, g.forDay(1)!!.visitedIds.size)
+        val tomorrow = g.forDay(2)!!
+        assertEquals(listOf("B"), tomorrow.stops.map { it.placeName })
+        assertEquals(PastedProgress(0, 1), tomorrow.progress)
+        assertEquals(null, g.visitCurrent().forDay(2))
+    }
+
+    /** Wklejone adresy należą do bieżącego dnia: bez osobnej trasy w Historii i bez zmian w zapisanych miejscach. */
+    @Test fun pastedAddressesJoinTodayAndSurviveRestart() {
         val repo = TrackingRepository(app)
         val today = runBlocking {
             repo.getOrCreateTodaySession().also { repo.addCustomWaypoint(it.id, "Rano", "Punkt", "", 50.2, 19.2) }
         }
         RoutePlanStore.setActiveGroup(app, 77)
         val vm = TrackerViewModel(app)
-        vm.startPastedRoute("Kurs", listOf(point("X", 50.01), point("Y", 50.02), point("Z", 50.03)))
+        vm.startPastedRoute(listOf(point("X", 50.01), point("Y", 50.02), point("Z", 50.03)))
         waitUntil { vm.navigationState.value.isNavigating }
         assertEquals(3, vm.navigationState.value.totalStops)
+        assertEquals(1, runBlocking { repo.allSessions.first() }.size)
         assertEquals(listOf("Rano"), runBlocking { repo.dao.getPlacesForSessionSync(today.id) }.map { it.placeName })
         assertEquals(77L, RoutePlanStore.current(app).activeGroupId)
+        assertEquals(PastedProgress(0, 3), vm.pastedProgress.value)
 
         vm.nextStop()
         val restored = TrackerViewModel(app)
-        waitUntil { restored.navigationState.value.isNavigating }
-        assertEquals(1, restored.navigationState.value.completedStopIds.size)
+        assertTrue(restored.navigationState.value.isNavigating)
+        assertEquals(PastedProgress(1, 3), restored.pastedProgress.value)
         assertEquals(1, restored.navigationState.value.currentStopIndex)
 
         restored.stopRouteGuidance()
         assertFalse(restored.navigationState.value.isNavigating)
+        assertEquals(PastedProgress(1, 1), restored.pastedProgress.value)
         RoutePlanStore.setActiveGroup(app, null)
     }
 }

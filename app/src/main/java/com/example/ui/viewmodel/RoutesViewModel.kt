@@ -14,6 +14,7 @@ import com.example.data.model.StopVisitEntity
 import com.example.data.routes.AddressFileReader
 import com.example.data.routes.AddressImport
 import com.example.data.routes.ImportedStop
+import com.example.data.routes.PastedProgress
 import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlan
 import com.example.data.routes.RoutePlanStore
@@ -54,8 +55,14 @@ data class RouteTodayState(
     val nextStopName: String? = null,
     val nextStopDistanceMeters: Double? = null,
     val lastVisitName: String? = null,
-    val lastVisitTime: Long? = null
-)
+    val lastVisitTime: Long? = null,
+    /** Ile z punktów to adresy wklejone tylko na dziś. */
+    val pasted: Int = 0
+) {
+    /** Dolicza wklejone adresy: trasa z zakładki Trasy i wklejone adresy to jedna dzisiejsza trasa. */
+    fun withPasted(progress: PastedProgress) =
+        copy(total = total + progress.total, visited = visited + progress.visited, pasted = progress.total)
+}
 
 /** Postęp wyszukiwania adresów na mapie. */
 data class GeocodeProgress(val done: Int, val total: Int, val found: Int)

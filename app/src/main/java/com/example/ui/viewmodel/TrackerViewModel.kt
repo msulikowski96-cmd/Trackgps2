@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.location.CurrentPosition
 import com.example.data.navigation.RouteOptimizer
 import com.example.data.routes.PastedGuidance
+import com.example.data.routes.PastedProgress
 import com.example.data.routes.RoutePlanStore
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LiveTrackingState
@@ -51,7 +52,6 @@ data class NavigationGuidanceState(
     val bearingToTarget: Float = 0f,
     val estimatedTimeMinutes: Int = 0,
     val completedStopIds: Set<Long> = emptySet(),
-    val routeSessionId: Long? = null,
     val allStops: List<PlaceEntity> = emptyList()
 )
 
@@ -112,6 +112,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     /** Trwające prowadzenie po wklejonych adresach (zadeklarowane przed `init`, który je odtwarza). */
     private var guidance: PastedGuidance? = null
+    private val _pastedProgress = MutableStateFlow(PastedProgress())
+    /** Wklejone adresy doliczane do trasy na dziś. */
+    val pastedProgress: StateFlow<PastedProgress> = _pastedProgress.asStateFlow()
     private val _navigationState = MutableStateFlow(NavigationGuidanceState())
     val navigationState: StateFlow<NavigationGuidanceState> = _navigationState.asStateFlow()
 
@@ -158,13 +161,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
 
         // Prowadzenie po wklejonych adresach: dystans, kierunek i automatyczne zaliczenie po dojeździe
-        viewModelScope.launch {
-            PastedGuidance.restore(getApplication()) { repository.dao.getPlacesForSessionSync(it) }?.let {
-                if (guidance == null) updateGuidance(it)
-            }
-        }
+        PastedGuidance.restore(getApplication())?.let { updateGuidance(it) }
         viewModelScope.launch {
             liveState.collect { state ->
+                val dayId = state.currentSessionId
+                if (state.isTrackingActive && dayId != null) {
+                    guidance?.let { g -> if (g.dayId != dayId) updateGuidance(g.forDay(dayId)) }
+                }
                 val current = guidance?.current ?: return@collect
                 publishGuidance()
                 val distance = _navigationState.value.distanceToTargetMeters
@@ -212,12 +215,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun updatePlaceName(placeId: Long, newName: String) {
         viewModelScope.launch {
-            repository.updatePlaceName(placeId, newName)
-            guidance?.let { g ->
-                if (g.stops.any { it.id == placeId }) {
-                    updateGuidance(g.copy(stops = g.stops.map { if (it.id == placeId) it.copy(placeName = newName) else it }))
-                }
+            if (placeId < 0) {
+                // Wklejony adres – nie ma go jeszcze w bazie
+                guidance?.let { g -> updateGuidance(g.copy(stops = g.stops.map { if (it.id == placeId) it.copy(placeName = newName) else it })) }
+                return@launch
             }
+            repository.updatePlaceName(placeId, newName)
             val selectedId = _selectedSession.value?.id
             if (selectedId != null) {
                 _selectedPlaces.value = repository.dao.getPlacesForSessionSync(selectedId)
@@ -524,18 +527,33 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Zapisuje wklejone adresy jako trasę w Historii i włącza prowadzenie po nich. */
+    /** Dopisuje wklejone adresy do dzisiejszej trasy i włącza prowadzenie po nich. Nie tworzy osobnego wpisu w Historii. */
     fun startPastedRoute(
-        routeName: String,
         points: List<com.example.data.repository.PhotoLocationData>,
         optimize: Boolean = true,
         onComplete: () -> Unit = {}
     ) {
         if (points.isEmpty()) return
         viewModelScope.launch {
-            val routeId = repository.createSessionFromPhotos(routeName, if (optimize) orderFromHere(points) else points)
-            startGuidance(routeId, repository.dao.getPlacesForSessionSync(routeId))
+            val start = if (optimize) startPosition() else null
+            var next = (guidance ?: PastedGuidance.EMPTY).plus(points)
+            if (optimize) next = next.reorderFrom(start?.first, start?.second, RoutePlanStore.current(getApplication()).end)
+            updateGuidance(next)
+            if (!liveState.value.isTrackingActive) startTracking()
             onComplete()
+        }
+    }
+
+    /** Zapisuje wklejone adresy jako nową trasę w zakładce Trasy (do użycia także w inne dni). */
+    fun saveToRoutes(name: String, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) {
+        viewModelScope.launch {
+            val ordered = if (optimize) orderFromHere(points) else points
+            com.example.data.routes.RouteRepository(getApplication()).importStops(
+                ordered.map { com.example.data.routes.ImportedStop(it.name, it.address, it.latitude, it.longitude) },
+                defaultGroupId = null,
+                newGroupName = name
+            )
+            toast("Zapisano w zakładce Trasy. Punkty: ${points.size}")
         }
     }
 
@@ -668,28 +686,28 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Prowadzenie punkt po punkcie (wklejone adresy) ---
 
-    /** Prowadzi po punktach zapisanej trasy lub dnia z Historii, ułożonych od aktualnej pozycji. Zapisu nie zmienia. */
+    /** Dopisuje miejsca zapisanego dnia z Historii do dzisiejszej trasy i prowadzi po nich. Zapisu nie zmienia. */
     fun activateRoute(sessionId: Long) {
         viewModelScope.launch {
-            val places = repository.dao.getPlacesForSessionSync(sessionId)
-            if (places.isEmpty()) return@launch
-            val end = RoutePlanStore.current(getApplication()).end
-            val start = startPosition()
-            startGuidance(
-                sessionId,
-                RouteOptimizer.optimizePlaces(places, start?.first, start?.second, end?.latitude, end?.longitude).orderedPlaces
+            startPastedRoute(
+                repository.dao.getPlacesForSessionSync(sessionId).map {
+                    com.example.data.repository.PhotoLocationData(
+                        photoUri = "",
+                        // bez technicznych przedrostków typu „[Punkt trasy]” i „[Zdjęcie: …]”
+                        address = it.addressDetails.orEmpty().replace(Regex("^\\[[^\\]]*\\]\\s*"), "").ifBlank { it.placeName },
+                        name = it.placeName,
+                        latitude = it.latitude,
+                        longitude = it.longitude
+                    )
+                }
             )
         }
-    }
-
-    private fun startGuidance(routeId: Long, stops: List<PlaceEntity>) {
-        updateGuidance(PastedGuidance(routeId, stops))
-        if (!liveState.value.isTrackingActive) startTracking()
     }
 
     private fun updateGuidance(value: PastedGuidance?) {
         guidance = value
         PastedGuidance.save(getApplication(), value)
+        _pastedProgress.value = value?.progress ?: PastedProgress()
         publishGuidance()
     }
 
@@ -717,7 +735,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             } else 0f,
             estimatedTimeMinutes = distance?.let { (it / 1000.0 / 40.0 * 60.0).toInt().coerceAtLeast(1) } ?: 0,
             completedStopIds = g.visitedIds,
-            routeSessionId = g.routeId,
             allStops = g.stops
         )
     }
@@ -728,12 +745,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val target = g.current ?: return
         if (target.id !in g.visitedIds) saveVisitToToday(target)
         val next = g.visitCurrent()
-        if (next.isFinished) {
-            updateGuidance(null)
-            toast("Wszystkie wklejone adresy odwiedzone")
-        } else {
-            updateGuidance(next)
-        }
+        updateGuidance(next)
+        if (!next.active) toast("Wszystkie wklejone adresy odwiedzone")
     }
 
     private fun saveVisitToToday(place: PlaceEntity) {
@@ -748,8 +761,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     RouteOptimizer.calculateDistanceMeters(it.latitude, it.longitude, place.latitude, place.longitude) < 40.0
             }
             if (!alreadySaved) {
+                // Zapis taki sam jak punktu z trasy wybranej na dziś – w Historii to jedna trasa
+                val routes = com.example.data.routes.RouteRepository(getApplication())
+                val routeName = RoutePlanStore.current(getApplication()).activeGroupId?.let { routes.dao.getGroup(it)?.name }
+                val address = place.addressDetails?.takeIf { it.isNotBlank() && it != place.placeName }
                 repository.addCustomWaypoint(
-                    sessionId, place.placeName, "Wklejony adres", place.addressDetails.orEmpty(), place.latitude, place.longitude
+                    sessionId, place.placeName, com.example.data.routes.RouteRepository.VISIT_CATEGORY,
+                    listOfNotNull(routeName, address).joinToString(" · "), place.latitude, place.longitude
                 )
             }
         }
@@ -763,13 +781,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         guidance?.let { updateGuidance(it.select(index)) }
     }
 
-    fun stopRouteGuidance() = updateGuidance(null)
+    /** Zamyka kartę; nieodwiedzone wklejone adresy wypadają z dzisiejszej trasy, odwiedzone zostają. */
+    fun stopRouteGuidance() {
+        guidance?.let { updateGuidance(it.copy(active = false)) }
+    }
 
     /** Układa pozostałe punkty od aktualnej pozycji GPS. */
     fun reoptimizeRemainingStops() {
         viewModelScope.launch {
             val position = CurrentPosition.get(getApplication())
-            val g = guidance ?: return@launch
+            val g = guidance?.takeIf { it.active } ?: return@launch
             if (position == null) {
                 toast("Brak sygnału GPS – nie można ułożyć trasy od Twojej pozycji")
                 return@launch

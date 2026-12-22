@@ -118,7 +118,7 @@ class RoutesScreenshotTest {
     composeTestRule.onNodeWithTag("point_by_point_navigation_card").assertDoesNotExist()
   }
 
-  /** Wklejone adresy: karta prowadzi tylko po nich, a trasa z zakładki zostaje aktywna obok. */
+  /** Wklejone adresy: karta prowadzi tylko po nich, a licznik trasy na dziś je obejmuje. */
   @Test fun home_pasted_guidance() {
     seed()
     val vm = RoutesViewModel(app)
@@ -133,11 +133,12 @@ class RoutesScreenshotTest {
         navigationState = com.example.ui.viewmodel.NavigationGuidanceState(isNavigating = true, totalStops = 3, currentTargetPlace = stops[0],
           distanceToTargetMeters = 440.0, bearingToTarget = 40f, estimatedTimeMinutes = 1, allStops = stops),
         routePlaces = vm.activeRoutePlaces.value,
-        routeToday = vm.today.value?.copy(isTracking = true, visited = 1), routeChoices = vm.choices.value,
+        routeToday = vm.today.value?.copy(isTracking = true, visited = 1)?.withPasted(com.example.data.routes.PastedProgress(0, 3)), routeChoices = vm.choices.value,
         activeRouteId = RoutePlanStore.current(app).activeGroupId
       )
     }
     composeTestRule.onNodeWithTag("route_today_card").assertExists()
+    composeTestRule.onNodeWithTag("route_today_pasted", useUnmergedTree = true).assertExists()
     composeTestRule.onNodeWithTag("point_by_point_navigation_card").assertExists()
   }
 

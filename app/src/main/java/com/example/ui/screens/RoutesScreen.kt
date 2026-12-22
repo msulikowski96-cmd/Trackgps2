@@ -120,12 +120,17 @@ private fun groupColor(groups: List<RouteGroupEntity>, groupId: Long): Color {
  * wybór trasy na dziś i ustawienia automatycznego zapisu punktu po podjechaniu.
  */
 @Composable
-fun RoutesScreen(viewModel: RoutesViewModel, modifier: Modifier = Modifier) {
+fun RoutesScreen(
+    viewModel: RoutesViewModel,
+    modifier: Modifier = Modifier,
+    pasted: com.example.data.routes.PastedProgress = com.example.data.routes.PastedProgress()
+) {
     val context = LocalContext.current
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val stops by viewModel.stops.collectAsStateWithLifecycle()
     val plan by viewModel.plan.collectAsStateWithLifecycle()
-    val today by viewModel.today.collectAsStateWithLifecycle()
+    val routeToday by viewModel.today.collectAsStateWithLifecycle()
+    val today = routeToday?.withPasted(pasted)
     val visits by viewModel.todayVisits.collectAsStateWithLifecycle()
     val geocode by viewModel.geocode.collectAsStateWithLifecycle()
     val live by viewModel.liveState.collectAsStateWithLifecycle()

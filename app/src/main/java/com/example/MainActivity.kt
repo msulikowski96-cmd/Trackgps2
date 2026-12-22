@@ -266,6 +266,7 @@ fun MainAppContent(
     val timelineEvents by viewModel.timelineEvents.collectAsStateWithLifecycle()
     val isFloatingBarActive by viewModel.isFloatingBarRunning.collectAsStateWithLifecycle()
     val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
+    val pastedProgress by viewModel.pastedProgress.collectAsStateWithLifecycle()
     val activeCameraAlert by viewModel.activeCameraAlert.collectAsStateWithLifecycle()
     val allHazards by viewModel.allHazards.collectAsStateWithLifecycle()
     val defaultVehicle by viewModel.defaultVehicle.collectAsStateWithLifecycle()
@@ -459,8 +460,8 @@ fun MainAppContent(
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onStartPastedRoute = { name, points, optimize ->
-                viewModel.startPastedRoute(name, points, optimize)
+            onStartPastedRoute = { points, optimize ->
+                viewModel.startPastedRoute(points, optimize)
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
@@ -607,7 +608,7 @@ fun MainAppContent(
                             onOpenExternalMap = { lat, lon, label ->
                                 com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
                             },
-                            routeToday = routeToday,
+                            routeToday = routeToday?.withPasted(pastedProgress),
                             routeChoices = routeChoices,
                             activeRouteId = routePlan.activeGroupId,
                             onSelectRoute = { routesViewModel.selectForToday(it) },
@@ -639,7 +640,7 @@ fun MainAppContent(
                         )
                     }
                     MainTab.ROUTES -> {
-                        com.example.ui.screens.RoutesScreen(viewModel = routesViewModel)
+                        com.example.ui.screens.RoutesScreen(viewModel = routesViewModel, pasted = pastedProgress)
                     }
                     MainTab.GROUP -> {
                         val groupViewModel: com.example.ui.viewmodel.GroupViewModel =

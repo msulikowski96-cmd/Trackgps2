@@ -175,7 +175,7 @@ fun PasteAddressesDialog(
                     OutlinedTextField(
                         value = routeName,
                         onValueChange = { routeName = it },
-                        label = { Text("Nazwa nowej trasy (opcjonalnie)") },
+                        label = { Text("Nazwa, gdy zapisujesz w Trasach") },
                         placeholder = { Text("np. Moja trasa dostaw") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -440,7 +440,7 @@ fun PasteAddressesDialog(
                                 return@launch
                             }
                             isGeocoding = false
-                            Toast.makeText(context, "Uruchamianie nawigacji dla ${results.size} punktów!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Dopisuję do dzisiejszej trasy. Punkty: ${results.size}", Toast.LENGTH_SHORT).show()
                             onConfirmPoints(results, routeName, true, autoOptimize)
                             onDismiss()
                         }
@@ -467,7 +467,7 @@ fun PasteAddressesDialog(
                         Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isCreatingNewRoute) "Optymalizuj i Nawiguj punkt po punkcie" else "Wprowadź i Nawiguj",
+                            text = if (isCreatingNewRoute) "Dopisz do dzisiejszej trasy i prowadź" else "Dopisz i prowadź",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -523,7 +523,6 @@ fun PasteAddressesDialog(
                                     return@launch
                                 }
                                 isGeocoding = false
-                                Toast.makeText(context, "Zapisano trasę (${results.size} punktów)!", Toast.LENGTH_SHORT).show()
                                 onConfirmPoints(results, routeName, false, autoOptimize)
                                 onDismiss()
                             }
@@ -533,7 +532,7 @@ fun PasteAddressesDialog(
                             .weight(1f)
                             .testTag("save_only_button")
                     ) {
-                        Text(if (isCreatingNewRoute) "Tylko zapisz" else "Tylko dodaj", fontSize = 12.sp)
+                        Text(if (isCreatingNewRoute) "Zapisz w Trasach" else "Tylko dodaj", fontSize = 12.sp)
                     }
 
                     TextButton(
