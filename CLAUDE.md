@@ -53,6 +53,11 @@
 - Nazwa aplikacji to „Dziennik Tras”, `rootProject.name` w `settings.gradle.kts` tak samo. Nie zmieniaj jej, a `versionCode` nigdy nie obniżaj (Android nie zaktualizuje aplikacji).
 - Kolory ostrzeżeń drogowych (fotoradar, kontrola, wypadek, korek): `HazardColors` w `ui/theme/Color.kt`.
 
+## Historia dni
+- Jeden dzień kalendarzowy = jeden wpis. Ponowny START tego samego dnia kontynuuje go (`startNewDaySession`), a przerwa trafia do `breakMillis`.
+  Czas trasy licz zawsze przez `DaySessionEntity.durationMillis()`, nie `endTime - startTime`.
+- Trasy ułożone z adresów/zdjęć (`isPlannedRoute`, dopisek po dacie) nie są dniami: osobna sekcja, bez statystyk.
+
 ## Trasa z zakładki Trasy a wklejone adresy
 - Wklejone adresy dopisują się do dzisiejszej trasy (decyzja użytkownika): wspólny licznik „Trasa na dziś” i **jeden wpis w Historii** –
   nie twórz dla nich osobnej sesji. Zapisana trasa w bazie adresów się nie zmienia, wklejone są tylko na dziś (`PastedGuidance`).

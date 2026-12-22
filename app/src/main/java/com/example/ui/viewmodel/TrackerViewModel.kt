@@ -25,6 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -55,6 +59,7 @@ data class NavigationGuidanceState(
     val allStops: List<PlaceEntity> = emptyList()
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = TrackingRepository(application)
@@ -134,6 +139,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _activeCameraAlert = MutableStateFlow<com.example.data.safety.ActiveCameraAlert?>(null)
     val activeCameraAlert: StateFlow<com.example.data.safety.ActiveCameraAlert?> = _activeCameraAlert.asStateFlow()
 
+    private val shownSessionId = combine(repository.activeSessionFlow, repository.latestSessionFlow) { active, latest ->
+        (active ?: latest)?.id
+    }.distinctUntilChanged()
+
+    /** Łączy wpisy z tego samego dnia w jeden. */
+    fun mergeSameDaySessions() {
+        viewModelScope.launch {
+            val removed = repository.mergeSameDaySessions()
+            toast(if (removed > 0) "Połączono wpisy z tych samych dni" else "Nie ma wpisów do połączenia")
+        }
+    }
+
     init {
         // Inicjalizacja domyślnego pojazdu i fotoradarów
         viewModelScope.launch {
@@ -189,27 +206,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
 
 
-        // Keep todayPlaces and todayTrips updated for the active or latest session
+        // Miejsca i przejazdy trwającego dnia, a gdy śledzenie nie działa – ostatniego
         viewModelScope.launch {
-            activeSession.collect { session ->
-                val targetId = session?.id ?: latestSession.value?.id
-                if (targetId != null) {
-                    repository.getPlacesForSession(targetId).collect { places ->
-                        _todayPlaces.value = places
-                    }
-                }
-            }
+            shownSessionId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.getPlacesForSession(id) }
+                .collect { _todayPlaces.value = it }
         }
-
         viewModelScope.launch {
-            activeSession.collect { session ->
-                val targetId = session?.id ?: latestSession.value?.id
-                if (targetId != null) {
-                    repository.getTripsForSession(targetId).collect { trips ->
-                        _todayTrips.value = trips
-                    }
-                }
-            }
+            shownSessionId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.getTripsForSession(id) }
+                .collect { _todayTrips.value = it }
+        }
+        viewModelScope.launch {
+            try { repository.finishInterruptedDay() } catch (_: Exception) {}
         }
     }
 

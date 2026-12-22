@@ -101,6 +101,7 @@ class FullBackupManager(private val appContext: Context) {
                     put("formattedDate", sess.formattedDate)
                     put("startTime", sess.startTime)
                     sess.endTime?.let { put("endTime", it) }
+                    put("breakMillis", sess.breakMillis)
                     put("totalDistanceMeters", sess.totalDistanceMeters)
                     put("isActive", sess.isActive)
                     put("tripCount", sess.tripCount)
@@ -353,7 +354,7 @@ class FullBackupManager(private val appContext: Context) {
                 if (dateString.isBlank() || formattedDate.isBlank() || startTime <= 0L) continue
 
                 val exists = existingSessions.any {
-                    it.dateString == dateString && it.startTime == startTime
+                    it.containsStart(dateString, startTime)
                 }
                 if (exists) continue
 
@@ -368,7 +369,8 @@ class FullBackupManager(private val appContext: Context) {
                         tripCount = obj.optInt("tripCount", 0),
                         placeCount = obj.optInt("placeCount", 0),
                         startOdometerKm = if (obj.has("startOdometerKm") && !obj.isNull("startOdometerKm")) obj.optDouble("startOdometerKm") else null,
-                        endOdometerKm = if (obj.has("endOdometerKm") && !obj.isNull("endOdometerKm")) obj.optDouble("endOdometerKm") else null
+                        endOdometerKm = if (obj.has("endOdometerKm") && !obj.isNull("endOdometerKm")) obj.optDouble("endOdometerKm") else null,
+                        breakMillis = obj.optLong("breakMillis", 0L)
                     )
                 )
                 sessionsAdded++

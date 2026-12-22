@@ -21,11 +21,38 @@ object TripAndPlaceDetector {
     private const val TRIP_MIN_DISTANCE_METERS = 50.0
     private const val TRIP_MIN_DURATION_MILLIS = 30 * 1000L // 30 seconds
 
+    private const val GAP_MIN_MILLIS = 15 * 60 * 1000L
+    private const val GAP_MIN_METERS = 300.0
+
+    /**
+     * Przerwa bez śledzenia: kolejny odczyt po co najmniej 15 min i w innym miejscu (np. STOP, przejazd bez
+     * aplikacji i ponowny START). Takiego skoku nie wolno liczyć jako przejechanej trasy.
+     */
+    fun isUntrackedGap(from: LocationPointEntity, latitude: Double, longitude: Double, timestamp: Long): Boolean =
+        timestamp - from.timestamp >= GAP_MIN_MILLIS &&
+            calculateDistance(from.latitude, from.longitude, latitude, longitude) >= GAP_MIN_METERS
+
+    /** Dzieli dzień na odcinki między przerwami bez śledzenia i każdy analizuje osobno. */
+    suspend fun analyze(
+        sessionId: Long,
+        points: List<LocationPointEntity>,
+        geocoder: ReverseGeocoder
+    ): DetectionResult {
+        val segments = mutableListOf<MutableList<LocationPointEntity>>()
+        points.sortedBy { it.timestamp }.forEach { p ->
+            val last = segments.lastOrNull()?.lastOrNull()
+            if (last == null || isUntrackedGap(last, p.latitude, p.longitude, p.timestamp)) segments += mutableListOf(p)
+            else segments.last() += p
+        }
+        val results = segments.map { analyzeSegment(sessionId, it, geocoder) }
+        return DetectionResult(results.flatMap { it.trips }, results.flatMap { it.places })
+    }
+
     /**
      * Analyzes raw GPS location points for a session and segments them into
      * stationary places and movement trips using movement & time heuristics.
      */
-    suspend fun analyze(
+    private suspend fun analyzeSegment(
         sessionId: Long,
         points: List<LocationPointEntity>,
         geocoder: ReverseGeocoder

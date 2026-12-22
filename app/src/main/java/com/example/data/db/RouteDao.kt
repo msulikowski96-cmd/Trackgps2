@@ -94,6 +94,10 @@ interface RouteDao {
     @Query("DELETE FROM stop_visits WHERE groupId = :groupId")
     suspend fun deleteVisitsOfGroup(groupId: Long)
 
+    /** Punkt zaliczony w obu wpisach zostaje raz (indeks stopId + sessionId). */
+    @Query("UPDATE OR IGNORE stop_visits SET sessionId = :to WHERE sessionId = :from")
+    suspend fun moveVisits(from: Long, to: Long)
+
     @Query("DELETE FROM stop_visits WHERE sessionId = :sessionId")
     suspend fun deleteVisitsOfSession(sessionId: Long)
 }

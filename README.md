@@ -47,6 +47,11 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   zapisze go w historii dnia i pokaże powiadomienie. Punkt leżący między dwoma odczytami GPS też się liczy.
 - Tabele `route_groups`, `route_stops` i `stop_visits` są w bazie od wersji 3 (`MIGRATION_2_3`).
 
+## Historia dni
+
+- Jeden dzień to jeden wpis: STOP i ponowny START tego samego dnia kontynuują go (kilometry, czas i postęp trasy zostają, przerwa się nie liczy).
+- Starsze, rozdzielone wpisy z tą samą datą można połączyć przyciskiem w Historii. Trasy ułożone ze zdjęć są w osobnej sekcji i nie liczą się do statystyk.
+
 ## Statystyki, rekordy i ruch dnia
 
 - **Statystyki** (Historia): tydzień, miesiąc albo rok – dystans z porównaniem do poprzedniego okresu, czas w ruchu,

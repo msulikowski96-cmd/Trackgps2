@@ -109,6 +109,22 @@ fun HistoryScreen(
     var showPhotoRouteDialog by remember { mutableStateOf(false) }
     var showPasteAddressesDialog by remember { mutableStateOf(false) }
 
+    val days = remember(sessions) { sessions.filter { !it.isPlannedRoute } }
+    val planned = remember(sessions) { sessions.filter { it.isPlannedRoute } }
+    val hasSplitDays = remember(days) { days.filter { !it.isActive }.groupBy { it.dateString }.any { it.value.size > 1 } }
+    var confirmMerge by remember { mutableStateOf(false) }
+    if (confirmMerge) {
+        AlertDialog(
+            onDismissRequest = { confirmMerge = false },
+            title = { Text("Połączyć wpisy?") },
+            text = { Text("Wpisy z tą samą datą staną się jednym dniem: ślad, przejazdy, miejsca i kilometry zostaną zsumowane. Tego nie da się cofnąć.") },
+            confirmButton = {
+                TextButton(onClick = { confirmMerge = false; viewModel?.mergeSameDaySessions() }, modifier = Modifier.testTag("history_merge_confirm")) { Text("Połącz") }
+            },
+            dismissButton = { TextButton(onClick = { confirmMerge = false }) { Text("Anuluj") } }
+        )
+    }
+
     if (showPasteAddressesDialog) {
         val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("pl", "PL"))
         com.example.ui.components.PasteAddressesDialog(
@@ -181,7 +197,7 @@ fun HistoryScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (sessions.isEmpty()) "Brak zapisanych dni" else "${sessions.size} ${daysLabel(sessions.size)} w dzienniku",
+                        text = if (days.isEmpty()) "Brak zapisanych dni" else days.distinctBy { it.dateString }.size.let { "$it ${daysLabel(it)} w dzienniku" },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -285,10 +301,10 @@ fun HistoryScreen(
             }
         }
 
-        if (sessions.isNotEmpty()) {
+        if (days.isNotEmpty()) {
             item {
                 com.example.ui.components.TravelStatsCard(
-                    sessions = sessions,
+                    sessions = days,
                     loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces },
                     loadDrivingScore = viewModel?.let { it::loadDrivingScore }
                 )
@@ -296,20 +312,54 @@ fun HistoryScreen(
 
             item {
                 com.example.ui.components.TravelRecordsCard(
-                    sessions = sessions,
+                    sessions = days,
                     loadTripsAndPlaces = viewModel?.let { it::loadTripsAndPlaces }
                 )
             }
 
             item {
-                com.example.ui.components.MileageReportCard(sessions = sessions)
+                com.example.ui.components.MileageReportCard(sessions = days)
             }
 
             item {
                 SectionTitle(title = "Zapisane dni", modifier = Modifier.padding(top = 8.dp))
             }
 
-            items(sessions, key = { it.id }) { session ->
+            if (hasSplitDays) {
+                item {
+                    AppCard(modifier = Modifier.testTag("history_merge_card")) {
+                        Text("Niektóre dni mają kilka wpisów", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Powstały, gdy START był naciśnięty więcej niż raz jednego dnia. Możesz je połączyć w jeden.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { confirmMerge = true }, modifier = Modifier.testTag("history_merge")) { Text("Połącz wpisy z tego samego dnia") }
+                    }
+                }
+            }
+
+            items(days, key = { it.id }) { session ->
+                DaySessionCard(
+                    session = session,
+                    onClick = { onSessionClick(session.id) },
+                    onDelete = { sessionToDelete = session }
+                )
+            }
+        }
+
+        if (planned.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 8.dp)) {
+                    SectionTitle(title = "Trasy z adresów i zdjęć")
+                    Text(
+                        "To ułożone trasy, a nie przejechane dni. Nie liczą się do statystyk i możesz je bezpiecznie usunąć.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(planned, key = { it.id }) { session ->
                 DaySessionCard(
                     session = session,
                     onClick = { onSessionClick(session.id) },
@@ -362,11 +412,7 @@ fun DaySessionCard(
     onDelete: () -> Unit
 ) {
     val appColors = MaterialTheme.appColors
-    val durationMillis = if (session.endTime != null) {
-        session.endTime - session.startTime
-    } else {
-        System.currentTimeMillis() - session.startTime
-    }
+    val durationMillis = session.durationMillis()
     val hours = durationMillis / (1000 * 60 * 60)
     val minutes = (durationMillis / (1000 * 60)) % 60
     val durationText = when {
@@ -444,7 +490,8 @@ fun DaySessionCard(
                 )
             }
 
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            // Trwającego dnia nie da się usunąć – najpierw STOP
+            if (!session.isActive) IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = "Usuń dzień",

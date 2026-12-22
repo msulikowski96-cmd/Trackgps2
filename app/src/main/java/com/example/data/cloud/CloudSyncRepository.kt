@@ -612,7 +612,7 @@ class CloudSyncRepository(
             for (cs in cloudSessions) {
                 if (cs.dateString.isBlank() || cs.startTime <= 0L) continue
                 val exists = existingLocalSessions.any {
-                    it.dateString == cs.dateString && it.startTime == cs.startTime
+                    it.containsStart(cs.dateString, cs.startTime)
                 }
                 if (exists) continue
 

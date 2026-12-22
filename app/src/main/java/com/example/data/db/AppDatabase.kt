@@ -32,7 +32,7 @@ import com.example.data.model.VehicleEntity
         ServiceEntryEntity::class,
         RoadHazardEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -85,6 +85,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Przerwy w ciągu dnia: ponowny START kontynuuje ten sam dzień. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `day_sessions` ADD COLUMN `breakMillis` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -92,7 +99,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "day_tracker_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     // Kasujemy dane tylko przy cofnięciu wersji aplikacji. Każda nowa wersja bazy
                     // musi mieć migrację - inaczej użytkownik straciłby historię tras.
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
