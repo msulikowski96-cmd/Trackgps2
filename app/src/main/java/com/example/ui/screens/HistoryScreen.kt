@@ -114,7 +114,7 @@ fun HistoryScreen(
         com.example.ui.components.PasteAddressesDialog(
             initialRouteName = "Trasa z adresów (${dateFormat.format(java.util.Date())})",
             isCreatingNewRoute = true,
-            titleText = "Nowa trasa z wklejonych adresów",
+            titleText = "Wklej adresy na dziś",
             onDismiss = { showPasteAddressesDialog = false },
             onGeocodeAddress = { addr ->
                 viewModel?.searchAddress(addr)
@@ -122,11 +122,9 @@ fun HistoryScreen(
             onConfirmPoints = { points, name, startNavigation, optimize ->
                 showPasteAddressesDialog = false
                 if (startNavigation) {
-                    viewModel?.startPastedRoute(name, points, optimize) { onGuidanceStarted() }
+                    viewModel?.startPastedRoute(points, optimize) { onGuidanceStarted() }
                 } else {
-                    viewModel?.createRouteFromPhotos(name, points, optimize) { sessionId ->
-                        onSessionClick(sessionId)
-                    }
+                    viewModel?.saveToRoutes(name, points, optimize)
                 }
             }
         )
@@ -1035,7 +1033,7 @@ fun PhotoToRouteDialog(
                                 longitude = it.longitude
                             )
                         }
-                        viewModel?.startPastedRoute(routeName, compiled) {
+                        viewModel?.startPastedRoute(compiled) {
                             isSaving = false
                             Toast.makeText(context, "Zoptymalizowano trasę i rozpoczęto nawigację!", Toast.LENGTH_LONG).show()
                             onRouteCreated(null, true)

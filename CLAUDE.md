@@ -54,9 +54,10 @@
 - Kolory ostrzeżeń drogowych (fotoradar, kontrola, wypadek, korek): `HazardColors` w `ui/theme/Color.kt`.
 
 ## Trasa z zakładki Trasy a wklejone adresy
-- To dwie niezależne rzeczy naraz (decyzja użytkownika): karta „Prowadzenie punkt po punkcie” pokazuje **tylko wklejone adresy** (`PastedGuidance`),
-  a trasa z zakładki Trasy działa obok w tle (automatyczny zapis, karta „Trasa na dziś”, punkty na mapie).
-- Prowadzenie nie zmienia historii dnia; dopisuje tylko odwiedzone punkty. Kolejność liczy `RouteClustering.orderWithEndpoints` od aktualnego GPS (`CurrentPosition`).
+- Wklejone adresy dopisują się do dzisiejszej trasy (decyzja użytkownika): wspólny licznik „Trasa na dziś” i **jeden wpis w Historii** –
+  nie twórz dla nich osobnej sesji. Zapisana trasa w bazie adresów się nie zmienia, wklejone są tylko na dziś (`PastedGuidance`).
+- Karta „Prowadzenie punkt po punkcie” pokazuje **tylko wklejone adresy**; punkty z zakładki Trasy zapisują się w tle.
+- Do historii dnia trafiają tylko odwiedzone punkty. Kolejność liczy `RouteClustering.orderWithEndpoints` od aktualnego GPS (`CurrentPosition`).
 
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.

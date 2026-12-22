@@ -148,6 +148,14 @@ fun RouteTodayCard(
             else -> "Zapis automatyczny w promieniu ${state.radiusMeters} m"
         }
         Text(line, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (state.pasted > 0) {
+            Text(
+                "W tym wklejone na dziś: ${state.pasted}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("route_today_pasted")
+            )
+        }
         if (state.lastVisitName != null && state.lastVisitTime != null) {
             Text(
                 "Ostatnio: ${state.lastVisitName} o ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(state.lastVisitTime))}",

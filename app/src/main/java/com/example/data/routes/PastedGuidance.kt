@@ -3,22 +3,31 @@ package com.example.data.routes
 import android.content.Context
 import com.example.data.model.PlaceEntity
 import com.example.data.navigation.RouteOptimizer
+import com.example.data.repository.PhotoLocationData
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Prowadzenie po adresach wklejonych przez kierowcę (karta „Prowadzenie punkt po punkcie”). Działa obok
- * trasy wybranej w zakładce Trasy i nie zmienia historii dnia: kolejność i postęp są tylko tutaj,
- * a do historii trafiają wyłącznie punkty faktycznie odwiedzone.
+ * Adresy wklejone przez kierowcę na dziś. Dopisują się do trwającego dnia i trasy wybranej w zakładce Trasy
+ * (wspólny licznik i jeden wpis w Historii), a karta „Prowadzenie punkt po punkcie” prowadzi tylko po nich.
+ * Zapisana trasa w bazie adresów się nie zmienia, a do historii dnia trafiają punkty faktycznie odwiedzone.
  */
 data class PastedGuidance(
-    /** Zapisana trasa (w Historii), z której pochodzą punkty. */
-    val routeId: Long,
+    /** Identyfikatory są ujemne, żeby nie myliły się z miejscami z bazy. */
     val stops: List<PlaceEntity>,
     val visitedIds: Set<Long> = emptySet(),
-    val currentId: Long? = stops.firstOrNull()?.id
+    val currentId: Long? = stops.firstOrNull()?.id,
+    /** false = karta zamknięta („Zakończ” albo wszystko odwiedzone); odwiedzone nadal liczą się do dnia. */
+    val active: Boolean = true,
+    /** Dzień, do którego należą odwiedzone punkty. */
+    val dayId: Long? = null
 ) {
     val currentIndex: Int get() = stops.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-    val current: PlaceEntity? get() = stops.getOrNull(currentIndex)
+    val current: PlaceEntity? get() = stops.getOrNull(currentIndex).takeIf { active }
     val isFinished: Boolean get() = stops.all { it.id in visitedIds }
+
+    /** Ile wklejonych adresów doliczyć do dzisiejszej trasy: odwiedzone i wszystkie. */
+    val progress: PastedProgress get() = PastedProgress(visitedIds.size, if (active) stops.size else visitedIds.size)
 
     fun select(index: Int): PastedGuidance = stops.getOrNull(index)?.let { copy(currentId = it.id) } ?: this
 
@@ -26,43 +35,99 @@ data class PastedGuidance(
     fun visitCurrent(): PastedGuidance {
         val done = current?.let { visitedIds + it.id } ?: visitedIds
         val next = (stops.drop(currentIndex + 1) + stops).firstOrNull { it.id !in done }
-        return copy(visitedIds = done, currentId = next?.id ?: currentId)
+        return copy(visitedIds = done, currentId = next?.id ?: currentId, active = next != null)
     }
 
     /** Układa pozostałe punkty od podanej pozycji; odwiedzone zostają na początku. */
-    fun reorderFrom(latitude: Double, longitude: Double, end: RouteEndpoint? = null): PastedGuidance {
+    fun reorderFrom(latitude: Double?, longitude: Double?, end: RouteEndpoint? = null): PastedGuidance {
         val (done, left) = stops.partition { it.id in visitedIds }
         val ordered = RouteOptimizer.optimizePlaces(left, latitude, longitude, end?.latitude, end?.longitude).orderedPlaces
         return copy(stops = done + ordered, currentId = ordered.firstOrNull()?.id ?: currentId)
     }
 
+    /**
+     * Dokłada kolejne adresy. Ten sam adres, który jeszcze czeka na wizytę, nie dodaje się drugi raz.
+     * Po zamknięciu karty zostają tylko odwiedzone, więc nowe adresy zaczynają od czystej listy.
+     */
+    fun plus(points: List<PhotoLocationData>): PastedGuidance {
+        val kept = if (active) stops else stops.filter { it.id in visitedIds }
+        val waiting = kept.filter { it.id !in visitedIds }
+        val fresh = points.distinctBy { Triple(it.address, it.latitude, it.longitude) }.filter { p ->
+            waiting.none { it.latitude == p.latitude && it.longitude == p.longitude && it.addressDetails == p.address }
+        }
+        var nextId = (stops.minOfOrNull { it.id } ?: 0L).coerceAtMost(0L)
+        val added = fresh.map { p ->
+            PlaceEntity(
+                id = --nextId, sessionId = 0, latitude = p.latitude, longitude = p.longitude,
+                arrivalTimestamp = 0L, departureTimestamp = 0L, durationMinutes = 0L,
+                placeName = p.name.ifBlank { p.address }, addressDetails = p.address
+            )
+        }
+        val all = kept + added
+        val current = all.firstOrNull { it.id == currentId && it.id !in visitedIds } ?: all.firstOrNull { it.id !in visitedIds }
+        return copy(stops = all, currentId = current?.id, active = current != null)
+    }
+
+    /** Nowy dzień: odwiedzone wczoraj już się nie liczą, a nieodwiedzone zostają, dopóki karta jest otwarta. */
+    fun forDay(newDayId: Long): PastedGuidance? = when {
+        dayId == newDayId -> this
+        dayId == null -> copy(dayId = newDayId)
+        !active -> null
+        else -> copy(stops = stops.filter { it.id !in visitedIds }, visitedIds = emptySet(), dayId = newDayId)
+    }
+
     companion object {
+        val EMPTY = PastedGuidance(emptyList(), active = false)
         private const val PREFS = "pasted_guidance"
+        private const val KEY = "state"
         private const val MAX_AGE_MS = 18 * 3_600_000L
 
-        /** Zapamiętuje postęp, żeby zamknięcie aplikacji w trasie go nie skasowało. */
+        /** Zapamiętuje adresy i postęp, żeby zamknięcie aplikacji w trasie ich nie skasowało. */
         fun save(context: Context, guidance: PastedGuidance?) {
             val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
             if (guidance != null) {
-                editor.putLong("route", guidance.routeId)
-                    .putString("order", guidance.stops.joinToString(",") { it.id.toString() })
-                    .putString("visited", guidance.visitedIds.joinToString(","))
-                    .putLong("current", guidance.currentId ?: -1L)
-                    .putLong("saved", System.currentTimeMillis())
+                val json = JSONObject()
+                    .put("saved", System.currentTimeMillis())
+                    .put("active", guidance.active)
+                    .put("current", guidance.currentId ?: 0L)
+                    .put("day", guidance.dayId ?: -1L)
+                    .put("visited", JSONArray(guidance.visitedIds.toList()))
+                    .put("stops", JSONArray(guidance.stops.map { s ->
+                        JSONObject().put("id", s.id).put("name", s.placeName).put("address", s.addressDetails.orEmpty())
+                            .put("lat", s.latitude).put("lon", s.longitude)
+                    }))
+                editor.putString(KEY, json.toString())
             }
             editor.apply()
         }
 
-        /** Odtwarza trwające prowadzenie albo zwraca null, gdy go nie było, jest stare lub trasę usunięto. */
-        suspend fun restore(context: Context, loadStops: suspend (Long) -> List<PlaceEntity>): PastedGuidance? {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val routeId = prefs.getLong("route", -1L)
-            if (routeId < 0 || System.currentTimeMillis() - prefs.getLong("saved", 0L) > MAX_AGE_MS) return null
-            fun ids(key: String) = prefs.getString(key, "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }
-            val byId = loadStops(routeId).associateBy { it.id }
-            val stops = ids("order").mapNotNull { byId[it] }
-            val guidance = PastedGuidance(routeId, stops, ids("visited").toSet(), prefs.getLong("current", -1L))
-            return guidance.takeIf { stops.isNotEmpty() && !it.isFinished }
+        /** Odtwarza dzisiejsze adresy albo zwraca null, gdy ich nie było lub są stare. */
+        fun restore(context: Context): PastedGuidance? = try {
+            val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let { JSONObject(it) }
+            if (json == null || System.currentTimeMillis() - json.getLong("saved") > MAX_AGE_MS) null
+            else {
+                val stops = json.getJSONArray("stops")
+                val visited = json.getJSONArray("visited")
+                PastedGuidance(
+                    stops = List(stops.length()) { i ->
+                        val s = stops.getJSONObject(i)
+                        PlaceEntity(
+                            id = s.getLong("id"), sessionId = 0, latitude = s.getDouble("lat"), longitude = s.getDouble("lon"),
+                            arrivalTimestamp = 0L, departureTimestamp = 0L, durationMinutes = 0L,
+                            placeName = s.getString("name"), addressDetails = s.getString("address")
+                        )
+                    },
+                    visitedIds = List(visited.length()) { visited.getLong(it) }.toSet(),
+                    currentId = json.getLong("current"),
+                    active = json.getBoolean("active"),
+                    dayId = json.getLong("day").takeIf { it >= 0 }
+                )
+            }
+        } catch (_: org.json.JSONException) {
+            null
         }
     }
 }
+
+/** Wklejone adresy doliczane do trasy na dziś. */
+data class PastedProgress(val visited: Int = 0, val total: Int = 0)

@@ -35,7 +35,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`). Tak samo układane są trasy
   ze zdjęć, z wklejonej listy i ze skanu AI. Na mapie tras początek to znacznik **S**, a koniec **K**.
 - Karta „Prowadzenie punkt po punkcie” na ekranie głównym pojawia się po wklejeniu adresów (Historia → Wklej adresy) i prowadzi
-  tylko po nich (`PastedGuidance`). Trasa wybrana w zakładce Trasy działa równolegle w tle. Kolejność liczona jest od aktualnej
+  tylko po nich (`PastedGuidance`). Wklejone adresy dopisują się do dzisiejszej trasy: liczą się w „Trasa na dziś” i w Historii jest
+  jeden dzień, a nie dwie trasy. „Zapisz w Trasach” tworzy z nich stałą trasę w bazie adresów. Kolejność liczona jest od aktualnej
   pozycji GPS (`CurrentPosition`, `RouteClustering.orderWithEndpoints`), a do historii dnia trafiają tylko odwiedzone punkty.
 - Brakujący punkt można dodać, przytrzymując palec na mapie trasy; tak samo ustawia się pozycję punktu, którego adresu nie znaleziono.
 - Punkt, pod który dziś nie dojechałeś, oznaczasz jako „Nie było go dziś” (czerwony z ✕). Nie liczy się do zaliczonych
