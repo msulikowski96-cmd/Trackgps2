@@ -141,7 +141,9 @@ fun DayDetailScreen(
     onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
     onStartRoute: (Long) -> Unit = {},
-    onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>) -> Unit)? = null,
+    onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit)? = null,
+    /** Prowadzenie tylko po wklejonych adresach (bez miejsc już zapisanych w tym dniu). */
+    onStartPastedRoute: (name: String, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit = { _, _, _ -> },
     onGeocodeAddress: (suspend (String) -> Pair<Double, Double>?)? = null,
     onOptimizeRoute: ((sessionId: Long) -> Unit)? = null
 ) {
@@ -160,12 +162,10 @@ fun DayDetailScreen(
             onGeocodeAddress = { addr ->
                 onGeocodeAddress?.invoke(addr)
             },
-            onConfirmPoints = { points, _, startNavigation ->
+            onConfirmPoints = { points, name, startNavigation, optimize ->
                 showPasteAddressesDialog = false
-                onAddBatchWaypoints?.invoke(session.id, points)
-                if (startNavigation) {
-                    onStartRoute(session.id)
-                }
+                if (startNavigation) onStartPastedRoute(name, points, optimize)
+                else onAddBatchWaypoints?.invoke(session.id, points, optimize)
             }
         )
     }

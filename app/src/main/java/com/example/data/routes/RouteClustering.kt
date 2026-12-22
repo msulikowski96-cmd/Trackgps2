@@ -136,6 +136,34 @@ object RouteClustering {
                     }
                 }
             }
+            // Przeniesienie 1–3 sąsiednich punktów w lepsze miejsce trasy (samo 2-opt tego nie znajdzie)
+            for (length in 1..3) {
+                var i = 0
+                while (i + length <= order.size) {
+                    val segment = order.subList(i, i + length).toList()
+                    val rest = order.subList(0, i) + order.subList(i + length, order.size)
+                    val gain = edge(order.getOrNull(i - 1), segment.first()) + edge(segment.last(), order.getOrNull(i + length)) -
+                        (if (rest.isEmpty()) 0.0 else edge(order.getOrNull(i - 1), order.getOrNull(i + length)))
+                    var best = 1e-9
+                    var bestAt = -1
+                    for (at in 0..rest.size) {
+                        if (at == i || rest.isEmpty()) continue
+                        val before = rest.getOrNull(at - 1)
+                        val after = rest.getOrNull(at)
+                        val saved = gain + edge(before, after) - edge(before, segment.first()) - edge(segment.last(), after)
+                        if (saved > best) {
+                            best = saved
+                            bestAt = at
+                        }
+                    }
+                    if (bestAt >= 0) {
+                        order.clear()
+                        order += rest.subList(0, bestAt) + segment + rest.subList(bestAt, rest.size)
+                        improved = true
+                    }
+                    i++
+                }
+            }
         }
         return order
     }

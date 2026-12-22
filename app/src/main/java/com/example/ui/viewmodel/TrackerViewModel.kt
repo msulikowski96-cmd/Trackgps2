@@ -3,6 +3,10 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.location.CurrentPosition
+import com.example.data.navigation.RouteOptimizer
+import com.example.data.routes.PastedGuidance
+import com.example.data.routes.RoutePlanStore
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.LiveTrackingState
 import com.example.data.model.LocationPointEntity
@@ -47,8 +51,6 @@ data class NavigationGuidanceState(
     val bearingToTarget: Float = 0f,
     val estimatedTimeMinutes: Int = 0,
     val completedStopIds: Set<Long> = emptySet(),
-    /** Punkty oznaczone „nie było go dziś” (tylko trasy z bazy adresów). */
-    val missedStopIds: Set<Long> = emptySet(),
     val routeSessionId: Long? = null,
     val allStops: List<PlaceEntity> = emptyList()
 )
@@ -108,6 +110,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _todayTrips = MutableStateFlow<List<TripEntity>>(emptyList())
     val todayTrips: StateFlow<List<TripEntity>> = _todayTrips.asStateFlow()
 
+    /** Trwające prowadzenie po wklejonych adresach (zadeklarowane przed `init`, który je odtwarza). */
+    private var guidance: PastedGuidance? = null
     private val _navigationState = MutableStateFlow(NavigationGuidanceState())
     val navigationState: StateFlow<NavigationGuidanceState> = _navigationState.asStateFlow()
 
@@ -153,45 +157,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // Obserwator do obliczania dystansu, azymutu i automatycznego wykrywania dotarcia do celu
+        // Prowadzenie po wklejonych adresach: dystans, kierunek i automatyczne zaliczenie po dojeździe
+        viewModelScope.launch {
+            PastedGuidance.restore(getApplication()) { repository.dao.getPlacesForSessionSync(it) }?.let {
+                if (guidance == null) updateGuidance(it)
+            }
+        }
         viewModelScope.launch {
             liveState.collect { state ->
-                val currentLat = state.currentLatitude
-                val currentLon = state.currentLongitude
-                val currentBearing = state.currentBearing
-                val nav = _navigationState.value
-                val target = nav.currentTargetPlace
-
-                if (nav.isNavigating && target != null && currentLat != null && currentLon != null) {
-                    val dist = com.example.data.navigation.RouteOptimizer.calculateDistanceMeters(
-                        currentLat, currentLon, target.latitude, target.longitude
-                    )
-                    val bearing = com.example.data.navigation.RouteOptimizer.calculateBearing(
-                        currentLat, currentLon, target.latitude, target.longitude
-                    )
-                    val eta = RouteGuidance.estimateMinutes(dist)
-
-                    _navigationState.value = nav.copy(
-                        distanceToTargetMeters = dist,
-                        bearingToTarget = bearing,
-                        estimatedTimeMinutes = eta
-                    )
-
-                    // Automatyczne wykrycie przybycia w promieniu 45 metrów
-                    if (dist < 45.0 && !nav.completedStopIds.contains(target.id)) {
-                        val newCompleted = nav.completedStopIds + target.id
-                        if (nav.currentStopIndex < nav.totalStops - 1) {
-                            val nextIdx = nav.currentStopIndex + 1
-                            val nextTarget = nav.allStops.getOrNull(nextIdx)
-                            _navigationState.value = nav.copy(
-                                currentStopIndex = nextIdx,
-                                currentTargetPlace = nextTarget,
-                                completedStopIds = newCompleted
-                            )
-                        } else {
-                            _navigationState.value = nav.copy(completedStopIds = newCompleted)
-                        }
-                    }
+                val current = guidance?.current ?: return@collect
+                publishGuidance()
+                val distance = _navigationState.value.distanceToTargetMeters
+                if (state.isTrackingActive && distance != null && distance < 45.0 && current.id !in guidance!!.visitedIds) {
+                    nextStop()
                 }
             }
         }
@@ -235,6 +213,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun updatePlaceName(placeId: Long, newName: String) {
         viewModelScope.launch {
             repository.updatePlaceName(placeId, newName)
+            guidance?.let { g ->
+                if (g.stops.any { it.id == placeId }) {
+                    updateGuidance(g.copy(stops = g.stops.map { if (it.id == placeId) it.copy(placeName = newName) else it }))
+                }
+            }
             val selectedId = _selectedSession.value?.id
             if (selectedId != null) {
                 _selectedPlaces.value = repository.dao.getPlacesForSessionSync(selectedId)
@@ -531,44 +514,63 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun createRouteFromPhotos(
         dateLabel: String,
         photos: List<com.example.data.repository.PhotoLocationData>,
+        optimize: Boolean = false,
         onComplete: (Long) -> Unit
     ) {
         viewModelScope.launch {
-            val sessionId = repository.createSessionFromPhotos(dateLabel, photos)
+            val sessionId = repository.createSessionFromPhotos(dateLabel, if (optimize) orderFromHere(photos) else photos)
             selectSession(sessionId)
             onComplete(sessionId)
         }
     }
 
-    fun createAndStartOptimizedRoute(
+    /** Zapisuje wklejone adresy jako trasę w Historii i włącza prowadzenie po nich. */
+    fun startPastedRoute(
         routeName: String,
         points: List<com.example.data.repository.PhotoLocationData>,
-        onComplete: (Long) -> Unit
+        optimize: Boolean = true,
+        onComplete: () -> Unit = {}
     ) {
+        if (points.isEmpty()) return
         viewModelScope.launch {
-            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
-            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
-            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
-            val optimized = if (points.size > 2 || (plan.end != null && points.size > 1)) {
-                com.example.data.navigation.CuOptOptimizer.optimizeWithCuOpt(
-                    points, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude
-                ).orderedPoints
-            } else {
-                points
-            }
-            val sessionId = repository.createSessionFromPhotos(routeName, optimized)
-            // Prowadzenie włącza ekran (activateRoute) – drugi start tutaj zapisywał punkty równolegle.
-            onComplete(sessionId)
+            val routeId = repository.createSessionFromPhotos(routeName, if (optimize) orderFromHere(points) else points)
+            startGuidance(routeId, repository.dao.getPlacesForSessionSync(routeId))
+            onComplete()
         }
     }
+
+    /** Kolejność od aktualnej pozycji GPS; bez sygnału od adresu początkowego z zakładki Trasy, jeśli jest ustawiony. */
+    private suspend fun orderFromHere(
+        points: List<com.example.data.repository.PhotoLocationData>
+    ): List<com.example.data.repository.PhotoLocationData> {
+        val plan = RoutePlanStore.current(getApplication())
+        val start = startPosition()
+        return withContext(Dispatchers.Default) {
+            RouteOptimizer.optimizeRoute(points, start?.first, start?.second, plan.end?.latitude, plan.end?.longitude).orderedPoints
+        }
+    }
+
+    private suspend fun startPosition(): Pair<Double, Double>? {
+        CurrentPosition.get(getApplication())?.let { return it }
+        val start = RoutePlanStore.current(getApplication()).start
+        toast(
+            if (start != null) "Brak sygnału GPS – kolejność liczona od adresu początkowego"
+            else "Brak sygnału GPS – ułóż trasę ponownie, gdy pojawi się pozycja"
+        )
+        return start?.let { it.latitude to it.longitude }
+    }
+
+    private fun toast(message: String) =
+        android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
 
     fun addBatchWaypoints(
         sessionId: Long,
         points: List<com.example.data.repository.PhotoLocationData>,
+        optimize: Boolean = false,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            repository.addBatchWaypoints(sessionId, points)
+            repository.addBatchWaypoints(sessionId, if (optimize) orderFromHere(points) else points)
             selectSession(sessionId)
             onComplete()
         }
@@ -664,119 +666,117 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         list
     }
 
+    // --- Prowadzenie punkt po punkcie (wklejone adresy) ---
+
+    /** Prowadzi po punktach zapisanej trasy lub dnia z Historii, ułożonych od aktualnej pozycji. Zapisu nie zmienia. */
     fun activateRoute(sessionId: Long) {
-        startRouteGuidance(sessionId, optimizeFirst = true)
-    }
-
-    fun startRouteGuidance(sessionId: Long, optimizeFirst: Boolean = true) {
         viewModelScope.launch {
-            val todaySession = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
-            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
-            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
-            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
-
-            val places = if (optimizeFirst) {
-                repository.optimizeSessionRoute(sessionId, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude).orderedPlaces
-            } else {
-                repository.dao.getPlacesForSessionSync(sessionId)
-            }
-
-            if (places.isNotEmpty()) {
-                // Skopiuj zoptymalizowane punkty do dzisiejszej sesji
-                repository.dao.deletePlacesForSession(todaySession.id)
-                val mapped = places.mapIndexed { idx, p ->
-                    p.copy(id = 0, sessionId = todaySession.id)
-                }
-                repository.dao.insertPlaces(mapped)
-                val refreshed = repository.dao.getPlacesForSessionSync(todaySession.id)
-                _todayPlaces.value = refreshed
-
-                _navigationState.value = NavigationGuidanceState(
-                    isNavigating = true,
-                    currentStopIndex = 0,
-                    totalStops = refreshed.size,
-                    currentTargetPlace = refreshed[0],
-                    completedStopIds = emptySet(),
-                    routeSessionId = sessionId,
-                    allStops = refreshed
-                )
-                startTracking()
-            }
+            val places = repository.dao.getPlacesForSessionSync(sessionId)
+            if (places.isEmpty()) return@launch
+            val end = RoutePlanStore.current(getApplication()).end
+            val start = startPosition()
+            startGuidance(
+                sessionId,
+                RouteOptimizer.optimizePlaces(places, start?.first, start?.second, end?.latitude, end?.longitude).orderedPlaces
+            )
         }
     }
 
-    fun nextStop() {
-        val nav = _navigationState.value
-        if (!nav.isNavigating || nav.allStops.isEmpty()) return
-        val currentTarget = nav.currentTargetPlace
-        val newCompleted = if (currentTarget != null) nav.completedStopIds + currentTarget.id else nav.completedStopIds
+    private fun startGuidance(routeId: Long, stops: List<PlaceEntity>) {
+        updateGuidance(PastedGuidance(routeId, stops))
+        if (!liveState.value.isTrackingActive) startTracking()
+    }
 
-        if (nav.currentStopIndex < nav.totalStops - 1) {
-            val nextIdx = nav.currentStopIndex + 1
-            _navigationState.value = nav.copy(
-                currentStopIndex = nextIdx,
-                currentTargetPlace = nav.allStops[nextIdx],
-                completedStopIds = newCompleted
-            )
+    private fun updateGuidance(value: PastedGuidance?) {
+        guidance = value
+        PastedGuidance.save(getApplication(), value)
+        publishGuidance()
+    }
+
+    /** Przelicza stan karty dla bieżącego celu i pozycji. */
+    private fun publishGuidance() {
+        val g = guidance
+        val target = g?.current
+        if (g == null || target == null) {
+            _navigationState.value = NavigationGuidanceState()
+            return
+        }
+        val lat = liveState.value.currentLatitude
+        val lon = liveState.value.currentLongitude
+        val distance = if (lat != null && lon != null) {
+            RouteOptimizer.calculateDistanceMeters(lat, lon, target.latitude, target.longitude)
+        } else null
+        _navigationState.value = NavigationGuidanceState(
+            isNavigating = true,
+            currentStopIndex = g.currentIndex,
+            totalStops = g.stops.size,
+            currentTargetPlace = target,
+            distanceToTargetMeters = distance,
+            bearingToTarget = if (lat != null && lon != null) {
+                RouteOptimizer.calculateBearing(lat, lon, target.latitude, target.longitude)
+            } else 0f,
+            estimatedTimeMinutes = distance?.let { (it / 1000.0 / 40.0 * 60.0).toInt().coerceAtLeast(1) } ?: 0,
+            completedStopIds = g.visitedIds,
+            routeSessionId = g.routeId,
+            allStops = g.stops
+        )
+    }
+
+    /** Zalicza bieżący punkt, dopisuje go do historii dnia i przechodzi dalej. Po ostatnim zamyka kartę. */
+    fun nextStop() {
+        val g = guidance ?: return
+        val target = g.current ?: return
+        if (target.id !in g.visitedIds) saveVisitToToday(target)
+        val next = g.visitCurrent()
+        if (next.isFinished) {
+            updateGuidance(null)
+            toast("Wszystkie wklejone adresy odwiedzone")
         } else {
-            _navigationState.value = nav.copy(completedStopIds = newCompleted)
+            updateGuidance(next)
+        }
+    }
+
+    private fun saveVisitToToday(place: PlaceEntity) {
+        val live = liveState.value
+        val sessionId = live.currentSessionId
+        if (!live.isTrackingActive || sessionId == null) return
+        viewModelScope.launch {
+            // Ten sam adres mógł się już zapisać z trasy wybranej w zakładce Trasy
+            val now = System.currentTimeMillis()
+            val alreadySaved = repository.dao.getPlacesForSessionSync(sessionId).any {
+                now - it.arrivalTimestamp < 15 * 60_000L &&
+                    RouteOptimizer.calculateDistanceMeters(it.latitude, it.longitude, place.latitude, place.longitude) < 40.0
+            }
+            if (!alreadySaved) {
+                repository.addCustomWaypoint(
+                    sessionId, place.placeName, "Wklejony adres", place.addressDetails.orEmpty(), place.latitude, place.longitude
+                )
+            }
         }
     }
 
     fun prevStop() {
-        val nav = _navigationState.value
-        if (!nav.isNavigating || nav.allStops.isEmpty()) return
-        if (nav.currentStopIndex > 0) {
-            val prevIdx = nav.currentStopIndex - 1
-            _navigationState.value = nav.copy(
-                currentStopIndex = prevIdx,
-                currentTargetPlace = nav.allStops[prevIdx]
-            )
-        }
+        guidance?.let { if (it.currentIndex > 0) updateGuidance(it.select(it.currentIndex - 1)) }
     }
 
     fun selectStop(index: Int) {
-        val nav = _navigationState.value
-        if (!nav.isNavigating || index !in nav.allStops.indices) return
-        _navigationState.value = nav.copy(
-            currentStopIndex = index,
-            currentTargetPlace = nav.allStops[index]
-        )
+        guidance?.let { updateGuidance(it.select(index)) }
     }
 
-    fun stopRouteGuidance() {
-        _navigationState.value = NavigationGuidanceState()
-    }
+    fun stopRouteGuidance() = updateGuidance(null)
 
-    fun optimizeTodayRoute() {
+    /** Układa pozostałe punkty od aktualnej pozycji GPS. */
+    fun reoptimizeRemainingStops() {
         viewModelScope.launch {
-            val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
-            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
-            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
-            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
-            val result = repository.optimizeSessionRoute(session.id, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude)
-            val updated = repository.dao.getPlacesForSessionSync(session.id)
-            _todayPlaces.value = updated
-            if (_navigationState.value.isNavigating) {
-                _navigationState.value = _navigationState.value.copy(
-                    allStops = updated,
-                    currentTargetPlace = updated.getOrNull(_navigationState.value.currentStopIndex)
-                )
+            val position = CurrentPosition.get(getApplication())
+            val g = guidance ?: return@launch
+            if (position == null) {
+                toast("Brak sygnału GPS – nie można ułożyć trasy od Twojej pozycji")
+                return@launch
             }
-        }
-    }
-
-    fun optimizeSession(
-        sessionId: Long,
-        onComplete: (com.example.data.navigation.PlaceOptimizationResult) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            val plan = com.example.data.routes.RoutePlanStore.current(getApplication())
-            val currentLat = plan.start?.latitude ?: liveState.value.currentLatitude
-            val currentLon = plan.start?.longitude ?: liveState.value.currentLongitude
-            val result = repository.optimizeSessionRoute(sessionId, currentLat, currentLon, plan.end?.latitude, plan.end?.longitude)
-            selectSession(sessionId)
-            onComplete(result)
+            val left = g.stops.count { it.id !in g.visitedIds }
+            updateGuidance(g.reorderFrom(position.first, position.second, RoutePlanStore.current(getApplication()).end))
+            toast("Ułożono trasę od Twojej pozycji. Pozostałe punkty: $left")
         }
     }
 
@@ -827,55 +827,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val activeId = activeSession.value?.id ?: latestSession.value?.id
             if (activeId == sessionId) {
                 _todayPlaces.value = updated
-            }
-        }
-    }
-
-    fun reoptimizeRemainingStops(
-        onComplete: (com.example.data.navigation.PlaceOptimizationResult?) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            val nav = _navigationState.value
-            if (!nav.isNavigating || nav.allStops.isEmpty()) {
-                onComplete(null)
-                return@launch
-            }
-            val session = repository.getActiveSession() ?: repository.getOrCreateTodaySession()
-            val currentLat = liveState.value.currentLatitude
-            val currentLon = liveState.value.currentLongitude
-
-            val completed = nav.allStops.filter { nav.completedStopIds.contains(it.id) }
-            val uncompleted = nav.allStops.filter { !nav.completedStopIds.contains(it.id) }
-
-            if (uncompleted.size > 1) {
-                val routeEnd = com.example.data.routes.RoutePlanStore.current(getApplication()).end
-                val optResult = com.example.data.navigation.RouteOptimizer.optimizePlaces(
-                    uncompleted,
-                    currentLat,
-                    currentLon,
-                    routeEnd?.latitude,
-                    routeEnd?.longitude
-                )
-                val allNewStops = completed + optResult.orderedPlaces
-
-                repository.dao.deletePlacesForSession(session.id)
-                val mapped = allNewStops.mapIndexed { idx, p ->
-                    p.copy(id = 0, sessionId = session.id)
-                }
-                repository.dao.insertPlaces(mapped)
-                val refreshed = repository.dao.getPlacesForSessionSync(session.id)
-                _todayPlaces.value = refreshed
-
-                val targetIdx = completed.size.coerceAtMost((refreshed.size - 1).coerceAtLeast(0))
-                val newTarget = refreshed.getOrNull(targetIdx)
-                _navigationState.value = nav.copy(
-                    allStops = refreshed,
-                    currentStopIndex = targetIdx,
-                    currentTargetPlace = newTarget
-                )
-                onComplete(optResult)
-            } else {
-                onComplete(null)
             }
         }
     }

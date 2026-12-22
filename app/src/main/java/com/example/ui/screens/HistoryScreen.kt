@@ -97,7 +97,8 @@ fun HistoryScreen(
     sessions: List<DaySessionEntity>,
     viewModel: com.example.ui.viewmodel.TrackerViewModel? = null,
     onSessionClick: (Long) -> Unit,
-    onStartNavigatingSession: (Long) -> Unit = {},
+    /** Prowadzenie ruszyło – pokaż ekran główny. */
+    onGuidanceStarted: () -> Unit = {},
     onDeleteSession: (Long) -> Unit,
     onSeedSampleDay: () -> Unit,
     /** Narzędzia testowe (przykładowy dzień) – tylko w wersji debug. */
@@ -118,14 +119,12 @@ fun HistoryScreen(
             onGeocodeAddress = { addr ->
                 viewModel?.searchAddress(addr)
             },
-            onConfirmPoints = { points, name, startNavigation ->
+            onConfirmPoints = { points, name, startNavigation, optimize ->
                 showPasteAddressesDialog = false
                 if (startNavigation) {
-                    viewModel?.createAndStartOptimizedRoute(name, points) { sessionId ->
-                        onStartNavigatingSession(sessionId)
-                    }
+                    viewModel?.startPastedRoute(name, points, optimize) { onGuidanceStarted() }
                 } else {
-                    viewModel?.createRouteFromPhotos(name, points) { sessionId ->
+                    viewModel?.createRouteFromPhotos(name, points, optimize) { sessionId ->
                         onSessionClick(sessionId)
                     }
                 }
@@ -162,11 +161,7 @@ fun HistoryScreen(
             viewModel = viewModel,
             onDismiss = { showPhotoRouteDialog = false },
             onRouteCreated = { sessionId, startNavigation ->
-                if (startNavigation) {
-                    onStartNavigatingSession(sessionId)
-                } else {
-                    onSessionClick(sessionId)
-                }
+                if (startNavigation) onGuidanceStarted() else if (sessionId != null) onSessionClick(sessionId)
             }
         )
     }
@@ -590,7 +585,7 @@ fun getBase64FromUri(context: android.content.Context, uri: Uri): String? {
 fun PhotoToRouteDialog(
     viewModel: com.example.ui.viewmodel.TrackerViewModel?,
     onDismiss: () -> Unit,
-    onRouteCreated: (Long, Boolean) -> Unit
+    onRouteCreated: (Long?, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -609,7 +604,7 @@ fun PhotoToRouteDialog(
             onGeocodeAddress = { addr ->
                 viewModel?.searchAddress(addr)
             },
-            onConfirmPoints = { points, _, _ ->
+            onConfirmPoints = { points, _, _, _ ->
                 showPasteDialogInPhotoRoute = false
                 val converted = points.map { p ->
                     DialogLocalPhoto(
@@ -1040,10 +1035,10 @@ fun PhotoToRouteDialog(
                                 longitude = it.longitude
                             )
                         }
-                        viewModel?.createAndStartOptimizedRoute(routeName, compiled) { sessionId ->
+                        viewModel?.startPastedRoute(routeName, compiled) {
                             isSaving = false
                             Toast.makeText(context, "Zoptymalizowano trasę i rozpoczęto nawigację!", Toast.LENGTH_LONG).show()
-                            onRouteCreated(sessionId, true)
+                            onRouteCreated(null, true)
                             onDismiss()
                         }
                     },
@@ -1076,7 +1071,7 @@ fun PhotoToRouteDialog(
                                     longitude = it.longitude
                                 )
                             }
-                            viewModel?.createRouteFromPhotos(routeName, compiled) { sessionId ->
+                            viewModel?.createRouteFromPhotos(routeName, compiled, optimize = false) { sessionId ->
                                 isSaving = false
                                 Toast.makeText(context, "Pomyślnie utworzono trasę w historii!", Toast.LENGTH_LONG).show()
                                 onRouteCreated(sessionId, false)

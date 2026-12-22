@@ -21,10 +21,9 @@ android {
     applicationId = "com.dzienniktras.geotracker"
     minSdk = 24
     targetSdk = 36
-    versionCode = 43
-    versionName = "43.0"
+    versionCode = 44
+    versionName = "44.0"
     // Klucze API nie są trzymane w repozytorium - patrz readSecret() na dole pliku.
-    buildConfigField("String", "NVIDIA_API_KEY", "\"${readSecret("NVIDIA_API_KEY")}\"")
     buildConfigField("String", "GEMINI_API_KEY", "\"${readSecret("GEMINI_API_KEY")}\"")
     // Mapy i adresy MapTiler (dane OSM). Bez klucza aplikacja używa publicznych serwerów OSM.
     buildConfigField("String", "MAPTILER_KEY", "\"${readSecret("MAPTILER_KEY")}\"")

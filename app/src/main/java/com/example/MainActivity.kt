@@ -278,15 +278,7 @@ fun MainAppContent(
     val routeToday by routesViewModel.today.collectAsStateWithLifecycle()
     val routeChoices by routesViewModel.choices.collectAsStateWithLifecycle()
     val routePlan by routesViewModel.plan.collectAsStateWithLifecycle()
-    val routeGuidance by routesViewModel.guidance.collectAsStateWithLifecycle()
-    // Trasa z bazy adresów prowadzi tak samo jak wpisana ręcznie, o ile ta druga nie jest właśnie włączona
-    val isRouteGuidance = !navigationState.isNavigating && routeGuidance.isNavigating
-    LaunchedEffect(Unit) {
-        routesViewModel.routeSelected.collect {
-            viewModel.stopRouteGuidance()
-            currentTab = MainTab.HOME
-        }
-    }
+    val routePlaces by routesViewModel.activeRoutePlaces.collectAsStateWithLifecycle()
     val messageContext = LocalContext.current
     LaunchedEffect(currentTab) {
         // Na zakładce Trasy komunikaty pokazuje RoutesScreen
@@ -467,8 +459,13 @@ fun MainAppContent(
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onAddBatchWaypoints = { sessionId, points ->
-                viewModel.addBatchWaypoints(sessionId, points)
+            onStartPastedRoute = { name, points, optimize ->
+                viewModel.startPastedRoute(name, points, optimize)
+                viewModel.selectSession(null)
+                currentTab = MainTab.HOME
+            },
+            onAddBatchWaypoints = { sessionId, points, optimize ->
+                viewModel.addBatchWaypoints(sessionId, points, optimize)
             },
             onGeocodeAddress = { query ->
                 viewModel.searchAddress(query)
@@ -578,8 +575,8 @@ fun MainAppContent(
                             todayTrips = todayTrips,
                             activeSession = currentTodaySession,
                             isFloatingBarActive = isFloatingBarActive,
-                            navigationState = if (isRouteGuidance) routeGuidance else navigationState,
-                            isRouteGuidance = isRouteGuidance,
+                            navigationState = navigationState,
+                            routePlaces = routePlaces,
                             onStartClick = onStartTrackingClick,
                             onStopClick = { viewModel.stopTracking() },
                             onPauseClick = { viewModel.pauseTracking() },
@@ -598,23 +595,15 @@ fun MainAppContent(
                                 viewModel.updateTodayOdometers(startKm, endKm)
                             },
                             onUpdatePlaceName = { placeId, newName ->
-                                if (isRouteGuidance) routesViewModel.renameStop(placeId, newName)
+                                // Na mapie są punkty trasy z bazy adresów, chyba że trwa prowadzenie po wklejonych
+                                if (!navigationState.isNavigating && routePlaces.isNotEmpty()) routesViewModel.renameStop(placeId, newName)
                                 else viewModel.updatePlaceName(placeId, newName)
                             },
-                            onNextStop = { if (isRouteGuidance) routesViewModel.guidanceVisited() else viewModel.nextStop() },
-                            onPrevStop = { if (isRouteGuidance) routesViewModel.guidancePrevious() else viewModel.prevStop() },
-                            onSelectStop = { if (isRouteGuidance) routesViewModel.guidanceSelect(it) else viewModel.selectStop(it) },
-                            onStopRouteGuidance = { if (isRouteGuidance) routesViewModel.guidanceClose() else viewModel.stopRouteGuidance() },
-                            onReoptimizeRoute = {
-                                if (isRouteGuidance) routesViewModel.guidanceReoptimize()
-                                else viewModel.reoptimizeRemainingStops { res ->
-                                    if (res != null) {
-                                        android.widget.Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(java.util.Locale.getDefault(), "%.1f km", res.distanceSavedMeters / 1000.0)}", android.widget.Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        android.widget.Toast.makeText(context, "Trasa jest już optymalna.", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
+                            onNextStop = { viewModel.nextStop() },
+                            onPrevStop = { viewModel.prevStop() },
+                            onSelectStop = { viewModel.selectStop(it) },
+                            onStopRouteGuidance = { viewModel.stopRouteGuidance() },
+                            onReoptimizeRoute = { viewModel.reoptimizeRemainingStops() },
                             onOpenExternalMap = { lat, lon, label ->
                                 com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
                             },
@@ -668,8 +657,7 @@ fun MainAppContent(
                             onSessionClick = { sessionId ->
                                 viewModel.selectSession(sessionId)
                             },
-                            onStartNavigatingSession = { sessionId ->
-                                viewModel.activateRoute(sessionId)
+                            onGuidanceStarted = {
                                 viewModel.selectSession(null)
                                 currentTab = MainTab.HOME
                             },
