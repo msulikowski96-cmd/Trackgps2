@@ -131,11 +131,7 @@ object RouteExporter {
         trips: List<TripEntity>,
         places: List<PlaceEntity>
     ): String {
-        val durationMillis = if (session.endTime != null) {
-            session.endTime - session.startTime
-        } else {
-            System.currentTimeMillis() - session.startTime
-        }
+        val durationMillis = session.durationMillis()
         val hours = durationMillis / (1000 * 60 * 60)
         val minutes = (durationMillis / (1000 * 60)) % 60
         val durationFormatted = when {

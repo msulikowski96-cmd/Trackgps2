@@ -219,23 +219,34 @@ class LocationTrackingService : Service() {
 
         serviceScope.launch {
             try {
+                val unfinished = repository.getActiveSession()
                 val session = repository.startNewDaySession()
+                if (unfinished != null && unfinished.id != session.id) {
+                    launch {
+                        try { repository.recalculateSession(unfinished.id) } catch (_: Exception) {}
+                    }
+                }
                 currentSessionId = session.id
                 routeWatcher.start(session.id)
 
-                _liveState.update {
-                    LiveTrackingState(
-                        isTrackingActive = true,
-                        currentSessionId = session.id,
-                        // Pozycja pojawi się przy pierwszym odczycie GPS (bez zmyślonego punktu startowego)
-                        currentLatitude = null,
-                        currentLongitude = null,
-                        startTimeMillis = session.startTime,
-                        lastUpdateMillis = session.startTime,
-                        isAutoSimulating = autoSimulationJob?.isActive == true
-                    )
-                }
-                _recentPoints.value = emptyList()
+                // Dzień kontynuowany po przerwie wraca z dystansem, czasem i śladem
+                val savedPoints = repository.getPointsForSessionSync(session.id)
+                _recentPoints.value = savedPoints.takeLast(500)
+                _liveState.value = LiveTrackingState(
+                    isTrackingActive = true,
+                    currentSessionId = session.id,
+                    // Pozycja pojawi się przy pierwszym odczycie GPS (bez zmyślonego punktu startowego)
+                    currentLatitude = null,
+                    currentLongitude = null,
+                    startTimeMillis = session.startTime,
+                    breakMillis = session.breakMillis,
+                    trackingDurationMillis = session.durationMillis(),
+                    totalDistanceMeters = session.totalDistanceMeters,
+                    visitedPlacesCount = session.placeCount,
+                    pointsCount = savedPoints.size,
+                    lastUpdateMillis = System.currentTimeMillis(),
+                    isAutoSimulating = autoSimulationJob?.isActive == true
+                )
 
                 // Check last known location
                 try {
@@ -300,11 +311,12 @@ class LocationTrackingService : Service() {
                     currentLatitude = last?.latitude,
                     currentLongitude = last?.longitude,
                     startTimeMillis = session.startTime,
+                    breakMillis = session.breakMillis,
                     lastUpdateMillis = last?.timestamp,
                     totalDistanceMeters = session.totalDistanceMeters,
                     visitedPlacesCount = session.placeCount,
                     pointsCount = savedPoints.size,
-                    trackingDurationMillis = System.currentTimeMillis() - session.startTime
+                    trackingDurationMillis = session.durationMillis()
                 )
             }
             Log.i("LocationTrackingService", "Wznowiono dzień ${session.id} (${savedPoints.size} punktów)")
@@ -330,25 +342,34 @@ class LocationTrackingService : Service() {
         routeWatcher.stop()
 
         val sessionId = currentSessionId
+        currentSessionId = null
         serviceScope.launch {
-            if (sessionId != null) {
-                repository.stopDaySession(sessionId)
+            // Najpierw zamykamy dzień, żeby zamknięcie aplikacji w trakcie liczenia nie wznowiło śledzenia
+            if (sessionId != null) repository.closeDaySession(sessionId)
+            if (!isTracking) {
+                _liveState.update {
+                    it.copy(
+                        isTrackingActive = false,
+                        isPaused = false,
+                        pauseStartTimeMillis = null,
+                        isAutoSimulating = false,
+                        currentSpeedKmh = 0.0
+                    )
+                }
             }
-
-            _liveState.update {
-                it.copy(
-                    isTrackingActive = false,
-                    isPaused = false,
-                    pauseStartTimeMillis = null,
-                    isAutoSimulating = false,
-                    currentSpeedKmh = 0.0
-                )
-            }
-
             try {
-                ServiceCompat.stopForeground(this@LocationTrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            } catch (_: Exception) {}
-            stopSelf()
+                if (sessionId != null) repository.recalculateSession(sessionId)
+            } catch (e: Exception) {
+                Log.e("LocationTrackingService", "Nie udało się wyliczyć przejazdów dnia", e)
+            }
+
+            // W trakcie liczenia można było znowu nacisnąć START – wtedy usługa działa dalej
+            if (!isTracking) {
+                try {
+                    ServiceCompat.stopForeground(this@LocationTrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                } catch (_: Exception) {}
+                stopSelf()
+            }
         }
     }
 
@@ -401,7 +422,7 @@ class LocationTrackingService : Service() {
                 delay(1000L)
                 if (!isPaused) {
                     val start = _liveState.value.startTimeMillis ?: System.currentTimeMillis()
-                    val duration = System.currentTimeMillis() - start
+                    val duration = (System.currentTimeMillis() - start - _liveState.value.breakMillis).coerceAtLeast(0L)
 
                     _liveState.update {
                         it.copy(trackingDurationMillis = duration)

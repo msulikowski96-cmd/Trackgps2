@@ -27,10 +27,12 @@ interface TrackingDao {
     @Query("SELECT * FROM day_sessions WHERE isActive = 1 ORDER BY id DESC LIMIT 1")
     fun getActiveSessionFlow(): Flow<DaySessionEntity?>
 
-    @Query("SELECT * FROM day_sessions ORDER BY startTime DESC LIMIT 1")
+    // Bez tras ułożonych z adresów lub zdjęć (data z dopiskiem po „_”)
+    @Query("SELECT * FROM day_sessions WHERE instr(dateString, '_') = 0 ORDER BY startTime DESC LIMIT 1")
     fun getLatestSessionFlow(): Flow<DaySessionEntity?>
 
-    @Query("SELECT * FROM day_sessions ORDER BY startTime DESC LIMIT 1")
+    // Bez tras ułożonych z adresów lub zdjęć (data z dopiskiem po „_”)
+    @Query("SELECT * FROM day_sessions WHERE instr(dateString, '_') = 0 ORDER BY startTime DESC LIMIT 1")
     suspend fun getLatestSessionSync(): DaySessionEntity?
 
     @Query("SELECT * FROM day_sessions WHERE dateString = :dateString ORDER BY id DESC LIMIT 1")
@@ -48,8 +50,20 @@ interface TrackingDao {
     @Query("SELECT * FROM day_sessions ORDER BY startTime DESC")
     fun getAllSessions(): Flow<List<DaySessionEntity>>
 
+    @Query("SELECT * FROM day_sessions")
+    suspend fun getAllSessionsSync(): List<DaySessionEntity>
+
     @Query("SELECT * FROM day_sessions WHERE id = :id")
     suspend fun getSessionById(id: Long): DaySessionEntity?
+
+    @Query("UPDATE location_points SET sessionId = :to WHERE sessionId = :from")
+    suspend fun movePoints(from: Long, to: Long)
+
+    @Query("UPDATE trips SET sessionId = :to WHERE sessionId = :from")
+    suspend fun moveTrips(from: Long, to: Long)
+
+    @Query("UPDATE places SET sessionId = :to WHERE sessionId = :from")
+    suspend fun movePlaces(from: Long, to: Long)
 
     @Query("DELETE FROM day_sessions WHERE id = :id")
     suspend fun deleteSessionById(id: Long)

@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.example.data.db.AppDatabase
 import com.example.data.db.TrackingDao
 import com.example.data.location.ReverseGeocoder
@@ -250,68 +251,99 @@ class TrackingRepository(private val context: Context) {
         dao.updateEndOdometer(sessionId, endKm)
     }
 
+    /**
+     * START: kontynuuje dzisiejszy dzień, jeśli już jest (przerwa trafia do [DaySessionEntity.breakMillis]),
+     * a w nowym dniu zakłada kolejny. Jeden dzień kalendarzowy to jeden wpis w Historii.
+     */
     suspend fun startNewDaySession(startOdometerKm: Double? = null): DaySessionEntity = withContext(Dispatchers.IO) {
-        // Stop any active session first
-        val currentActive = dao.getActiveSession()
-        if (currentActive != null) {
-            stopDaySession(currentActive.id)
+        val now = System.currentTimeMillis()
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+
+        // Dzień niezamknięty wcześniej (np. zabrakło STOP): z innej daty kończymy, dzisiejszy trwa dalej
+        dao.getActiveSession()?.let { active ->
+            if (active.dateString == today) return@withContext active
+            closeDaySession(active.id) // przejazdy wyliczy usługa po starcie, żeby START nie czekał
         }
 
-        val now = System.currentTimeMillis()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val displayDateFormat = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL"))
-        val date = Date(now)
+        val existing = dao.getSessionByDate(today)
+        if (existing != null) {
+            val reopened = existing.copy(
+                isActive = true,
+                endTime = null,
+                // Wpis założony samym dodaniem punktu nie ma jeszcze końca – dzień zaczyna się teraz
+                startTime = if (existing.endTime == null) now else existing.startTime,
+                breakMillis = existing.breakMillis + (existing.endTime?.let { (now - it).coerceAtLeast(0L) } ?: 0L),
+                startOdometerKm = existing.startOdometerKm ?: startOdometerKm
+            )
+            dao.updateSession(reopened)
+            return@withContext reopened
+        }
 
         val newSession = DaySessionEntity(
-            dateString = dateFormat.format(date),
-            formattedDate = displayDateFormat.format(date),
+            dateString = today,
+            formattedDate = SimpleDateFormat("d MMMM yyyy", Locale("pl", "PL")).format(Date(now)),
             startTime = now,
-            endTime = null,
-            totalDistanceMeters = 0.0,
             isActive = true,
-            tripCount = 0,
-            placeCount = 0,
-            startOdometerKm = startOdometerKm,
-            endOdometerKm = null
+            startOdometerKm = startOdometerKm
         )
-        val id = dao.insertSession(newSession)
-        newSession.copy(id = id)
+        newSession.copy(id = dao.insertSession(newSession))
     }
 
-    suspend fun stopDaySession(sessionId: Long, endOdometerKm: Double? = null): DaySessionEntity? = withContext(Dispatchers.IO) {
+    /** STOP: od razu zamyka dzień, a potem wylicza przejazdy i postoje (to może potrwać przez szukanie adresów). */
+    suspend fun stopDaySession(sessionId: Long): DaySessionEntity? {
+        closeDaySession(sessionId) ?: return null
+        recalculateSession(sessionId)
+        return withContext(Dispatchers.IO) { dao.getSessionById(sessionId) }
+    }
+
+    suspend fun closeDaySession(sessionId: Long): DaySessionEntity? = withContext(Dispatchers.IO) {
         val session = dao.getSessionById(sessionId) ?: return@withContext null
+        if (!session.isActive) return@withContext session
         val now = System.currentTimeMillis()
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        // Zapomniany dzień z wcześniejszej daty kończy się na ostatnim odczycie GPS, a nie dopiero teraz
+        val lastPoint = if (session.dateString != today) dao.getLatestPointForSession(sessionId)?.timestamp else null
+        val closed = session.copy(isActive = false, endTime = (lastPoint ?: now).coerceAtLeast(session.startTime))
+        dao.updateSession(closed)
+        closed
+    }
 
-        // Process trips and places from all points recorded in this session
-        val points = dao.getPointsForSessionSync(sessionId)
-        val existingPlaces = dao.getPlacesForSessionSync(sessionId)
-        val customPlaces = existingPlaces.filter {
-            it.durationMinutes == 0L || (it.addressDetails?.startsWith("[") == true)
+    /** Łączy wpisy z tego samego dnia w jeden (najwcześniejszy). Zwraca liczbę usuniętych, zbędnych wpisów. */
+    suspend fun mergeSameDaySessions(): Int = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            var removed = 0
+            dao.getAllSessionsSync().filter { !it.isPlannedRoute }.groupBy { it.dateString }.values
+                .filter { it.size > 1 && it.none { s -> s.isActive } }
+                .forEach { sameDay ->
+                    val sorted = sameDay.sortedBy { it.startTime }
+                    val target = sorted.first()
+                    // Czas trasy po połączeniu = suma czasów wpisów
+                    val start = target.startTime
+                    val end = sorted.maxOf { it.endTime ?: it.startTime }
+                    val driven = sorted.sumOf { if (it.endTime == null) 0L else it.durationMillis() }
+                    sorted.drop(1).forEach { extra ->
+                        dao.movePoints(extra.id, target.id)
+                        dao.moveTrips(extra.id, target.id)
+                        dao.movePlaces(extra.id, target.id)
+                        db.routeDao().moveVisits(extra.id, target.id)
+                        db.routeDao().deleteVisitsOfSession(extra.id)
+                        dao.deleteSessionById(extra.id)
+                        removed++
+                    }
+                    dao.updateSession(
+                        target.copy(
+                            endTime = end,
+                            breakMillis = (end - start - driven).coerceAtLeast(0L),
+                            totalDistanceMeters = sorted.sumOf { it.totalDistanceMeters },
+                            tripCount = sorted.sumOf { it.tripCount },
+                            placeCount = sorted.sumOf { it.placeCount },
+                            startOdometerKm = sorted.firstNotNullOfOrNull { it.startOdometerKm },
+                            endOdometerKm = sorted.asReversed().firstNotNullOfOrNull { it.endOdometerKm }
+                        )
+                    )
+                }
+            removed
         }
-
-        val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
-        dao.deleteTripsForSession(sessionId)
-        dao.deletePlacesForSession(sessionId)
-        dao.insertTrips(detection.trips)
-        val mergedPlaces = detection.places + customPlaces
-        dao.insertPlaces(mergedPlaces)
-
-        val totalDist = if (detection.trips.isNotEmpty()) {
-            detection.trips.sumOf { it.distanceMeters }
-        } else {
-            0.0
-        }
-
-        val updated = session.copy(
-            endTime = now,
-            isActive = false,
-            totalDistanceMeters = totalDist,
-            tripCount = detection.trips.size,
-            placeCount = mergedPlaces.size,
-            endOdometerKm = endOdometerKm ?: session.endOdometerKm
-        )
-        dao.updateSession(updated)
-        updated
     }
 
     suspend fun markPointOnRoute(
@@ -427,7 +459,7 @@ class TrackingRepository(private val context: Context) {
                 latest.latitude, latest.longitude,
                 latitude, longitude
             )
-            if (dist >= 4.0) {
+            if (dist >= 4.0 && !TripAndPlaceDetector.isUntrackedGap(latest, latitude, longitude, now)) {
                 addedDistance = dist
             }
         }
@@ -471,36 +503,38 @@ class TrackingRepository(private val context: Context) {
         return dao.getPlacesForSession(sessionId)
     }
 
+    /** Wylicza przejazdy i postoje dnia ze śladu GPS; ręcznie zapisane punkty zostają. */
     suspend fun recalculateSession(sessionId: Long) = withContext(Dispatchers.IO) {
-        val session = dao.getSessionById(sessionId) ?: return@withContext
         val points = dao.getPointsForSessionSync(sessionId)
-        if (points.isNotEmpty()) {
-            val existingPlaces = dao.getPlacesForSessionSync(sessionId)
-            val customPlaces = existingPlaces.filter {
+        if (points.isEmpty()) return@withContext
+        val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
+        // Analiza trwa, więc miejsca i dzień czytamy dopiero teraz – w tym czasie mogło coś dojść
+        db.withTransaction {
+            val session = dao.getSessionById(sessionId) ?: return@withTransaction
+            val customPlaces = dao.getPlacesForSessionSync(sessionId).filter {
                 it.durationMinutes == 0L || (it.addressDetails?.startsWith("[") == true)
             }
-
-            val detection = TripAndPlaceDetector.analyze(sessionId, points, geocoder)
+            val places = detection.places + customPlaces
             dao.deleteTripsForSession(sessionId)
             dao.deletePlacesForSession(sessionId)
             dao.insertTrips(detection.trips)
-            val mergedPlaces = detection.places + customPlaces
-            dao.insertPlaces(mergedPlaces)
-
-            val totalDist = if (detection.trips.isNotEmpty()) {
-                detection.trips.sumOf { it.distanceMeters }
-            } else {
-                0.0
-            }
-
+            dao.insertPlaces(places)
             dao.updateSession(
                 session.copy(
-                    totalDistanceMeters = totalDist,
+                    totalDistanceMeters = detection.trips.sumOf { it.distanceMeters },
                     tripCount = detection.trips.size,
-                    placeCount = mergedPlaces.size
+                    placeCount = places.size
                 )
             )
         }
+    }
+
+    /** Dokańcza wyliczenie dnia, gdy aplikacja została zamknięta zaraz po STOP. */
+    suspend fun finishInterruptedDay() = withContext(Dispatchers.IO) {
+        val last = dao.getLatestSessionSync() ?: return@withContext
+        if (!last.isActive && last.endTime != null && last.tripCount == 0 && last.totalDistanceMeters > 500.0 &&
+            dao.getTripsForSessionSync(last.id).isEmpty()
+        ) recalculateSession(last.id)
     }
 
     suspend fun updatePlaceName(placeId: Long, newName: String) = withContext(Dispatchers.IO) {
@@ -508,6 +542,7 @@ class TrackingRepository(private val context: Context) {
     }
 
     suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {
+        dao.deletePointsForSession(sessionId)
         dao.deleteTripsForSession(sessionId)
         dao.deletePlacesForSession(sessionId)
         db.routeDao().deleteVisitsOfSession(sessionId)

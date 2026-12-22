@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -17,8 +18,20 @@ data class DaySessionEntity(
     val tripCount: Int = 0,
     val placeCount: Int = 0,
     val startOdometerKm: Double? = null,
-    val endOdometerKm: Double? = null
+    val endOdometerKm: Double? = null,
+    /** Przerwy między STOP a ponownym START tego samego dnia (nie wliczają się do czasu trasy). */
+    @ColumnInfo(defaultValue = "0") val breakMillis: Long = 0L
 ) {
+    /** Trasa ułożona z adresów lub zdjęć, a nie przejechany dzień (ma dopisek po dacie, np. „2026-12-21_1766…”). */
+    val isPlannedRoute: Boolean get() = dateString.contains('_')
+
+    /** Czy wpis z kopii (data i start) jest już w tym dniu – także jako część połączonego dnia. */
+    fun containsStart(otherDate: String, otherStart: Long): Boolean =
+        dateString == otherDate && otherStart >= startTime && otherStart <= (endTime ?: Long.MAX_VALUE)
+
+    /** Czas trasy bez przerw; dla trwającego dnia liczony do teraz. */
+    fun durationMillis(now: Long = System.currentTimeMillis()): Long = ((endTime ?: now) - startTime - breakMillis).coerceAtLeast(0L)
+
     val odometerDistanceKm: Double?
         get() = if (startOdometerKm != null && endOdometerKm != null && endOdometerKm >= startOdometerKm) {
             endOdometerKm - startOdometerKm
@@ -139,6 +152,8 @@ data class LiveTrackingState(
     val totalDistanceMeters: Double = 0.0,
     val visitedPlacesCount: Int = 0,
     val startTimeMillis: Long? = null,
+    /** Przerwy odliczane od czasu trasy (STOP i ponowny START tego samego dnia). */
+    val breakMillis: Long = 0L,
     val lastUpdateMillis: Long? = null,
     val pointsCount: Int = 0,
     val isAutoSimulating: Boolean = false

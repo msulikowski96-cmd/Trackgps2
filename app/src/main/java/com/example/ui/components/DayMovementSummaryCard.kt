@@ -74,8 +74,7 @@ fun DayMovementSummaryCard(
     // Czas nagrywania dnia
     val totalTrackingDurationMillis = when {
         liveState.trackingDurationMillis > 0 -> liveState.trackingDurationMillis
-        session != null && session.endTime != null -> (session.endTime - session.startTime).coerceAtLeast(0)
-        session != null -> (now - session.startTime).coerceAtLeast(0)
+        session != null -> session.durationMillis(now)
         else -> 0L
     }
 
