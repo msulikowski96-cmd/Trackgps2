@@ -360,11 +360,25 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         category: String,
         note: String,
         lat: Double,
-        lon: Double
+        lon: Double,
+        timestamp: Long
     ) {
         viewModelScope.launch {
-            repository.addCustomWaypoint(sessionId, name, category, note, lat, lon)
-            selectSession(sessionId)
+            repository.addCustomWaypoint(sessionId, name, category, note, lat, lon, timestamp)
+        }
+    }
+
+    fun updatePlace(place: PlaceEntity) {
+        viewModelScope.launch {
+            repository.updatePlace(place)
+            toast("Zapisano zmiany")
+        }
+    }
+
+    fun deletePlace(placeId: Long) {
+        viewModelScope.launch {
+            repository.deletePlace(placeId)
+            toast("Usunięto punkt")
         }
     }
 
@@ -408,33 +422,34 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private var selectionJob: kotlinx.coroutines.Job? = null
+
     fun selectSession(sessionId: Long?) {
-        if (sessionId == null) {
+        // Bez tego poprzednio oglądany dzień podmieniałby punkty po każdej zmianie w bazie
+        selectionJob?.cancel()
+        if (sessionId == null || sessionId != _selectedSession.value?.id) {
             _selectedSession.value = null
             _selectedPoints.value = emptyList()
             _selectedTrips.value = emptyList()
             _selectedPlaces.value = emptyList()
             _timelineEvents.value = emptyList()
-            return
         }
+        if (sessionId == null) return
 
-        viewModelScope.launch {
-            val session = repository.getSessionById(sessionId)
-            _selectedSession.value = session
-
-            val points = repository.getPointsForSessionSync(sessionId)
-            _selectedPoints.value = points
-
-            repository.getTripsForSession(sessionId).collect { trips ->
-                _selectedTrips.value = trips
-                updateTimeline()
+        selectionJob = viewModelScope.launch {
+            _selectedSession.value = repository.getSessionById(sessionId)
+            _selectedPoints.value = repository.getPointsForSessionSync(sessionId)
+            launch {
+                repository.getTripsForSession(sessionId).collect { trips ->
+                    _selectedTrips.value = trips
+                    updateTimeline()
+                }
             }
-        }
-
-        viewModelScope.launch {
-            repository.getPlacesForSession(sessionId).collect { places ->
-                _selectedPlaces.value = places
-                updateTimeline()
+            launch {
+                repository.getPlacesForSession(sessionId).collect { places ->
+                    _selectedPlaces.value = places
+                    updateTimeline()
+                }
             }
         }
     }

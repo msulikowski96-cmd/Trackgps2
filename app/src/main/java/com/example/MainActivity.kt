@@ -446,9 +446,11 @@ fun MainAppContent(
             places = selectedPlaces,
             timelineEvents = timelineEvents,
             onBackClick = { viewModel.selectSession(null) },
-            onAddWaypoint = { sessionId, name, category, note, lat, lon ->
-                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon)
+            onAddWaypoint = { sessionId, name, category, note, lat, lon, timestamp ->
+                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon, timestamp)
             },
+            onUpdatePlace = viewModel::updatePlace,
+            onDeletePlace = viewModel::deletePlace,
             onUpdateOdometers = { sessionId, startKm, endKm ->
                 viewModel.updateSessionOdometers(sessionId, startKm, endKm)
             },

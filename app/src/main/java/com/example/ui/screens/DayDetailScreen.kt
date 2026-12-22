@@ -98,7 +98,7 @@ import com.example.data.model.PlaceEntity
 import com.example.data.model.TimelineEvent
 import com.example.data.model.TransportMode
 import com.example.data.model.TripEntity
-import com.example.ui.components.AddWaypointDialog
+import com.example.ui.components.PlaceEditDialog
 import com.example.ui.components.OdometerDialog
 import com.example.ui.components.RouteElevationAndSpeedChart
 import com.example.ui.components.TrackingMap
@@ -137,19 +137,21 @@ fun DayDetailScreen(
     places: List<PlaceEntity>,
     timelineEvents: List<TimelineEvent>,
     onBackClick: () -> Unit,
-    onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double) -> Unit = { _, _, _, _, _, _ -> },
+    onAddWaypoint: (sessionId: Long, name: String, category: String, note: String, lat: Double, lon: Double, timestamp: Long) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdatePlace: (PlaceEntity) -> Unit = {},
+    onDeletePlace: (placeId: Long) -> Unit = {},
     onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
     onStartRoute: (Long) -> Unit = {},
     onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit)? = null,
     /** Prowadzenie tylko po wklejonych adresach (bez miejsc już zapisanych w tym dniu). */
     onStartPastedRoute: (points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit = { _, _ -> },
-    onGeocodeAddress: (suspend (String) -> Pair<Double, Double>?)? = null,
-    onOptimizeRoute: ((sessionId: Long) -> Unit)? = null
+    onGeocodeAddress: (suspend (String) -> Pair<Double, Double>?)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showAddWaypointDialog by remember { mutableStateOf(false) }
+    var editedPlace by remember { mutableStateOf<PlaceEntity?>(null) }
     var showPasteAddressesDialog by remember { mutableStateOf(false) }
     var showOdometerDialog by remember { mutableStateOf(false) }
 
@@ -302,21 +304,6 @@ fun DayDetailScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Nawiguj trasą", style = MaterialTheme.typography.labelLarge)
                         }
-                        if (places.size > 2) {
-                            Button(
-                                onClick = { onOptimizeRoute?.invoke(session.id) },
-                                modifier = Modifier.height(48.dp),
-                                shape = MaterialTheme.shapes.medium,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.heroControl,
-                                    contentColor = c.heroContent
-                                )
-                            ) {
-                                Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Optymalizuj", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
                     }
                 }
             }
@@ -412,7 +399,7 @@ fun DayDetailScreen(
                         }
                     } else {
                         items(timelineEvents) { event ->
-                            TimelineEventRow(event = event)
+                            TimelineEventRow(event = event, onEditPlace = { editedPlace = it })
                         }
                     }
                 }
@@ -482,28 +469,6 @@ fun DayDetailScreen(
                                     Text("Wklej listę adresów", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 }
                             }
-
-                            if (places.size > 2) {
-                                FilledTonalButton(
-                                    onClick = { onOptimizeRoute?.invoke(session.id) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Route,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        "Optymalizuj kolejność punktów (najkrótsza trasa)",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
                         }
                     }
 
@@ -513,7 +478,7 @@ fun DayDetailScreen(
                         }
                     } else {
                         items(places) { place ->
-                            PlaceCard(place = place)
+                            PlaceCard(place = place, onEdit = { editedPlace = place })
                         }
                     }
                 }
@@ -708,16 +673,31 @@ fun DayDetailScreen(
 
     // Add Waypoint Dialog
     if (showAddWaypointDialog) {
-        val lastPt = points.lastOrNull()
-        val lat = lastPt?.latitude ?: 52.2297
-        val lon = lastPt?.longitude ?: 21.0122
-        AddWaypointDialog(
+        PlaceEditDialog(
+            place = null,
+            defaultTime = session.endTime?.takeIf { !session.isActive } ?: System.currentTimeMillis(),
+            points = points,
+            onFindAddress = onGeocodeAddress,
             onDismiss = { showAddWaypointDialog = false },
-            onConfirm = { name, category, note ->
-                onAddWaypoint(session.id, name, category, note, lat, lon)
+            onSave = { p ->
+                onAddWaypoint(session.id, p.placeName, p.tag.orEmpty(), p.note, p.latitude, p.longitude, p.arrivalTimestamp)
                 showAddWaypointDialog = false
             }
         )
+    }
+
+    editedPlace?.let { place ->
+        androidx.compose.runtime.key(place.id) {
+            PlaceEditDialog(
+                place = place,
+                defaultTime = place.arrivalTimestamp,
+                points = points,
+                onFindAddress = onGeocodeAddress,
+                onDismiss = { editedPlace = null },
+                onDelete = { onDeletePlace(place.id); editedPlace = null },
+                onSave = { onUpdatePlace(it); editedPlace = null }
+            )
+        }
     }
 
     // Odometer Edit Dialog
@@ -735,7 +715,7 @@ fun DayDetailScreen(
 }
 
 @Composable
-fun TimelineEventRow(event: TimelineEvent) {
+fun TimelineEventRow(event: TimelineEvent, onEditPlace: (PlaceEntity) -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -787,7 +767,9 @@ fun TimelineEventRow(event: TimelineEvent) {
 
         // Timeline details card
         Card(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (event is TimelineEvent.PlaceEvent) Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Edytuj punkt") { onEditPlace(event.place) }.testTag("timeline_place_${event.place.id}") else Modifier),
             shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
@@ -852,12 +834,12 @@ fun TimelineEventRow(event: TimelineEvent) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${event.arrivalFormatted}–${event.departureFormatted} — Pobyt w miejscu",
+                                text = if (event.place.isStay) "${event.arrivalFormatted}–${event.departureFormatted} — Postój" else "${event.arrivalFormatted} — Punkt",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.place
                             )
-                            Surface(
+                            if (event.place.isStay) Surface(
                                 shape = RoundedCornerShape(4.dp),
                                 color = MaterialTheme.appColors.placeContainer
                             ) {
@@ -902,6 +884,7 @@ fun TimelineEventRow(event: TimelineEvent) {
                                     )
                                 }
                             }
+                            Icon(Icons.Default.Edit, contentDescription = "Edytuj punkt", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
                         }
                     }
                     is TimelineEvent.DayEnd -> {
@@ -1043,7 +1026,7 @@ fun TripCard(trip: TripEntity) {
 }
 
 @Composable
-fun PlaceCard(place: PlaceEntity) {
+fun PlaceCard(place: PlaceEntity, onEdit: () -> Unit = {}) {
     val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     val arrivalStr = timeFormat.format(Date(place.arrivalTimestamp))
     val departureStr = timeFormat.format(Date(place.departureTimestamp))
@@ -1055,7 +1038,10 @@ fun PlaceCard(place: PlaceEntity) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClickLabel = "Edytuj punkt", onClick = onEdit)
+            .testTag("place_card_${place.id}"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.appColors.cardBorder.copy(alpha = 0.7f))
@@ -1125,17 +1111,7 @@ fun PlaceCard(place: PlaceEntity) {
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.appColors.placeContainer
-                ) {
-                    Text(
-                        text = durationStr,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.appColors.place,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Icon(Icons.Default.Edit, contentDescription = "Edytuj punkt", tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
             }
 
             if (!photoUri.isNullOrBlank()) {
@@ -1161,14 +1137,14 @@ fun PlaceCard(place: PlaceEntity) {
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "Godzina przyjazdu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = if (place.isStay) "Przyjazd" else "Godzina", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(text = arrivalStr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "Godzina opuszczenia", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (place.isStay) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "Odjazd", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(text = departureStr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (place.isStay) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(text = "Czas pobytu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(text = durationStr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }

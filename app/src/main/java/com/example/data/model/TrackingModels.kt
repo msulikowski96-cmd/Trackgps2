@@ -87,7 +87,22 @@ data class PlaceEntity(
     val durationMinutes: Long,
     val placeName: String,
     val addressDetails: String? = null
-)
+) {
+    /** Kategoria zapisana na początku opisu w nawiasie, np. „[Punkt trasy] Kraków” → „Punkt trasy”. */
+    val tag: String? get() = addressDetails?.takeIf { it.startsWith("[") && it.contains(']') }?.substring(1)?.substringBefore(']')
+
+    /** Opis bez kategorii. */
+    val note: String get() = addressDetails.orEmpty().let { if (tag != null) it.substringAfter(']') else it }.trim()
+
+    /** Postój wykryty ze śladu GPS (ma czas trwania), a nie pojedynczy punkt. */
+    val isStay: Boolean get() = durationMinutes > 0
+
+    companion object {
+        const val STAY_TAG = "Postój"
+        fun details(tag: String?, note: String): String? =
+            listOfNotNull(tag?.let { "[$it]" }, note.trim().ifBlank { null }).joinToString(" ").ifBlank { null }
+    }
+}
 
 enum class TransportMode(val labelPl: String, val iconName: String) {
     WALK("Spacer", "directions_walk"),

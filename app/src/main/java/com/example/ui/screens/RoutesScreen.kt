@@ -1017,10 +1017,11 @@ private fun StopDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArrivalTimePickerDialog(
+internal fun ArrivalTimePickerDialog(
     stopName: String,
     initialMillis: Long,
     onDismiss: () -> Unit,
+    title: String = "Godzina przyjazdu",
     onConfirm: (hour: Int, minute: Int) -> Unit
 ) {
     val initialCal = remember(initialMillis) {
@@ -1037,7 +1038,7 @@ private fun ArrivalTimePickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("Godzina przyjazdu")
+                Text(title)
                 Text(
                     stopName,
                     style = MaterialTheme.typography.bodySmall,

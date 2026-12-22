@@ -290,7 +290,7 @@ class RouteRepository(context: Context) {
         }
         if (existing != null) {
             dao.updateVisitTimestamp(stop.id, sessionId, newTimestamp)
-            tracking.updateWaypointArrivalTime(sessionId, stop.name, existing.timestamp, newTimestamp)
+            tracking.updateWaypointArrivalTime(sessionId, existing.timestamp, newTimestamp)
             return@withContext true
         }
         val lat = stop.latitude ?: fallbackLatitude ?: return@withContext false

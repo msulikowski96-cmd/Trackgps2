@@ -51,6 +51,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 
 - Jeden dzień to jeden wpis: STOP i ponowny START tego samego dnia kontynuują go (kilometry, czas i postęp trasy zostają, przerwa się nie liczy).
 - Starsze, rozdzielone wpisy z tą samą datą można połączyć przyciskiem w Historii. Trasy ułożone ze zdjęć są w osobnej sekcji i nie liczą się do statystyk.
+- Punkty dnia można poprawiać: dotknij punktu w szczegółach dnia, żeby zmienić nazwę, godzinę, notatkę, kategorię lub miejsce albo go usunąć.
+  „Dodaj punkt” dopisuje brakujący (z adresu albo z miejsca, w którym auto było o wybranej godzinie).
 
 ## Statystyki, rekordy i ruch dnia
 

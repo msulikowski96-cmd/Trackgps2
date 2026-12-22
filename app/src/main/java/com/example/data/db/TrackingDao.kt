@@ -125,20 +125,25 @@ interface TrackingDao {
     @Query("SELECT * FROM places WHERE sessionId = :sessionId ORDER BY arrivalTimestamp ASC")
     suspend fun getPlacesForSessionSync(sessionId: Long): List<PlaceEntity>
 
-    @Query("UPDATE places SET placeName = :newName WHERE id = :placeId")
-    suspend fun updatePlaceName(placeId: Long, newName: String)
+    @Query("SELECT * FROM places WHERE id = :id")
+    suspend fun getPlaceById(id: Long): PlaceEntity?
+
+    @Update
+    suspend fun updatePlace(place: PlaceEntity)
+
+    @Query("DELETE FROM places WHERE id = :id")
+    suspend fun deletePlaceById(id: Long)
 
     @Query(
         """
         UPDATE places
         SET arrivalTimestamp = :newTimestamp,
             departureTimestamp = CASE WHEN durationMinutes = 0 THEN :newTimestamp ELSE departureTimestamp END
-        WHERE sessionId = :sessionId AND placeName = :placeName AND arrivalTimestamp = :oldTimestamp
+        WHERE sessionId = :sessionId AND arrivalTimestamp = :oldTimestamp
         """
     )
     suspend fun updatePlaceArrivalTimestamp(
         sessionId: Long,
-        placeName: String,
         oldTimestamp: Long,
         newTimestamp: Long
     )
