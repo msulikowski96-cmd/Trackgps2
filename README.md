@@ -11,7 +11,7 @@ Aplikacja nie korzysta z Google Maps ani z żadnego klucza Google Maps API.
 | --- | --- |
 | Podkład mapy | MapTiler (dane OSM) z kluczem `MAPTILER_KEY`, bez klucza OpenStreetMap; w trybie ciemnym przyciemniany w aplikacji |
 | Adres z pozycji i wyszukiwanie adresu | MapTiler Geocoding albo Nominatim (OSM, maks. 1 zapytanie/s) |
-| Dopasowanie trasy do dróg | OSRM (dane OSM) |
+| Dopasowanie trasy do dróg, czasy przejazdu do układania kolejności | OSRM (dane OSM) |
 | Nawigacja głosowa | OsmAnd, Organic Maps lub CoMaps; bez nich openstreetmap.org |
 
 Dane mapy © [współtwórcy OpenStreetMap](https://www.openstreetmap.org/copyright), licencja ODbL.
@@ -34,6 +34,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   kolejności zaczyna wtedy od adresu początkowego (bez niego: od pozycji GPS) i kończy blisko końcowego (`RouteClustering.orderWithEndpoints`,
   najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`). Tak samo układane są trasy
   ze zdjęć, z wklejonej listy i ze skanu AI. Na mapie tras początek to znacznik **S**, a koniec **K**.
+- Kolejność liczy się według czasu przejazdu po drogach (`RouteOptimizer`, `RoadTravelTimes`: OSRM Table, bez korków, do 200 punktów).
+  Bez internetu albo gdy serwer nie odpowiada, liczona jest odległość w linii prostej, a komunikat o tym mówi.
 - Karta „Prowadzenie punkt po punkcie” na ekranie głównym pojawia się po wklejeniu adresów (Historia → Wklej adresy) i prowadzi
   tylko po nich (`PastedGuidance`). Wklejone adresy dopisują się do dzisiejszej trasy: liczą się w „Trasa na dziś” i w Historii jest
   jeden dzień, a nie dwie trasy. „Zapisz w Trasach” tworzy z nich stałą trasę w bazie adresów. W oknie wklejania można wpisać

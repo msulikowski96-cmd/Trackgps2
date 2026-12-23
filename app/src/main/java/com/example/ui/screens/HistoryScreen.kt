@@ -960,35 +960,26 @@ fun PhotoToRouteDialog(
                         if (photosList.size > 2) {
                             OutlinedButton(
                                 onClick = {
-                                    val unlocated = photosList.filter { !it.located }
-                                    val input = photosList.filter { it.located }.map {
-                                        com.example.data.repository.PhotoLocationData(
-                                            photoUri = it.uriString,
-                                            address = it.address,
-                                            name = it.name,
-                                            latitude = it.latitude,
-                                            longitude = it.longitude
-                                        )
+                                    val listed = photosList
+                                    isSaving = true
+                                    coroutineScope.launch {
+                                        val route = com.example.data.navigation.RouteOptimizer
+                                            .optimize(listed.filter { it.located }, null, null) { it.latitude to it.longitude }
+                                        isSaving = false
+                                        // Lista zmieniona w czasie liczenia zostaje taka, jak ją zostawiono
+                                        if (photosList == listed) {
+                                            photosList = route.ordered + listed.filter { !it.located }
+                                            Toast.makeText(context, "Ułożono kolejność. ${route.basis}", Toast.LENGTH_LONG).show()
+                                        }
                                     }
-                                    val opt = com.example.data.navigation.RouteOptimizer.optimizeRoute(input)
-                                    photosList = opt.orderedPoints.mapIndexed { idx, p ->
-                                        DialogLocalPhoto(
-                                            uriString = p.photoUri,
-                                            name = p.name,
-                                            address = p.address,
-                                            latitude = p.latitude,
-                                            longitude = p.longitude
-                                        )
-                                    } + unlocated
-                                    val savedKm = opt.distanceSavedMeters / 1000.0
-                                    Toast.makeText(context, "Zoptymalizowano trasę! Zaoszczędzono ${String.format(Locale.getDefault(), "%.1f km", savedKm)} (TSP)", Toast.LENGTH_SHORT).show()
                                 },
+                                enabled = !isSaving,
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(3.dp))
-                                Text("Optymalizuj (TSP)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("Ułóż trasę", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

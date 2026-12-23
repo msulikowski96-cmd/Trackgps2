@@ -10,7 +10,7 @@
 <main>
   <header><div class="logo">DT</div><h1>Polityka prywatności</h1></header>
   <p class="muted">Aplikacja „Dziennik Tras” (Android, pakiet <code>com.dzienniktras.geotracker</code>).
-    Obowiązuje od 5 listopada 2026 r. Ostatnia aktualizacja: 9 grudnia 2026 r. (styl jazdy, koszty paliwa, miejsce parkowania – tylko w telefonie).</p>
+    Obowiązuje od 5 listopada 2026 r. Ostatnia aktualizacja: 23 grudnia 2026 r. (układanie trasy według czasu przejazdu).</p>
 
   <div class="card">
     <strong>W skrócie:</strong>
@@ -87,8 +87,9 @@
     <li><strong>Cloudflare</strong> (Workers i baza D1) – serwer zakładki „Kierowcy”, przechowuje dane opisane w punkcie 2c.</li>
     <li><strong>MapTiler</strong> (mapy i wyszukiwanie adresów, dane OpenStreetMap) – aplikacja pobiera kafelki
       mapy dla oglądanego obszaru oraz wysyła współrzędne lub wpisany adres, aby ustalić nazwę miejsca.</li>
-    <li><strong>OSRM / OpenStreetMap</strong> – tylko gdy sam włączysz na mapie opcję dopasowania trasy do dróg,
-      punkty trasy są wysyłane do usługi wyznaczania dróg.</li>
+    <li><strong>OSRM / OpenStreetMap</strong> – gdy układasz kolejność trasy, do usługi wyznaczania dróg wysyłane są
+      współrzędne jej punktów oraz początku i końca (może nim być Twoja aktualna pozycja), bez nazw i adresów. Punkty
+      przejechanej trasy są wysyłane tylko wtedy, gdy sam włączysz na mapie opcję dopasowania trasy do dróg.</li>
   </ul>
   <p>Wszystkie połączenia są szyfrowane (HTTPS).</p>
 

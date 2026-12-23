@@ -101,7 +101,7 @@ object RouteClustering {
         endLat: Double? = null,
         endLon: Double? = null
     ): List<Int> {
-        val order = nearestNeighbourOrder(points, startLat, startLon).toMutableList()
+        val order = nearestNeighbourOrder(points, startLat, startLon)
         val hasStart = startLat != null && startLon != null
         val hasEnd = endLat != null && endLon != null
         if (order.size < 2 || (!hasStart && !hasEnd)) return order
@@ -119,19 +119,56 @@ object RouteClustering {
             return dist(a.first, a.second, b.first, b.second)
         }
 
+        return improve(order, ::edge)
+    }
+
+    /**
+     * Kolejność według czasów przejazdu [times] (sekundy z wiersza do kolumny; tam i z powrotem mogą się różnić).
+     * [straight] to kolejność liczona w linii prostej – wynik nigdy nie jest od niej wolniejszy. Zwraca też czas całej trasy.
+     */
+    fun orderByTimes(times: Array<DoubleArray>, straight: List<Int>, start: Int?, end: Int?): Pair<List<Int>, Double> {
+        fun edge(from: Int?, to: Int?): Double {
+            val row = times[from ?: start ?: return 0.0]
+            return row[to ?: end ?: return 0.0]
+        }
+        fun total(order: List<Int>): Double =
+            (listOf<Int?>(null) + order).zip(order + listOf<Int?>(null)).sumOf { (a, b) -> edge(a, b) }
+
+        val left = straight.toMutableList()
+        val nearest = mutableListOf<Int>()
+        while (left.isNotEmpty()) {
+            val next = if (nearest.isEmpty() && start == null) left.first() else left.minBy { edge(nearest.lastOrNull(), it) }
+            nearest += next
+            left.remove(next)
+        }
+        return listOf(improve(straight, ::edge), improve(nearest, ::edge)).map { it to total(it) }.minBy { it.second }
+    }
+
+    /**
+     * Skraca trasę, odwracając jej fragmenty (2-opt) i przenosząc po 1–3 punkty. [edge] to koszt przejazdu między
+     * punktami; null po lewej oznacza początek trasy, po prawej jej koniec. Koszt może zależeć od kierunku.
+     */
+    private fun improve(seed: List<Int>, edge: (Int?, Int?) -> Double): List<Int> {
+        val order = seed.toMutableList()
         var improved = true
         var passes = 0
         while (improved && passes < 60) {
             improved = false
             passes++
             for (i in 0 until order.size - 1) {
+                // Koszt fragmentu i..k w obecnym kierunku i po odwróceniu
+                var forward = 0.0
+                var backward = 0.0
                 for (k in i + 1 until order.size) {
+                    forward += edge(order[k - 1], order[k])
+                    backward += edge(order[k], order[k - 1])
                     val prev = if (i > 0) order[i - 1] else null
                     val next = if (k < order.size - 1) order[k + 1] else null
-                    val before = edge(prev, order[i]) + edge(order[k], next)
-                    val after = edge(prev, order[k]) + edge(order[i], next)
+                    val before = edge(prev, order[i]) + forward + edge(order[k], next)
+                    val after = edge(prev, order[k]) + backward + edge(order[i], next)
                     if (after < before - 1e-9) {
                         order.subList(i, k + 1).reverse()
+                        forward = backward.also { backward = forward }
                         improved = true
                     }
                 }

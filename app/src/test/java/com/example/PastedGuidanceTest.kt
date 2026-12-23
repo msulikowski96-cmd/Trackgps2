@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.PlaceEntity
+import com.example.data.navigation.RoadTravelTimes
 import com.example.data.navigation.RouteOptimizer
 import com.example.data.repository.PhotoLocationData
 import com.example.data.repository.TrackingRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,30 +51,38 @@ class PastedGuidanceTest {
         assertTrue("warunek nie został spełniony", condition())
     }
 
+    /** Testy nie łączą się z internetem: bez czasów przejazdu liczy się linia prosta. */
+    @Before fun offline() { RoadTravelTimes.fetch = { null } }
+
+    private fun order(points: List<PhotoLocationData>, start: Pair<Double, Double>?, end: Pair<Double, Double>? = null) =
+        runBlocking { RouteOptimizer.optimize(points, start, end) { it.latitude to it.longitude } }.ordered
+
     @Test fun orderStartsFromCurrentPosition() {
         val points = listOf(point("Środek", 50.02), point("Daleko", 50.03), point("Blisko", 50.01))
-        assertEquals(listOf("Blisko", "Środek", "Daleko"), RouteOptimizer.optimizeRoute(points, 50.0, 19.0).orderedPoints.map { it.name })
-        assertEquals(listOf("Daleko", "Środek", "Blisko"), RouteOptimizer.optimizeRoute(points, 50.04, 19.0).orderedPoints.map { it.name })
-        assertEquals(listOf("Blisko", "Daleko"), RouteOptimizer.optimizeRoute(points.drop(1), 50.0, 19.0).orderedPoints.map { it.name })
+        assertEquals(listOf("Blisko", "Środek", "Daleko"), order(points, 50.0 to 19.0).map { it.name })
+        assertEquals(listOf("Daleko", "Środek", "Blisko"), order(points, 50.04 to 19.0).map { it.name })
+        assertEquals(listOf("Blisko", "Daleko"), order(points.drop(1), 50.0 to 19.0).map { it.name })
     }
 
     @Test fun chosenEndIsLast() {
         val points = listOf(point("A", 50.02), point("C", 50.03), point("B", 50.01))
-        assertEquals(listOf("B", "A", "C"), RouteOptimizer.optimizeRoute(points, 50.0, 19.0, 50.035, 19.0).orderedPoints.map { it.name })
+        assertEquals(listOf("B", "A", "C"), order(points, 50.0 to 19.0, 50.035 to 19.0).map { it.name })
     }
 
     /** 40 losowych tras po 7 punktów: wynik porównany z najlepszą z wszystkich możliwych kolejności. */
     @Test fun orderIsCloseToTheBestPossible() {
+        fun length(route: List<PhotoLocationData>) = (listOf(50.1 to 19.15) + route.map { it.latitude to it.longitude })
+            .zipWithNext { a, b -> RouteOptimizer.calculateDistanceMeters(a.first, a.second, b.first, b.second) }.sum()
         val random = Random(7)
         var total = 0.0
         var best = 0.0
         repeat(40) {
             val points = List(7) { i -> point("$i", 50.0 + random.nextDouble() * 0.2, 19.0 + random.nextDouble() * 0.3) }
-            val result = RouteOptimizer.optimizeRoute(points, 50.1, 19.15)
-            assertEquals(points.toSet(), result.orderedPoints.toSet())
-            val optimum = permutations(points).minOf { RouteOptimizer.totalRouteDistance(it, 50.1, 19.15) }
-            assertTrue(result.optimizedDistanceMeters <= optimum * 1.15)
-            total += result.optimizedDistanceMeters
+            val result = order(points, 50.1 to 19.15)
+            assertEquals(points.toSet(), result.toSet())
+            val optimum = permutations(points).minOf { length(it) }
+            assertTrue(length(result) <= optimum * 1.15)
+            total += length(result)
             best += optimum
         }
         assertTrue("średnio ${total / best}", total <= best * 1.02)
@@ -92,9 +102,10 @@ class PastedGuidanceTest {
         assertTrue(g.visitCurrent().isFinished)
     }
 
-    @Test fun reorderKeepsVisitedAndStartsNearest() {
+    @Test fun newOrderKeepsVisitedFirst() {
         val g = PastedGuidance(listOf(place(1, 50.01), place(2, 50.02), place(3, 50.03), place(4, 50.04))).visitCurrent()
-        val reordered = g.reorderFrom(50.05, 19.0)
+        val reordered = g.withOrder(listOf(4, 3))
+        // Punkt 2 pominięty w kolejności (np. dodany w czasie liczenia) trafia na koniec, a nie znika
         assertEquals(listOf(1L, 4L, 3L, 2L), reordered.stops.map { it.id })
         assertEquals(4L, reordered.currentId)
     }
@@ -179,8 +190,11 @@ class PastedGuidanceTest {
         assertTrue(g.visitCurrent().underway)
         assertFalse(g.visitCurrent().copy(active = false).underway)
         // Z 50.022 najbliżej jest punkt 2, ale trasa kończy się na południu, więc najpierw północ
-        assertEquals(listOf(3L, 2L, 1L), g.reorderFrom(50.022, 19.0).stops.map { it.id })
-        assertEquals(2L, g.copy(end = null).reorderFrom(50.022, 19.0).stops.first().id)
+        fun reordered(end: RouteEndpoint?) = runBlocking {
+            RouteOptimizer.optimize(g.waiting, 50.022 to 19.0, end?.let { it.latitude to it.longitude }) { it.latitude to it.longitude }
+        }.ordered.map { it.id }
+        assertEquals(listOf(3L, 2L, 1L), reordered(g.end))
+        assertEquals(2L, reordered(null).first())
     }
 
     @Test fun pasteEndpointsAreRememberedAndLookedUpOnce() = runBlocking {

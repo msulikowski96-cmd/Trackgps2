@@ -19,6 +19,8 @@ class RouteEndpointsTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
+    @org.junit.Before fun offline() { com.example.data.navigation.RoadTravelTimes.fetch = { null } }
+
     // Punkty na jednej linii na wschód od startu (lon rośnie): 0 jest najbliżej startu, 4 najdalej.
     private val line = (0..4).map { 50.0 to (20.0 + it * 0.1) }
 
