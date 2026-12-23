@@ -1,33 +1,32 @@
 package com.example.data.navigation
 
-import com.example.data.model.PlaceEntity
-import com.example.data.repository.PhotoLocationData
 import com.example.data.routes.RouteClustering
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class OptimizationResult(
-    val orderedPoints: List<PhotoLocationData>,
-    val originalDistanceMeters: Double,
-    val optimizedDistanceMeters: Double,
-    val distanceSavedMeters: Double,
-    val percentageSaved: Double
-)
-
-data class PlaceOptimizationResult(
-    val orderedPlaces: List<PlaceEntity>,
-    val originalDistanceMeters: Double,
-    val optimizedDistanceMeters: Double,
-    val distanceSavedMeters: Double,
-    val percentageSaved: Double
-)
+/** Punkty w kolejności jazdy. */
+data class OptimizedRoute<T>(
+    val ordered: List<T>,
+    /** Czas jazdy całą trasą po drogach, bez korków i postojów; null = nie było czasów z mapy dróg (np. brak internetu) i liczono w linii prostej. */
+    val drivingSeconds: Double?
+) {
+    /** Dopisek do komunikatu: skąd wzięła się kolejność. */
+    val basis: String
+        get() {
+            val minutes = ((drivingSeconds ?: return "Mapa dróg nie odpowiada – policzono w linii prostej.") / 60).roundToInt().coerceAtLeast(1)
+            val time = if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
+            return "Według czasu przejazdu po drogach: ok. $time jazdy bez korków."
+        }
+}
 
 /**
- * Silnik optymalizacji trasy (Problem Komiwojażera / TSP).
- * Wykorzystuje algorytm Najbliższego Sąsiada (Nearest Neighbor) oraz lokalne ulepszenie 2-Opt,
- * aby ułożyć punkty w najbardziej optymalnej kolejności z minimalnym dystansem przejazdu.
+ * Układa kolejność punktów: według czasu przejazdu po drogach ([RoadTravelTimes]), a bez internetu według
+ * odległości w linii prostej. Najbliższy sąsiad plus poprawki, patrz [RouteClustering].
  */
 object RouteOptimizer {
 
@@ -61,67 +60,36 @@ object RouteOptimizer {
     }
 
     /**
-     * Oblicza całkowity dystans trasy dla listy punktów.
+     * Najszybsza kolejność od [start] (zwykle GPS kierowcy) do [end]. Bez obu zaczyna od pierwszego punktu,
+     * bez samego końca kończy się tam, gdzie wyjdzie najkrócej.
      */
-    fun totalRouteDistance(points: List<PhotoLocationData>, startLat: Double? = null, startLon: Double? = null): Double {
-        if (points.isEmpty()) return 0.0
-        var total = 0.0
-
-        if (startLat != null && startLon != null) {
-            total += calculateDistanceMeters(startLat, startLon, points.first().latitude, points.first().longitude)
+    suspend fun <T> optimize(
+        items: List<T>,
+        start: Pair<Double, Double>?,
+        end: Pair<Double, Double>?,
+        position: (T) -> Pair<Double, Double>
+    ): OptimizedRoute<T> = withContext(Dispatchers.Default) {
+        if (items.isEmpty()) return@withContext OptimizedRoute(items, null)
+        if (start == null && end == null) {
+            val rest = optimizeBetween(items.drop(1), position(items.first()), null, position)
+            return@withContext rest.copy(ordered = items.take(1) + rest.ordered)
         }
-
-        for (i in 0 until points.size - 1) {
-            total += calculateDistanceMeters(
-                points[i].latitude, points[i].longitude,
-                points[i + 1].latitude, points[i + 1].longitude
-            )
-        }
-        return total
+        optimizeBetween(items, start, end, position)
     }
 
-    /**
-     * Układa punkty w najkrótszą kolejność od pozycji startowej (zwykle aktualny GPS kierowcy),
-     * opcjonalnie tak, żeby trasa kończyła się przy podanym adresie. Bez startu zaczyna od pierwszego punktu.
-     */
-    fun optimizeRoute(
-        points: List<PhotoLocationData>,
-        startLat: Double? = null,
-        startLon: Double? = null,
-        endLat: Double? = null,
-        endLon: Double? = null
-    ): OptimizationResult {
-        val order = RouteClustering.orderWithEndpoints(points.map { it.latitude to it.longitude }, startLat, startLon, endLat, endLon)
-        val ordered = order.map { points[it] }
-        val before = totalRouteDistance(points, startLat, startLon)
-        val after = totalRouteDistance(ordered, startLat, startLon)
-        val saved = (before - after).coerceAtLeast(0.0)
-        return OptimizationResult(ordered, before, after, saved, percent(saved, before))
-    }
-
-    /** To samo dla miejsc zapisanych w bazie. */
-    fun optimizePlaces(
-        places: List<PlaceEntity>,
-        startLat: Double? = null,
-        startLon: Double? = null,
-        endLat: Double? = null,
-        endLon: Double? = null
-    ): PlaceOptimizationResult {
-        val order = RouteClustering.orderWithEndpoints(places.map { it.latitude to it.longitude }, startLat, startLon, endLat, endLon)
-        val ordered = order.map { places[it] }
-        val before = calculatePlacesDistance(places, startLat, startLon)
-        val after = calculatePlacesDistance(ordered, startLat, startLon)
-        val saved = (before - after).coerceAtLeast(0.0)
-        return PlaceOptimizationResult(ordered, before, after, saved, percent(saved, before))
-    }
-
-    private fun percent(saved: Double, before: Double): Double = if (before > 0) saved / before * 100.0 else 0.0
-
-    private fun calculatePlacesDistance(places: List<PlaceEntity>, startLat: Double?, startLon: Double?): Double {
-        if (places.isEmpty()) return 0.0
-        val first = if (startLat != null && startLon != null) {
-            calculateDistanceMeters(startLat, startLon, places.first().latitude, places.first().longitude)
-        } else 0.0
-        return first + places.zipWithNext { a, b -> calculateDistanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) }.sum()
+    private suspend fun <T> optimizeBetween(
+        items: List<T>,
+        start: Pair<Double, Double>?,
+        end: Pair<Double, Double>?,
+        position: (T) -> Pair<Double, Double>
+    ): OptimizedRoute<T> {
+        val points = items.map(position)
+        val straight = RouteClustering.orderWithEndpoints(points, start?.first, start?.second, end?.first, end?.second)
+        val times = RoadTravelTimes.between(points + listOfNotNull(start, end))
+            ?: return OptimizedRoute(straight.map { items[it] }, null)
+        val startIndex = if (start != null) points.size else null
+        val endIndex = if (end != null) points.size + listOfNotNull(start).size else null
+        val (order, seconds) = RouteClustering.orderByTimes(times, straight, startIndex, endIndex)
+        return OptimizedRoute(order.map { items[it] }, seconds)
     }
 }

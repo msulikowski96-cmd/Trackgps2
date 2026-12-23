@@ -327,9 +327,9 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
                 _messages.tryEmit("Brak sygnału GPS – nie można ułożyć trasy od Twojej pozycji")
                 return@launch
             }
-            repo.optimizeOrder(groupId, start.first, start.second, p.end?.latitude, p.end?.longitude)
+            val route = repo.optimizeOrder(groupId, start.first, start.second, p.end?.latitude, p.end?.longitude)
             val from = if (p.start != null) "od adresu początkowego" else "od Twojej pozycji"
-            _messages.tryEmit("Ułożono kolejność $from" + if (p.end != null) " do adresu końcowego" else "")
+            _messages.tryEmit("Ułożono kolejność $from" + (if (p.end != null) " do adresu końcowego" else "") + ". ${route.basis}")
         }
     }
 

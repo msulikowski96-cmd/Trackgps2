@@ -581,7 +581,7 @@ class AutoCarDataBridge(
         val start = snap.plan.start
         val end = snap.plan.end
         scope.launch {
-            routeRepo.optimizeOrder(
+            val route = routeRepo.optimizeOrder(
                 groupId,
                 start?.latitude ?: live.currentLatitude,
                 start?.longitude ?: live.currentLongitude,
@@ -594,7 +594,7 @@ class AutoCarDataBridge(
                     start != null -> "Ułożono trasę od ustawionego startu"
                     end != null -> "Ułożono trasę tak, by kończyła się w ustawionym miejscu"
                     else -> "Ułożono kolejność od najbliższego punktu"
-                }
+                } + if (route.drivingSeconds == null) " (w linii prostej)" else ""
             )
             notifyListeners()
         }

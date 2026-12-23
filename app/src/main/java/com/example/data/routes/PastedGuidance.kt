@@ -2,7 +2,6 @@ package com.example.data.routes
 
 import android.content.Context
 import com.example.data.model.PlaceEntity
-import com.example.data.navigation.RouteOptimizer
 import com.example.data.repository.PhotoLocationData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,11 +44,14 @@ data class PastedGuidance(
     /** Kierowca jest już w trasie, więc kolejne adresy układa się od jego pozycji, a nie od punktu początkowego. */
     val underway: Boolean get() = active && visitedIds.isNotEmpty()
 
-    /** Układa pozostałe punkty od podanej pozycji do punktu końcowego; odwiedzone zostają na początku. */
-    fun reorderFrom(latitude: Double?, longitude: Double?): PastedGuidance {
-        val (done, left) = stops.partition { it.id in visitedIds }
-        val ordered = RouteOptimizer.optimizePlaces(left, latitude, longitude, end?.latitude, end?.longitude).orderedPlaces
-        return copy(stops = done + ordered, currentId = ordered.firstOrNull()?.id ?: currentId)
+    /** Adresy, które czekają na wizytę. */
+    val waiting: List<PlaceEntity> get() = stops.filter { it.id !in visitedIds }
+
+    /** Ustawia czekające punkty w podanej kolejności (identyfikatory); odwiedzone zostają na początku. */
+    fun withOrder(ids: List<Long>): PastedGuidance {
+        val rank = ids.withIndex().associate { (i, id) -> id to i }
+        val ordered = waiting.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+        return copy(stops = stops.filter { it.id in visitedIds } + ordered, currentId = ordered.firstOrNull()?.id ?: currentId)
     }
 
     /**

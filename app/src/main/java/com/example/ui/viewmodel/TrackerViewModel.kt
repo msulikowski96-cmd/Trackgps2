@@ -564,13 +564,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val before = guidance ?: PastedGuidance.EMPTY
             val from = if (order.optimize) startPosition(order.start, preferGps = before.underway) else null
+            val route = if (order.optimize) fastestRoute((guidance ?: PastedGuidance.EMPTY).plus(points).waiting, from, order.end) else null
+            // Od nowa ze stanu karty: w czasie pobierania dróg kierowca mógł coś odhaczyć
             var next = (guidance ?: PastedGuidance.EMPTY).plus(points)
-            if (order.optimize) next = next.copy(start = order.start, end = order.end).reorderFrom(from?.first, from?.second)
+            if (route != null) next = next.copy(start = order.start, end = order.end).withOrder(route.ordered.map { it.id })
             updateGuidance(next)
             if (!liveState.value.isTrackingActive) startTracking()
+            if (route != null && route.ordered.size > 1) toast(route.basis)
             onComplete()
         }
     }
+
+    private suspend fun fastestRoute(stops: List<PlaceEntity>, from: Pair<Double, Double>?, end: RouteEndpoint?) =
+        RouteOptimizer.optimize(stops, from, end?.let { it.latitude to it.longitude }) { it.latitude to it.longitude }
 
     /** Zapisuje wklejone adresy jako nową trasę w zakładce Trasy (do użycia także w inne dni). */
     fun saveToRoutes(name: String, points: List<com.example.data.repository.PhotoLocationData>, order: PasteOrder) {
@@ -595,9 +601,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     ): List<com.example.data.repository.PhotoLocationData> {
         if (!order.optimize) return points
         val from = startPosition(order.start)
-        return withContext(Dispatchers.Default) {
-            RouteOptimizer.optimizeRoute(points, from?.first, from?.second, order.end?.latitude, order.end?.longitude).orderedPoints
-        }
+        val end = order.end?.let { it.latitude to it.longitude }
+        val route = RouteOptimizer.optimize(points, from, end) { it.latitude to it.longitude }
+        if (points.size > 1) toast(route.basis)
+        return route.ordered
     }
 
     /**
@@ -834,9 +841,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 toast("Brak sygnału GPS – nie można ułożyć trasy od Twojej pozycji")
                 return@launch
             }
-            val left = g.stops.count { it.id !in g.visitedIds }
-            updateGuidance(g.reorderFrom(position.first, position.second))
-            toast("Ułożono trasę od Twojej pozycji. Pozostałe punkty: $left")
+            val route = fastestRoute(g.waiting, position, g.end)
+            val now = guidance?.takeIf { it.active } ?: return@launch
+            updateGuidance(now.withOrder(route.ordered.map { it.id }))
+            toast("Ułożono trasę od Twojej pozycji. Pozostałe punkty: ${now.waiting.size}. ${route.basis}")
         }
     }
 

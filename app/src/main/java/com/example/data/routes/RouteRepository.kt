@@ -1,6 +1,8 @@
 package com.example.data.routes
 
 import android.content.Context
+import com.example.data.navigation.OptimizedRoute
+import com.example.data.navigation.RouteOptimizer
 import com.example.data.db.AppDatabase
 import com.example.data.db.RouteDao
 import com.example.data.model.RouteGroupEntity
@@ -215,7 +217,7 @@ class RouteRepository(context: Context) {
 
     /**
      * Układa kolejność punktów trasy: od adresu początkowego (albo pozycji GPS) do najbliższego nieodwiedzonego,
-     * a gdy podano adres końcowy, tak żeby trasa kończyła się blisko niego.
+     * a gdy podano adres końcowy, tak żeby trasa kończyła się blisko niego. Liczy się czas przejazdu po drogach.
      */
     suspend fun optimizeOrder(
         groupId: Long,
@@ -223,12 +225,16 @@ class RouteRepository(context: Context) {
         startLon: Double?,
         endLat: Double? = null,
         endLon: Double? = null
-    ) = withContext(Dispatchers.IO) {
-        val stops = dao.getStops(groupId)
-        val located = stops.filter { it.hasPosition }
-        val order = RouteClustering.orderWithEndpoints(located.map { it.latitude!! to it.longitude!! }, startLat, startLon, endLat, endLon)
-        val sorted = order.map { located[it] } + stops.filterNot { it.hasPosition }
-        sorted.forEachIndexed { i, s -> if (s.orderIndex != i) dao.updateStop(s.copy(orderIndex = i)) }
+    ): OptimizedRoute<RouteStopEntity> = withContext(Dispatchers.IO) {
+        fun point(lat: Double?, lon: Double?) = if (lat != null && lon != null) lat to lon else null
+        val route = RouteOptimizer.optimize(
+            dao.getStops(groupId).filter { it.hasPosition }, point(startLat, startLon), point(endLat, endLon)
+        ) { it.latitude!! to it.longitude!! }
+        // Lista czytana od nowa: w czasie pobierania dróg ktoś mógł poprawić, dodać albo usunąć punkt
+        val rank = route.ordered.withIndex().associate { (i, s) -> s.id to i }
+        dao.getStops(groupId).sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+            .forEachIndexed { i, s -> if (s.orderIndex != i) dao.updateStop(s.copy(orderIndex = i)) }
+        route
     }
 
     /**
