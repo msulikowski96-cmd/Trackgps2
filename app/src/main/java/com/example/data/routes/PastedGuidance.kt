@@ -20,7 +20,11 @@ data class PastedGuidance(
     /** false = karta zamknięta („Zakończ” albo wszystko odwiedzone); odwiedzone nadal liczą się do dnia. */
     val active: Boolean = true,
     /** Dzień, do którego należą odwiedzone punkty. */
-    val dayId: Long? = null
+    val dayId: Long? = null,
+    /** Wybrany punkt początkowy; null = trasa układana od pozycji GPS. */
+    val start: RouteEndpoint? = null,
+    /** Wybrany punkt końcowy; null = koniec w ostatnim punkcie. Nie jest przystankiem do zaliczenia. */
+    val end: RouteEndpoint? = null
 ) {
     val currentIndex: Int get() = stops.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
     val current: PlaceEntity? get() = stops.getOrNull(currentIndex).takeIf { active }
@@ -38,8 +42,11 @@ data class PastedGuidance(
         return copy(visitedIds = done, currentId = next?.id ?: currentId, active = next != null)
     }
 
-    /** Układa pozostałe punkty od podanej pozycji; odwiedzone zostają na początku. */
-    fun reorderFrom(latitude: Double?, longitude: Double?, end: RouteEndpoint? = null): PastedGuidance {
+    /** Kierowca jest już w trasie, więc kolejne adresy układa się od jego pozycji, a nie od punktu początkowego. */
+    val underway: Boolean get() = active && visitedIds.isNotEmpty()
+
+    /** Układa pozostałe punkty od podanej pozycji do punktu końcowego; odwiedzone zostają na początku. */
+    fun reorderFrom(latitude: Double?, longitude: Double?): PastedGuidance {
         val (done, left) = stops.partition { it.id in visitedIds }
         val ordered = RouteOptimizer.optimizePlaces(left, latitude, longitude, end?.latitude, end?.longitude).orderedPlaces
         return copy(stops = done + ordered, currentId = ordered.firstOrNull()?.id ?: currentId)
@@ -91,6 +98,8 @@ data class PastedGuidance(
                     .put("active", guidance.active)
                     .put("current", guidance.currentId ?: 0L)
                     .put("day", guidance.dayId ?: -1L)
+                    .put("start", guidance.start.toJson())
+                    .put("end", guidance.end.toJson())
                     .put("visited", JSONArray(guidance.visitedIds.toList()))
                     .put("stops", JSONArray(guidance.stops.map { s ->
                         JSONObject().put("id", s.id).put("name", s.placeName).put("address", s.addressDetails.orEmpty())
@@ -120,7 +129,9 @@ data class PastedGuidance(
                     visitedIds = List(visited.length()) { visited.getLong(it) }.toSet(),
                     currentId = json.getLong("current"),
                     active = json.getBoolean("active"),
-                    dayId = json.getLong("day").takeIf { it >= 0 }
+                    dayId = json.getLong("day").takeIf { it >= 0 },
+                    start = json.endpoint("start"),
+                    end = json.endpoint("end")
                 )
             }
         } catch (_: org.json.JSONException) {

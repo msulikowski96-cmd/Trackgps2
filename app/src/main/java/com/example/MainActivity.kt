@@ -462,13 +462,13 @@ fun MainAppContent(
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onStartPastedRoute = { points, optimize ->
-                viewModel.startPastedRoute(points, optimize)
+            onStartPastedRoute = { points, order ->
+                viewModel.startPastedRoute(points, order)
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onAddBatchWaypoints = { sessionId, points, optimize ->
-                viewModel.addBatchWaypoints(sessionId, points, optimize)
+            onAddBatchWaypoints = { sessionId, points, order ->
+                viewModel.addBatchWaypoints(sessionId, points, order)
             },
             onGeocodeAddress = { query ->
                 viewModel.searchAddress(query)

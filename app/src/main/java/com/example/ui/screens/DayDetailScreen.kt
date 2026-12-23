@@ -143,9 +143,9 @@ fun DayDetailScreen(
     onUpdateOdometers: (sessionId: Long, startKm: Double?, endKm: Double?) -> Unit = { _, _, _ -> },
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
     onStartRoute: (Long) -> Unit = {},
-    onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit)? = null,
+    onAddBatchWaypoints: ((sessionId: Long, points: List<com.example.data.repository.PhotoLocationData>, order: com.example.data.routes.PasteOrder) -> Unit)? = null,
     /** Prowadzenie tylko po wklejonych adresach (bez miejsc już zapisanych w tym dniu). */
-    onStartPastedRoute: (points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) -> Unit = { _, _ -> },
+    onStartPastedRoute: (points: List<com.example.data.repository.PhotoLocationData>, order: com.example.data.routes.PasteOrder) -> Unit = { _, _ -> },
     onGeocodeAddress: (suspend (String) -> Pair<Double, Double>?)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -164,10 +164,10 @@ fun DayDetailScreen(
             onGeocodeAddress = { addr ->
                 onGeocodeAddress?.invoke(addr)
             },
-            onConfirmPoints = { points, _, startNavigation, optimize ->
+            onConfirmPoints = { points, _, startNavigation, order ->
                 showPasteAddressesDialog = false
-                if (startNavigation) onStartPastedRoute(points, optimize)
-                else onAddBatchWaypoints?.invoke(session.id, points, optimize)
+                if (startNavigation) onStartPastedRoute(points, order)
+                else onAddBatchWaypoints?.invoke(session.id, points, order)
             }
         )
     }

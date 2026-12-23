@@ -6,9 +6,12 @@ import com.example.data.model.PlaceEntity
 import com.example.data.navigation.RouteOptimizer
 import com.example.data.repository.PhotoLocationData
 import com.example.data.repository.TrackingRepository
+import com.example.data.routes.PasteOrder
 import com.example.data.routes.PastedGuidance
 import com.example.data.routes.PastedProgress
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlanStore
+import com.example.ui.components.lookupEndpoint
 import com.example.ui.viewmodel.TrackerViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -148,5 +151,52 @@ class PastedGuidanceTest {
         assertFalse(restored.navigationState.value.isNavigating)
         assertEquals(PastedProgress(1, 1), restored.pastedProgress.value)
         RoutePlanStore.setActiveGroup(app, null)
+    }
+
+    private fun end(label: String, lat: Double) = RouteEndpoint(label, lat, 19.0)
+
+    /** Kolejność idzie od wybranego początku do wybranego końca, a oba przeżywają zamknięcie aplikacji. */
+    @Test fun chosenStartAndEndOrderTheRoute() {
+        val points = listOf(point("Środek", 50.02), point("Południe", 50.01), point("Północ", 50.03))
+        val vm = TrackerViewModel(app)
+        vm.startPastedRoute(points, PasteOrder(start = end("Baza", 50.05), end = end("Dom", 50.0)))
+        waitUntil { vm.navigationState.value.isNavigating }
+        val state = vm.navigationState.value
+        assertEquals(listOf("Północ", "Środek", "Południe"), state.allStops.map { it.placeName })
+        assertEquals(3, state.totalStops)
+
+        val restored = PastedGuidance.restore(app)!!
+        assertEquals("Baza", restored.start?.label)
+        assertEquals("Dom", restored.end?.label)
+        vm.stopRouteGuidance()
+    }
+
+    /** W trasie układamy od miejsca, gdzie jest kierowca, ale nadal do wybranego końca. */
+    @Test fun reorderOnTheWayKeepsChosenEnd() {
+        val stops = listOf(place(1, 50.01), place(2, 50.02), place(3, 50.04))
+        val g = PastedGuidance(stops, end = end("Dom", 50.0))
+        assertFalse(g.underway)
+        assertTrue(g.visitCurrent().underway)
+        assertFalse(g.visitCurrent().copy(active = false).underway)
+        // Z 50.022 najbliżej jest punkt 2, ale trasa kończy się na południu, więc najpierw północ
+        assertEquals(listOf(3L, 2L, 1L), g.reorderFrom(50.022, 19.0).stops.map { it.id })
+        assertEquals(2L, g.copy(end = null).reorderFrom(50.022, 19.0).stops.first().id)
+    }
+
+    @Test fun pasteEndpointsAreRememberedAndLookedUpOnce() = runBlocking {
+        RoutePlanStore.setEnd(app, end("Koniec z Tras", 50.5))
+        assertEquals(PasteOrder(end = end("Koniec z Tras", 50.5)), PasteOrder.last(app))
+        val order = PasteOrder(start = end("Baza", 50.1))
+        PasteOrder.remember(app, order)
+        assertEquals(order, PasteOrder.last(app))
+        RoutePlanStore.setEnd(app, null)
+
+        val asked = mutableListOf<String>()
+        val geocode: suspend (String) -> Pair<Double, Double>? = { asked += it; if (it == "Rynek 1") 51.0 to 20.0 else null }
+        assertEquals(order.start, lookupEndpoint(" Baza ", listOf(order.start), geocode).endpoint)
+        assertTrue(asked.isEmpty())
+        assertEquals(RouteEndpoint("Rynek 1", 51.0, 20.0), lookupEndpoint("Rynek 1", emptyList(), geocode).endpoint)
+        assertTrue(lookupEndpoint("Nieznany", emptyList(), geocode).notFound)
+        assertFalse(lookupEndpoint("  ", emptyList(), geocode).notFound)
     }
 }
