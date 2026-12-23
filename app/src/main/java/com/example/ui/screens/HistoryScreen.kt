@@ -135,12 +135,12 @@ fun HistoryScreen(
             onGeocodeAddress = { addr ->
                 viewModel?.searchAddress(addr)
             },
-            onConfirmPoints = { points, name, startNavigation, optimize ->
+            onConfirmPoints = { points, name, startNavigation, order ->
                 showPasteAddressesDialog = false
                 if (startNavigation) {
-                    viewModel?.startPastedRoute(points, optimize) { onGuidanceStarted() }
+                    viewModel?.startPastedRoute(points, order) { onGuidanceStarted() }
                 } else {
-                    viewModel?.saveToRoutes(name, points, optimize)
+                    viewModel?.saveToRoutes(name, points, order)
                 }
             }
         )
@@ -639,6 +639,8 @@ fun PhotoToRouteDialog(
     var isSaving by remember { mutableStateOf(false) }
     var isAnalyzingByAi by remember { mutableStateOf(false) }
     var showPasteDialogInPhotoRoute by remember { mutableStateOf(false) }
+    // Punkt początkowy i końcowy wybrane przy wklejaniu; bez nich start z GPS i koniec z zakładki Trasy
+    var pastedOrder by remember { mutableStateOf<com.example.data.routes.PasteOrder?>(null) }
 
     if (showPasteDialogInPhotoRoute) {
         com.example.ui.components.PasteAddressesDialog(
@@ -649,8 +651,9 @@ fun PhotoToRouteDialog(
             onGeocodeAddress = { addr ->
                 viewModel?.searchAddress(addr)
             },
-            onConfirmPoints = { points, _, _, _ ->
+            onConfirmPoints = { points, _, _, order ->
                 showPasteDialogInPhotoRoute = false
+                if (order.optimize) pastedOrder = order
                 val converted = points.map { p ->
                     DialogLocalPhoto(
                         uriString = if (p.photoUri.isNotBlank()) p.photoUri else "https://images.unsplash.com/photo-1524661135-423995f22d0b?w=600&auto=format&fit=crop",
@@ -1080,12 +1083,15 @@ fun PhotoToRouteDialog(
                                 longitude = it.longitude
                             )
                         }
-                        viewModel?.startPastedRoute(compiled) {
+                        val onStarted = {
                             isSaving = false
                             Toast.makeText(context, "Zoptymalizowano trasę i rozpoczęto nawigację!", Toast.LENGTH_LONG).show()
                             onRouteCreated(null, true)
                             onDismiss()
                         }
+                        val order = pastedOrder
+                        if (order != null) viewModel?.startPastedRoute(compiled, order, onStarted)
+                        else viewModel?.startPastedRoute(compiled, onComplete = onStarted)
                     },
                     enabled = !isSaving && photosList.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),

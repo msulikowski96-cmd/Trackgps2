@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -375,6 +376,12 @@ fun PointByPointNavigationCard(
                 }
             }
 
+            // Wybrany punkt początkowy i końcowy; koniec można otworzyć w nawigacji
+            navigationState.start?.let { EndpointLine("Początek", it.label, "nav_route_start") }
+            navigationState.end?.let { end ->
+                EndpointLine("Koniec", end.label, "nav_route_end") { onOpenExternalMap(end.latitude, end.longitude, end.label) }
+            }
+
             // Główne przyciski nawigacyjne kierowcy
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -614,6 +621,31 @@ fun PointByPointNavigationCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndpointLine(title: String, label: String, tag: String, onNavigate: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(title, fontSize = 12.sp, color = MaterialTheme.appColors.heroContentMuted, modifier = Modifier.width(64.dp))
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.appColors.heroContent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (onNavigate != null) {
+            TextButton(onClick = onNavigate, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.testTag("${tag}_navigate")) {
+                Text("Nawiguj", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.appColors.heroAccent)
             }
         }
     }

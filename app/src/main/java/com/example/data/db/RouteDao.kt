@@ -85,6 +85,10 @@ interface RouteDao {
     @Query("UPDATE stop_visits SET timestamp = :timestamp, automatic = 0 WHERE stopId = :stopId AND sessionId = :sessionId")
     suspend fun updateVisitTimestamp(stopId: Long, sessionId: Long, timestamp: Long)
 
+    /** Zmiana godziny punktu w Historii: ta sama wizyta ma dokładnie ten sam czas zapisu. */
+    @Query("UPDATE stop_visits SET timestamp = :newTimestamp, automatic = 0 WHERE sessionId = :sessionId AND timestamp = :oldTimestamp")
+    suspend fun shiftVisit(sessionId: Long, oldTimestamp: Long, newTimestamp: Long)
+
     @Query("DELETE FROM stop_visits WHERE stopId = :stopId AND sessionId = :sessionId")
     suspend fun deleteVisit(stopId: Long, sessionId: Long)
 

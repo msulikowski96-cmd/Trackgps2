@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.location.CurrentPosition
 import com.example.data.navigation.RouteOptimizer
+import com.example.data.routes.PasteOrder
 import com.example.data.routes.PastedGuidance
+import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.PastedProgress
 import com.example.data.routes.RoutePlanStore
 import com.example.data.model.DaySessionEntity
@@ -56,7 +58,10 @@ data class NavigationGuidanceState(
     val bearingToTarget: Float = 0f,
     val estimatedTimeMinutes: Int = 0,
     val completedStopIds: Set<Long> = emptySet(),
-    val allStops: List<PlaceEntity> = emptyList()
+    val allStops: List<PlaceEntity> = emptyList(),
+    /** Wybrany punkt początkowy i końcowy wklejonej trasy (nie są przystankami). */
+    val start: com.example.data.routes.RouteEndpoint? = null,
+    val end: com.example.data.routes.RouteEndpoint? = null
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -360,11 +365,25 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         category: String,
         note: String,
         lat: Double,
-        lon: Double
+        lon: Double,
+        timestamp: Long
     ) {
         viewModelScope.launch {
-            repository.addCustomWaypoint(sessionId, name, category, note, lat, lon)
-            selectSession(sessionId)
+            repository.addCustomWaypoint(sessionId, name, category, note, lat, lon, timestamp)
+        }
+    }
+
+    fun updatePlace(place: PlaceEntity) {
+        viewModelScope.launch {
+            repository.updatePlace(place)
+            toast("Zapisano zmiany")
+        }
+    }
+
+    fun deletePlace(placeId: Long) {
+        viewModelScope.launch {
+            repository.deletePlace(placeId)
+            toast("Usunięto punkt")
         }
     }
 
@@ -408,33 +427,34 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private var selectionJob: kotlinx.coroutines.Job? = null
+
     fun selectSession(sessionId: Long?) {
-        if (sessionId == null) {
+        // Bez tego poprzednio oglądany dzień podmieniałby punkty po każdej zmianie w bazie
+        selectionJob?.cancel()
+        if (sessionId == null || sessionId != _selectedSession.value?.id) {
             _selectedSession.value = null
             _selectedPoints.value = emptyList()
             _selectedTrips.value = emptyList()
             _selectedPlaces.value = emptyList()
             _timelineEvents.value = emptyList()
-            return
         }
+        if (sessionId == null) return
 
-        viewModelScope.launch {
-            val session = repository.getSessionById(sessionId)
-            _selectedSession.value = session
-
-            val points = repository.getPointsForSessionSync(sessionId)
-            _selectedPoints.value = points
-
-            repository.getTripsForSession(sessionId).collect { trips ->
-                _selectedTrips.value = trips
-                updateTimeline()
+        selectionJob = viewModelScope.launch {
+            _selectedSession.value = repository.getSessionById(sessionId)
+            _selectedPoints.value = repository.getPointsForSessionSync(sessionId)
+            launch {
+                repository.getTripsForSession(sessionId).collect { trips ->
+                    _selectedTrips.value = trips
+                    updateTimeline()
+                }
             }
-        }
-
-        viewModelScope.launch {
-            repository.getPlacesForSession(sessionId).collect { places ->
-                _selectedPlaces.value = places
-                updateTimeline()
+            launch {
+                repository.getPlacesForSession(sessionId).collect { places ->
+                    _selectedPlaces.value = places
+                    updateTimeline()
+                }
             }
         }
     }
@@ -528,7 +548,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         onComplete: (Long) -> Unit
     ) {
         viewModelScope.launch {
-            val sessionId = repository.createSessionFromPhotos(dateLabel, if (optimize) orderFromHere(photos) else photos)
+            val sessionId = repository.createSessionFromPhotos(dateLabel, arrange(photos, defaultOrder().copy(optimize = optimize)))
             selectSession(sessionId)
             onComplete(sessionId)
         }
@@ -537,14 +557,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     /** Dopisuje wklejone adresy do dzisiejszej trasy i włącza prowadzenie po nich. Nie tworzy osobnego wpisu w Historii. */
     fun startPastedRoute(
         points: List<com.example.data.repository.PhotoLocationData>,
-        optimize: Boolean = true,
+        order: PasteOrder = defaultOrder(),
         onComplete: () -> Unit = {}
     ) {
         if (points.isEmpty()) return
         viewModelScope.launch {
-            val start = if (optimize) startPosition() else null
+            val before = guidance ?: PastedGuidance.EMPTY
+            val from = if (order.optimize) startPosition(order.start, preferGps = before.underway) else null
             var next = (guidance ?: PastedGuidance.EMPTY).plus(points)
-            if (optimize) next = next.reorderFrom(start?.first, start?.second, RoutePlanStore.current(getApplication()).end)
+            if (order.optimize) next = next.copy(start = order.start, end = order.end).reorderFrom(from?.first, from?.second)
             updateGuidance(next)
             if (!liveState.value.isTrackingActive) startTracking()
             onComplete()
@@ -552,9 +573,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Zapisuje wklejone adresy jako nową trasę w zakładce Trasy (do użycia także w inne dni). */
-    fun saveToRoutes(name: String, points: List<com.example.data.repository.PhotoLocationData>, optimize: Boolean) {
+    fun saveToRoutes(name: String, points: List<com.example.data.repository.PhotoLocationData>, order: PasteOrder) {
         viewModelScope.launch {
-            val ordered = if (optimize) orderFromHere(points) else points
+            val ordered = arrange(points, order)
             com.example.data.routes.RouteRepository(getApplication()).importStops(
                 ordered.map { com.example.data.routes.ImportedStop(it.name, it.address, it.latitude, it.longitude) },
                 defaultGroupId = null,
@@ -564,20 +585,29 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Kolejność od aktualnej pozycji GPS; bez sygnału od adresu początkowego z zakładki Trasy, jeśli jest ustawiony. */
-    private suspend fun orderFromHere(
-        points: List<com.example.data.repository.PhotoLocationData>
+    /** Gdy trasa nie pochodzi z okna wklejania: od pozycji GPS do adresu końcowego z zakładki Trasy. */
+    private fun defaultOrder() = PasteOrder(end = RoutePlanStore.current(getApplication()).end)
+
+    /** Układa punkty od wybranego początku (albo pozycji GPS) do wybranego końca. */
+    private suspend fun arrange(
+        points: List<com.example.data.repository.PhotoLocationData>,
+        order: PasteOrder
     ): List<com.example.data.repository.PhotoLocationData> {
-        val plan = RoutePlanStore.current(getApplication())
-        val start = startPosition()
+        if (!order.optimize) return points
+        val from = startPosition(order.start)
         return withContext(Dispatchers.Default) {
-            RouteOptimizer.optimizeRoute(points, start?.first, start?.second, plan.end?.latitude, plan.end?.longitude).orderedPoints
+            RouteOptimizer.optimizeRoute(points, from?.first, from?.second, order.end?.latitude, order.end?.longitude).orderedPoints
         }
     }
 
-    private suspend fun startPosition(): Pair<Double, Double>? {
+    /**
+     * Skąd liczyć kolejność: od wybranego punktu początkowego, a bez niego od pozycji GPS.
+     * [preferGps] = kierowca jest już w trasie, więc liczy się to, gdzie jest teraz.
+     */
+    private suspend fun startPosition(chosen: RouteEndpoint?, preferGps: Boolean = false): Pair<Double, Double>? {
+        if (chosen != null && !preferGps) return chosen.latitude to chosen.longitude
         CurrentPosition.get(getApplication())?.let { return it }
-        val start = RoutePlanStore.current(getApplication()).start
+        val start = chosen ?: RoutePlanStore.current(getApplication()).start
         toast(
             if (start != null) "Brak sygnału GPS – kolejność liczona od adresu początkowego"
             else "Brak sygnału GPS – ułóż trasę ponownie, gdy pojawi się pozycja"
@@ -591,11 +621,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun addBatchWaypoints(
         sessionId: Long,
         points: List<com.example.data.repository.PhotoLocationData>,
-        optimize: Boolean = false,
+        order: PasteOrder = PasteOrder(optimize = false),
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            repository.addBatchWaypoints(sessionId, if (optimize) orderFromHere(points) else points)
+            repository.addBatchWaypoints(sessionId, arrange(points, order))
             selectSession(sessionId)
             onComplete()
         }
@@ -742,7 +772,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             } else 0f,
             estimatedTimeMinutes = distance?.let { (it / 1000.0 / 40.0 * 60.0).toInt().coerceAtLeast(1) } ?: 0,
             completedStopIds = g.visitedIds,
-            allStops = g.stops
+            allStops = g.stops,
+            start = g.start,
+            end = g.end
         )
     }
 
@@ -803,7 +835,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             val left = g.stops.count { it.id !in g.visitedIds }
-            updateGuidance(g.reorderFrom(position.first, position.second, RoutePlanStore.current(getApplication()).end))
+            updateGuidance(g.reorderFrom(position.first, position.second))
             toast("Ułożono trasę od Twojej pozycji. Pozostałe punkty: $left")
         }
     }

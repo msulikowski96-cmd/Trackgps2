@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.PhotoLocationData
+import com.example.data.routes.PasteOrder
 import kotlinx.coroutines.launch
 
 /**
@@ -115,8 +118,8 @@ fun PasteAddressesDialog(
     confirmButtonLabel: String? = null,
     onDismiss: () -> Unit,
     onGeocodeAddress: suspend (String) -> Pair<Double, Double>?,
-    /** (punkty w kolejności wklejenia, nazwa trasy, czy zacząć prowadzenie, czy układać od pozycji GPS) */
-    onConfirmPoints: (List<PhotoLocationData>, String, Boolean, Boolean) -> Unit
+    /** (punkty w kolejności wklejenia, nazwa trasy, czy zacząć prowadzenie, jak ułożyć kolejność) */
+    onConfirmPoints: (List<PhotoLocationData>, String, Boolean, PasteOrder) -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -125,12 +128,70 @@ fun PasteAddressesDialog(
     var routeName by remember { mutableStateOf(initialRouteName) }
     var inputText by remember { mutableStateOf("") }
     var autoOptimize by remember { mutableStateOf(true) }
+    val lastOrder = remember { PasteOrder.last(context) }
+    var startText by remember { mutableStateOf(lastOrder.start?.label.orEmpty()) }
+    var endText by remember { mutableStateOf(lastOrder.end?.label.orEmpty()) }
+    var startNotFound by remember { mutableStateOf(false) }
+    var endNotFound by remember { mutableStateOf(false) }
     var isGeocoding by remember { mutableStateOf(false) }
     var progressStatus by remember { mutableStateOf("") }
     var progressValue by remember { mutableFloatStateOf(0f) }
 
     val parsedList = remember(inputText) {
         parseMultiLineAddresses(inputText)
+    }
+
+    // Najpierw punkt początkowy i końcowy: literówka w nich wychodzi od razu, a nie po wyszukaniu całej listy
+    suspend fun findOrder(): PasteOrder? {
+        if (!autoOptimize) return PasteOrder(optimize = false)
+        progressStatus = "Szukam punktu początkowego i końcowego"
+        progressValue = 0f
+        val known = listOf(lastOrder.start, lastOrder.end)
+        val start = lookupEndpoint(startText, known, onGeocodeAddress)
+        val end = if (endText.trim() == startText.trim()) start else lookupEndpoint(endText, known, onGeocodeAddress)
+        startNotFound = start.notFound
+        endNotFound = end.notFound
+        if (start.notFound || end.notFound) {
+            Toast.makeText(context, "Nie znaleziono punktu początkowego lub końcowego", Toast.LENGTH_LONG).show()
+            return null
+        }
+        return PasteOrder(start = start.endpoint, end = end.endpoint).also { PasteOrder.remember(context, it) }
+    }
+
+    suspend fun findPoints(): List<PhotoLocationData> {
+        val results = mutableListOf<PhotoLocationData>()
+        val missing = mutableListOf<String>()
+        parsedList.forEachIndexed { index, (name, address) ->
+            progressStatus = "Wyszukiwanie GPS (${index + 1}/${parsedList.size}): $address"
+            progressValue = (index + 1f) / parsedList.size
+            val coords = onGeocodeAddress(address)
+            if (coords == null) missing += address
+            else results += PhotoLocationData(photoUri = "", address = address, name = name, latitude = coords.first, longitude = coords.second)
+            kotlinx.coroutines.delay(100)
+        }
+        if (missing.isNotEmpty()) {
+            Toast.makeText(
+                context,
+                "Nie znaleziono na mapie (${missing.size}): ${missing.take(3).joinToString("; ")}" + if (missing.size > 3) "…" else "",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        return results
+    }
+
+    fun confirm(startNavigation: Boolean) {
+        coroutineScope.launch {
+            isGeocoding = true
+            val order = findOrder()
+            val points = if (order != null) findPoints() else emptyList()
+            isGeocoding = false
+            if (order == null || points.isEmpty()) return@launch
+            if (startNavigation) {
+                Toast.makeText(context, "Dopisuję do dzisiejszej trasy. Punkty: ${points.size}", Toast.LENGTH_SHORT).show()
+            }
+            onConfirmPoints(points, routeName, startNavigation, order)
+            onDismiss()
+        }
     }
 
     AlertDialog(
@@ -168,7 +229,7 @@ fun PasteAddressesDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (isCreatingNewRoute) {
@@ -280,13 +341,13 @@ fun PasteAddressesDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Ułóż od mojej pozycji",
+                                "Ułóż najkrótszą trasę",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = if (autoOptimize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Najkrótsza kolejność, licząc od aktualnej pozycji GPS",
+                                if (autoOptimize) "Od punktu początkowego do końcowego" else "Wyłączone: kolejność taka, jak wklejono",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -296,6 +357,18 @@ fun PasteAddressesDialog(
                             onCheckedChange = { autoOptimize = it }
                         )
                     }
+                }
+
+                if (autoOptimize) {
+                    PasteEndpointFields(
+                        start = startText,
+                        end = endText,
+                        onStartChange = { startText = it; startNotFound = false },
+                        onEndChange = { endText = it; endNotFound = false },
+                        startNotFound = startNotFound,
+                        endNotFound = endNotFound,
+                        enabled = !isGeocoding
+                    )
                 }
 
                 // Informacja o liczbie wykrytych punktów
@@ -394,57 +467,7 @@ fun PasteAddressesDialog(
             ) {
                 // Przycisk Główny: Optymalizuj i Rozpocznij nawigację punkt po punkcie
                 Button(
-                    onClick = {
-                        if (parsedList.isEmpty()) {
-                            Toast.makeText(context, "Wpisz lub wklej przynajmniej jeden adres!", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        coroutineScope.launch {
-                            isGeocoding = true
-                            val results = mutableListOf<PhotoLocationData>()
-                            val missing = mutableListOf<String>()
-                            val total = parsedList.size
-
-                            parsedList.forEachIndexed { index, (name, address) ->
-                                progressStatus = "Wyszukiwanie GPS (${index + 1}/$total): $address"
-                                progressValue = (index + 1).toFloat() / total.toFloat()
-
-                                val coords = onGeocodeAddress(address)
-                                if (coords == null) {
-                                    missing += address
-                                } else {
-                                    results.add(
-                                        PhotoLocationData(
-                                            photoUri = "",
-                                            address = address,
-                                            name = name,
-                                            latitude = coords.first,
-                                            longitude = coords.second
-                                        )
-                                    )
-                                }
-                                kotlinx.coroutines.delay(100)
-                            }
-
-                            if (missing.isNotEmpty()) {
-                                Toast.makeText(
-                                    context,
-                                    "Nie znaleziono na mapie (${missing.size}): ${missing.take(3).joinToString("; ")}" +
-                                        if (missing.size > 3) "…" else "",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            if (results.isEmpty()) {
-                                isGeocoding = false
-                                return@launch
-                            }
-                            isGeocoding = false
-                            Toast.makeText(context, "Dopisuję do dzisiejszej trasy. Punkty: ${results.size}", Toast.LENGTH_SHORT).show()
-                            onConfirmPoints(results, routeName, true, autoOptimize)
-                            onDismiss()
-                        }
-                    },
+                    onClick = { confirm(startNavigation = true) },
                     enabled = !isGeocoding && parsedList.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -481,52 +504,7 @@ fun PasteAddressesDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalButton(
-                        onClick = {
-                            if (parsedList.isEmpty()) return@FilledTonalButton
-                            coroutineScope.launch {
-                                isGeocoding = true
-                                val results = mutableListOf<PhotoLocationData>()
-                                val missing = mutableListOf<String>()
-                                val total = parsedList.size
-
-                                parsedList.forEachIndexed { index, (name, address) ->
-                                    progressStatus = "GPS (${index + 1}/$total): $address"
-                                    progressValue = (index + 1).toFloat() / total.toFloat()
-
-                                    val coords = onGeocodeAddress(address)
-                                    if (coords == null) {
-                                        missing += address
-                                    } else {
-                                        results.add(
-                                            PhotoLocationData(
-                                                photoUri = "",
-                                                address = address,
-                                                name = name,
-                                                latitude = coords.first,
-                                                longitude = coords.second
-                                            )
-                                        )
-                                    }
-                                    kotlinx.coroutines.delay(80)
-                                }
-
-                                if (missing.isNotEmpty()) {
-                                    Toast.makeText(
-                                        context,
-                                        "Nie znaleziono na mapie (${missing.size}): ${missing.take(3).joinToString("; ")}" +
-                                            if (missing.size > 3) "…" else "",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                                if (results.isEmpty()) {
-                                    isGeocoding = false
-                                    return@launch
-                                }
-                                isGeocoding = false
-                                onConfirmPoints(results, routeName, false, autoOptimize)
-                                onDismiss()
-                            }
-                        },
+                        onClick = { confirm(startNavigation = false) },
                         enabled = !isGeocoding && parsedList.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)

@@ -4,6 +4,10 @@ import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.LiveTrackingState
 import com.example.data.routes.ImportedStop
@@ -131,7 +135,8 @@ class RoutesScreenshotTest {
       HomeScreen(
         liveState = live(), recentPoints = emptyList(), onStartClick = {}, onStopClick = {}, onSimulateClick = {},
         navigationState = com.example.ui.viewmodel.NavigationGuidanceState(isNavigating = true, totalStops = 3, currentTargetPlace = stops[0],
-          distanceToTargetMeters = 440.0, bearingToTarget = 40f, estimatedTimeMinutes = 1, allStops = stops),
+          distanceToTargetMeters = 440.0, bearingToTarget = 40f, estimatedTimeMinutes = 1, allStops = stops,
+          start = com.example.data.routes.RouteEndpoint("Magazyn, ul. Długa 5, Kraków", 50.05, 19.93), end = com.example.data.routes.RouteEndpoint("Dom, ul. Polna 3, Wieliczka", 49.98, 20.06)),
         routePlaces = vm.activeRoutePlaces.value,
         routeToday = vm.today.value?.copy(isTracking = true, visited = 1)?.withPasted(com.example.data.routes.PastedProgress(0, 3)), routeChoices = vm.choices.value,
         activeRouteId = RoutePlanStore.current(app).activeGroupId
@@ -140,6 +145,25 @@ class RoutesScreenshotTest {
     composeTestRule.onNodeWithTag("route_today_card").assertExists()
     composeTestRule.onNodeWithTag("route_today_pasted", useUnmergedTree = true).assertExists()
     composeTestRule.onNodeWithTag("point_by_point_navigation_card").assertExists()
+    composeTestRule.onNodeWithTag("nav_route_start").assertExists()
+    composeTestRule.onNodeWithTag("nav_route_end_navigate").assertExists()
+  }
+
+  /** Pola startu i końca we wklejaniu adresów (bez okna dialogowego, którego testy nie obsługują z polami tekstowymi). */
+  @Test fun paste_endpoints() {
+    var start by androidx.compose.runtime.mutableStateOf("")
+    var end by androidx.compose.runtime.mutableStateOf("Nieznana 7")
+    shot("paste_endpoints") {
+      androidx.compose.material3.Surface {
+        com.example.ui.components.PasteEndpointFields(start, end, { start = it }, { end = it }, endNotFound = end == "Nieznana 7")
+      }
+    }
+    composeTestRule.onNodeWithTag("paste_end_same").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("paste_start").performTextReplacement("Rynek 1, Kraków")
+    composeTestRule.onNodeWithTag("paste_end_same").performClick()
+    org.junit.Assert.assertEquals("Rynek 1, Kraków", end)
+    composeTestRule.onNodeWithTag("paste_start_clear").performClick()
+    org.junit.Assert.assertEquals("", start)
   }
 
   @Test fun home_with_route() = shot("home_with_route") {

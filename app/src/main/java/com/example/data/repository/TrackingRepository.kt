@@ -30,6 +30,7 @@ class TrackingRepository(private val context: Context) {
     private val db = AppDatabase.getDatabase(context)
     val dao: TrackingDao = db.trackingDao()
     val geocoder = ReverseGeocoder(context)
+    private val editedStays = EditedStays(context)
 
     suspend fun createSessionFromPhotos(
         dateLabel: String,
@@ -327,6 +328,7 @@ class TrackingRepository(private val context: Context) {
                         dao.movePlaces(extra.id, target.id)
                         db.routeDao().moveVisits(extra.id, target.id)
                         db.routeDao().deleteVisitsOfSession(extra.id)
+                        editedStays.move(extra.id, target.id)
                         dao.deleteSessionById(extra.id)
                         removed++
                     }
@@ -409,18 +411,19 @@ class TrackingRepository(private val context: Context) {
 
     suspend fun updateWaypointArrivalTime(
         sessionId: Long,
-        placeName: String,
         oldTimestamp: Long,
         newTimestamp: Long
     ) = withContext(Dispatchers.IO) {
-        dao.updatePlaceArrivalTimestamp(sessionId, placeName, oldTimestamp, newTimestamp)
+        dao.updatePlaceArrivalTimestamp(sessionId, oldTimestamp, newTimestamp)
     }
 
     suspend fun addBatchWaypoints(
         sessionId: Long,
         points: List<PhotoLocationData>
     ): List<PlaceEntity> = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
+        // W zakończonym dniu punkty trafiają na jego koniec, a nie na dzisiejszą datę
+        val day = dao.getSessionById(sessionId)
+        val now = day?.endTime?.takeIf { !day.isActive } ?: System.currentTimeMillis()
         val places = points.mapIndexed { idx, p ->
             PlaceEntity(
                 sessionId = sessionId,
@@ -514,7 +517,7 @@ class TrackingRepository(private val context: Context) {
             val customPlaces = dao.getPlacesForSessionSync(sessionId).filter {
                 it.durationMinutes == 0L || (it.addressDetails?.startsWith("[") == true)
             }
-            val places = detection.places + customPlaces
+            val places = detection.places.filterNot { editedStays.covers(it) } + customPlaces
             dao.deleteTripsForSession(sessionId)
             dao.deletePlacesForSession(sessionId)
             dao.insertTrips(detection.trips)
@@ -537,8 +540,41 @@ class TrackingRepository(private val context: Context) {
         ) recalculateSession(last.id)
     }
 
-    suspend fun updatePlaceName(placeId: Long, newName: String) = withContext(Dispatchers.IO) {
-        dao.updatePlaceName(placeId, newName)
+    suspend fun updatePlaceName(placeId: Long, newName: String) {
+        val place = withContext(Dispatchers.IO) { dao.getPlaceById(placeId) } ?: return
+        updatePlace(place.copy(placeName = newName))
+    }
+
+    /** Zapisuje poprawiony punkt dnia. Postój ze śladu GPS dostaje kategorię, żeby zmiana przetrwała ponowne liczenie dnia. */
+    suspend fun updatePlace(edited: PlaceEntity) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val old = dao.getPlaceById(edited.id) ?: return@withTransaction
+            if (old.isStay) editedStays.add(old)
+            val departure = if (old.isStay) edited.departureTimestamp.coerceAtLeast(edited.arrivalTimestamp) else edited.arrivalTimestamp
+            dao.updatePlace(
+                edited.copy(
+                    sessionId = old.sessionId,
+                    departureTimestamp = departure,
+                    durationMinutes = if (old.isStay) ((departure - edited.arrivalTimestamp) / 60_000L).coerceAtLeast(1) else 0,
+                    addressDetails = if (old.isStay) PlaceEntity.details(edited.tag ?: PlaceEntity.STAY_TAG, edited.note) else edited.addressDetails
+                )
+            )
+            if (!old.isStay && old.arrivalTimestamp != edited.arrivalTimestamp) {
+                db.routeDao().shiftVisit(old.sessionId, old.arrivalTimestamp, edited.arrivalTimestamp)
+            }
+        }
+    }
+
+    /** Usuwa punkt z historii dnia. Trasa w bazie adresów i odhaczenie punktu na dziś się nie zmieniają. */
+    suspend fun deletePlace(placeId: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val place = dao.getPlaceById(placeId) ?: return@withTransaction
+            if (place.isStay) editedStays.add(place)
+            dao.deletePlaceById(placeId)
+            dao.getSessionById(place.sessionId)?.let {
+                dao.updateSession(it.copy(placeCount = dao.getPlacesForSessionSync(it.id).size))
+            }
+        }
     }
 
     suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {
@@ -547,6 +583,7 @@ class TrackingRepository(private val context: Context) {
         dao.deletePlacesForSession(sessionId)
         db.routeDao().deleteVisitsOfSession(sessionId)
         dao.deleteSessionById(sessionId)
+        editedStays.clear(sessionId)
     }
 
     /**

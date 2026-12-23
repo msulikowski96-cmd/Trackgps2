@@ -446,9 +446,11 @@ fun MainAppContent(
             places = selectedPlaces,
             timelineEvents = timelineEvents,
             onBackClick = { viewModel.selectSession(null) },
-            onAddWaypoint = { sessionId, name, category, note, lat, lon ->
-                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon)
+            onAddWaypoint = { sessionId, name, category, note, lat, lon, timestamp ->
+                viewModel.addWaypointToSession(sessionId, name, category, note, lat, lon, timestamp)
             },
+            onUpdatePlace = viewModel::updatePlace,
+            onDeletePlace = viewModel::deletePlace,
             onUpdateOdometers = { sessionId, startKm, endKm ->
                 viewModel.updateSessionOdometers(sessionId, startKm, endKm)
             },
@@ -460,13 +462,13 @@ fun MainAppContent(
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onStartPastedRoute = { points, optimize ->
-                viewModel.startPastedRoute(points, optimize)
+            onStartPastedRoute = { points, order ->
+                viewModel.startPastedRoute(points, order)
                 viewModel.selectSession(null)
                 currentTab = MainTab.HOME
             },
-            onAddBatchWaypoints = { sessionId, points, optimize ->
-                viewModel.addBatchWaypoints(sessionId, points, optimize)
+            onAddBatchWaypoints = { sessionId, points, order ->
+                viewModel.addBatchWaypoints(sessionId, points, order)
             },
             onGeocodeAddress = { query ->
                 viewModel.searchAddress(query)

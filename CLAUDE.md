@@ -57,12 +57,16 @@
 - Jeden dzień kalendarzowy = jeden wpis. Ponowny START tego samego dnia kontynuuje go (`startNewDaySession`), a przerwa trafia do `breakMillis`.
   Czas trasy licz zawsze przez `DaySessionEntity.durationMillis()`, nie `endTime - startTime`.
 - Trasy ułożone z adresów/zdjęć (`isPlannedRoute`, dopisek po dacie) nie są dniami: osobna sekcja, bez statystyk.
+- Punkty dnia można poprawiać i usuwać (`PlaceEditDialog`, `TrackingRepository.updatePlace/deletePlace`). Poprawione i usunięte postoje
+  pamięta `EditedStays`, bo `recalculateSession` liczy dzień od nowa ze śladu GPS – nie omijaj tej listy.
 
 ## Trasa z zakładki Trasy a wklejone adresy
 - Wklejone adresy dopisują się do dzisiejszej trasy (decyzja użytkownika): wspólny licznik „Trasa na dziś” i **jeden wpis w Historii** –
   nie twórz dla nich osobnej sesji. Zapisana trasa w bazie adresów się nie zmienia, wklejone są tylko na dziś (`PastedGuidance`).
 - Karta „Prowadzenie punkt po punkcie” pokazuje **tylko wklejone adresy**; punkty z zakładki Trasy zapisują się w tle.
-- Do historii dnia trafiają tylko odwiedzone punkty. Kolejność liczy `RouteClustering.orderWithEndpoints` od aktualnego GPS (`CurrentPosition`).
+- Do historii dnia trafiają tylko odwiedzone punkty. Kolejność liczy `RouteClustering.orderWithEndpoints` od aktualnego GPS (`CurrentPosition`),
+  a gdy użytkownik wpisał w oknie wklejania punkt początkowy lub końcowy (`PasteOrder`) – od niego i do niego. Gdy coś już odwiedzono,
+  kolejne adresy i „Ułóż od mojej pozycji” liczą od GPS, ale nadal do wybranego końca. Start i koniec nie są przystankami.
 
 ## Mapy
 - Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API.

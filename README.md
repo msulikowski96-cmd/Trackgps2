@@ -36,8 +36,9 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   ze zdjęć, z wklejonej listy i ze skanu AI. Na mapie tras początek to znacznik **S**, a koniec **K**.
 - Karta „Prowadzenie punkt po punkcie” na ekranie głównym pojawia się po wklejeniu adresów (Historia → Wklej adresy) i prowadzi
   tylko po nich (`PastedGuidance`). Wklejone adresy dopisują się do dzisiejszej trasy: liczą się w „Trasa na dziś” i w Historii jest
-  jeden dzień, a nie dwie trasy. „Zapisz w Trasach” tworzy z nich stałą trasę w bazie adresów. Kolejność liczona jest od aktualnej
-  pozycji GPS (`CurrentPosition`, `RouteClustering.orderWithEndpoints`), a do historii dnia trafiają tylko odwiedzone punkty.
+  jeden dzień, a nie dwie trasy. „Zapisz w Trasach” tworzy z nich stałą trasę w bazie adresów. W oknie wklejania można wpisać
+  punkt początkowy i końcowy (`PasteOrder`, zapamiętywane na następny raz); puste pola oznaczają start z pozycji GPS
+  (`CurrentPosition`) i koniec w ostatnim punkcie. Punkty te nie są przystankami, a do historii dnia trafiają tylko odwiedzone punkty.
 - Brakujący punkt można dodać, przytrzymując palec na mapie trasy; tak samo ustawia się pozycję punktu, którego adresu nie znaleziono.
 - Punkt, pod który dziś nie dojechałeś, oznaczasz jako „Nie było go dziś” (czerwony z ✕). Nie liczy się do zaliczonych
   i nie trafia do historii dnia (kolumna `missed` w `stop_visits`, `MIGRATION_4_5`).
@@ -51,6 +52,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 
 - Jeden dzień to jeden wpis: STOP i ponowny START tego samego dnia kontynuują go (kilometry, czas i postęp trasy zostają, przerwa się nie liczy).
 - Starsze, rozdzielone wpisy z tą samą datą można połączyć przyciskiem w Historii. Trasy ułożone ze zdjęć są w osobnej sekcji i nie liczą się do statystyk.
+- Punkty dnia można poprawiać: dotknij punktu w szczegółach dnia, żeby zmienić nazwę, godzinę, notatkę, kategorię lub miejsce albo go usunąć.
+  „Dodaj punkt” dopisuje brakujący (z adresu albo z miejsca, w którym auto było o wybranej godzinie).
 
 ## Statystyki, rekordy i ruch dnia
 
