@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.androidauto.AutoCarDataBridge
 import com.example.androidauto.AutoDesign
 import com.example.androidauto.AutoMapSurfaceRenderer
+import com.example.data.traffic.TrafficEta
 import java.util.TimeZone
 
 /**
@@ -74,7 +75,13 @@ class AutoNavigationHomeScreen(
                         DateTimeWithZone.create(System.currentTimeMillis() + etaMin * 60_000L, TimeZone.getDefault())
                     )
                         .setRemainingTimeSeconds(etaMin * 60L)
-                        .setRemainingTimeColor(CarColor.GREEN)
+                        .setRemainingTimeColor(
+                            when (snap.trafficEta?.level) {
+                                TrafficEta.Level.HEAVY -> CarColor.RED
+                                TrafficEta.Level.SLOW -> CarColor.YELLOW
+                                else -> CarColor.GREEN
+                            }
+                        )
                         .build()
                 )
             }

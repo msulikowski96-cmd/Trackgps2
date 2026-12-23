@@ -7,6 +7,7 @@ import com.example.data.location.CurrentPosition
 import com.example.data.navigation.RouteOptimizer
 import com.example.data.routes.PasteOrder
 import com.example.data.routes.PastedGuidance
+import com.example.data.traffic.TrafficWatch
 import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.PastedProgress
 import com.example.data.routes.RoutePlanStore
@@ -61,7 +62,9 @@ data class NavigationGuidanceState(
     val allStops: List<PlaceEntity> = emptyList(),
     /** Wybrany punkt początkowy i końcowy wklejonej trasy (nie są przystankami). */
     val start: com.example.data.routes.RouteEndpoint? = null,
-    val end: com.example.data.routes.RouteEndpoint? = null
+    val end: com.example.data.routes.RouteEndpoint? = null,
+    /** Czas dojazdu z ruchem na żywo; null bez klucza TomTom, internetu albo poza trasą. */
+    val trafficEta: com.example.data.traffic.TrafficEta? = null
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -127,6 +130,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     val pastedProgress: StateFlow<PastedProgress> = _pastedProgress.asStateFlow()
     private val _navigationState = MutableStateFlow(NavigationGuidanceState())
     val navigationState: StateFlow<NavigationGuidanceState> = _navigationState.asStateFlow()
+    private val trafficWatch = TrafficWatch(application, viewModelScope)
 
     // --- Garaż, Pojazdy i Asystent Radarowy Fotoradarów ---
     val garageRepository = com.example.data.repository.GarageAndSafetyRepository(application)
@@ -190,6 +194,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 if (state.isTrackingActive && dayId != null) {
                     guidance?.let { g -> if (g.dayId != dayId) updateGuidance(g.forDay(dayId)) }
                 }
+                val g = guidance
+                trafficWatch.update(state, if (g?.current == null) emptyList() else g.pointsAhead())
                 val current = guidance?.current ?: return@collect
                 publishGuidance()
                 val distance = _navigationState.value.distanceToTargetMeters
@@ -198,6 +204,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        viewModelScope.launch { trafficWatch.eta.collect { if (guidance != null) publishGuidance() } }
         // Trwający dzień w bazie, ale usługa nie działa (np. system zamknął aplikację) -> wznów śledzenie
         viewModelScope.launch {
             val active = try { repository.getActiveSession() } catch (_: Exception) { null }
@@ -751,6 +758,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private fun updateGuidance(value: PastedGuidance?) {
         guidance = value
         PastedGuidance.save(getApplication(), value)
+        // Od razu, żeby czas dojazdu do poprzedniego punktu nie został przy nowym
+        trafficWatch.update(liveState.value, if (value?.current == null) emptyList() else value.pointsAhead())
         _pastedProgress.value = value?.progress ?: PastedProgress()
         publishGuidance()
     }
@@ -781,7 +790,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             completedStopIds = g.visitedIds,
             allStops = g.stops,
             start = g.start,
-            end = g.end
+            end = g.end,
+            trafficEta = trafficWatch.eta.value
         )
     }
 

@@ -26,6 +26,9 @@ import coil.request.SuccessResult
 import com.example.data.location.MapProvider
 import com.example.data.location.ReverseGeocoder
 import com.example.data.routes.RouteEndpoint
+import com.example.data.traffic.TrafficSettings
+import com.example.data.traffic.TrafficTiles
+import coil.request.CachePolicy
 import androidx.compose.ui.graphics.toArgb
 import com.example.ui.theme.Graphite900
 import com.example.ui.theme.Graphite950
@@ -78,6 +81,11 @@ class AutoMapSurfaceRenderer(
     internal val tileCache = object : LruCache<String, Bitmap>(128) {
         override fun sizeOf(key: String, value: Bitmap): Int = 1
     }
+    /** Kafelki z ruchem mają 512 px, dlatego trzymamy ich mało. */
+    internal val trafficCache = LruCache<String, Bitmap>(24)
+    private val traffic = TrafficSettings.config(carContext)
+    /** Kafelki, których nie dało się pobrać; ponawiane dopiero w następnym okresie odświeżania. */
+    private val failedTraffic: MutableSet<String> = Collections.synchronizedSet(HashSet<String>())
     private val pendingTiles: MutableSet<String> = Collections.synchronizedSet(HashSet<String>())
 
     private val listener: () -> Unit = { redraw() }
@@ -128,6 +136,7 @@ class AutoMapSurfaceRenderer(
     fun destroy() {
         renderScope.cancel()
         tileCache.evictAll()
+        trafficCache.evictAll()
         pendingTiles.clear()
     }
 
@@ -287,6 +296,7 @@ class AutoMapSurfaceRenderer(
                 }
             }
         }
+        if (traffic.value.layerVisible) drawTraffic(canvas, width, height, centerPxX, centerPxY, driverLat + panLatOffset, driverLon + panLonOffset)
         // Mapa zostaje jasna także nocą (odwrócone kafelki były nieczytelne) – tylko ją przygaszamy, żeby nie raziła
         if (dark) canvas.drawColor(Graphite950.copy(alpha = 0.32f).toArgb())
 
@@ -408,6 +418,31 @@ class AutoMapSurfaceRenderer(
         dashboard.draw(canvas, RectF(visible), snap, scale, dark)
     }
 
+    /** Drogi pokolorowane według ruchu; dopóki nie przyjdzie nowy obraz, zostaje poprzedni. */
+    private fun drawTraffic(canvas: Canvas, width: Int, height: Int, centerPxX: Double, centerPxY: Double, lat: Double, lon: Double) {
+        val zoom = TrafficTiles.zoomFor(floor(zoomLevel.toDouble()).toInt().coerceIn(10, 18))
+        val size = 256.0 * 2.0.pow(zoomLevel.toDouble() - zoom)
+        val centerX = lonToWorldPixelX(lon, zoom.toDouble()) / 256.0
+        val centerY = latToWorldPixelY(lat, zoom.toDouble()) / 256.0
+        val count = 1 shl zoom
+        val period = TrafficTiles.period()
+        for (tileX in floor(centerX - centerPxX / size).toInt()..floor(centerX + (width - centerPxX) / size).toInt()) {
+            for (tileY in floor(centerY - centerPxY / size).toInt()..floor(centerY + (height - centerPxY) / size).toInt()) {
+                if (tileY !in 0 until count) continue
+                val x = Math.floorMod(tileX, count)
+                val cacheKey = TrafficTiles.cacheKey(zoom, x, tileY, period)
+                val fresh = trafficCache.get(cacheKey)
+                if (fresh == null && cacheKey !in failedTraffic) {
+                    requestTile(TrafficTiles.url(traffic.value.key, zoom, x, tileY), cacheKey, trafficCache)
+                }
+                val bitmap = fresh ?: trafficCache.get(TrafficTiles.cacheKey(zoom, x, tileY, period - 1)) ?: continue
+                val left = ((tileX - centerX) * size + centerPxX).toFloat()
+                val top = ((tileY - centerY) * size + centerPxY).toFloat()
+                canvas.drawBitmap(bitmap, null, RectF(left, top, left + size.toFloat(), top + size.toFloat()), tilePaint)
+            }
+        }
+    }
+
     private fun dashed(color: Int, widthDp: Float, on: Float, off: Float, scale: Float) {
         guidePaint.color = color
         guidePaint.strokeWidth = widthDp * scale
@@ -450,7 +485,7 @@ class AutoMapSurfaceRenderer(
     }
 
     private fun drawAttribution(canvas: Canvas, visible: Rect, scale: Float) {
-        val label = MapProvider.attribution(MapProvider.Style.STREETS)
+        val label = MapProvider.attribution(MapProvider.Style.STREETS) + if (traffic.value.layerVisible) " · ${TrafficTiles.ATTRIBUTION}" else ""
         attributionPaint.typeface = AutoDesign.text(carContext)
         attributionPaint.textSize = 9f * scale
         attributionPaint.color = Stone600.toArgb()
@@ -464,29 +499,36 @@ class AutoMapSurfaceRenderer(
         canvas.drawText(label, x, y, attributionPaint)
     }
 
-    private fun requestTile(tileUrl: String) {
-        if (!pendingTiles.add(tileUrl)) return
+    private fun requestTile(tileUrl: String, cacheKey: String = tileUrl, cache: LruCache<String, Bitmap> = tileCache) {
+        if (!pendingTiles.add(cacheKey)) return
+        val isTraffic = cache === trafficCache
         renderScope.launch(Dispatchers.IO) {
             try {
                 val request = ImageRequest.Builder(carContext)
                     .data(tileUrl)
                     .addHeader("User-Agent", ReverseGeocoder.USER_AGENT)
                     .allowHardware(false)
+                    .apply {
+                        if (isTraffic) memoryCacheKey(cacheKey).diskCachePolicy(CachePolicy.DISABLED)
+                    }
                     .build()
                 val result = carContext.imageLoader.execute(request)
                 if (result is SuccessResult) {
                     val bitmap = (result.drawable as? BitmapDrawable)?.bitmap
                     if (bitmap != null) {
-                        tileCache.put(tileUrl, bitmap)
+                        cache.put(cacheKey, bitmap)
                         withContext(Dispatchers.Main) {
                             redraw()
                         }
                     }
+                } else if (isTraffic) {
+                    if (failedTraffic.size > 200) failedTraffic.clear()
+                    failedTraffic += cacheKey
                 }
             } catch (_: Throwable) {
                 // Brak sieci ignorujemy bez crasha
             } finally {
-                pendingTiles.remove(tileUrl)
+                pendingTiles.remove(cacheKey)
             }
         }
     }

@@ -148,6 +148,10 @@ fun RouteTodayCard(
             else -> "Zapis automatyczny w promieniu ${state.radiusMeters} m"
         }
         Text(line, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!done) state.trafficEta?.let {
+            Spacer(Modifier.height(8.dp))
+            TrafficEtaLines(it, onHero = false)
+        }
         if (state.pasted > 0) {
             Text(
                 "W tym wklejone na dziś: ${state.pasted}",

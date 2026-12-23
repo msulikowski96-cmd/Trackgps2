@@ -96,6 +96,8 @@ class AutoDashboardPainter(private val context: Context) {
             routeProgress(snap)?.let { (done, total) ->
                 add(Metric("PUNKTY", "$done/$total", progress = if (total == 0) 0f else done / total.toFloat()))
             }
+            // Sama jazda przez pozostałe punkty, z ruchem na żywo
+            snap.trafficEta?.minutesToEnd()?.let { add(Metric("DO KOŃCA", formatClock(it * 60_000L), "h")) }
         }
         val count = min(metrics.size, (rect.width() / (MIN_COLUMN * scale)).toInt())
         if (count <= 0) return
@@ -217,7 +219,7 @@ class AutoDashboardPainter(private val context: Context) {
         TextUtils.ellipsize(value, text, width.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
 
     companion object {
-        private const val MAX_WIDTH = 520f
+        private const val MAX_WIDTH = 540f
         private const val SPEED_WIDTH = 100f
         private const val MIN_COLUMN = 108f
 
