@@ -69,7 +69,9 @@
   kolejne adresy i „Ułóż od mojej pozycji” liczą od GPS, ale nadal do wybranego końca. Start i koniec nie są przystankami.
 
 ## Mapy
-- Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API. Jedyny wyjątek (decyzja użytkownika): ruch na żywo z TomTom.
+- Tylko OpenStreetMap (kafelki OSM i OpenTopoMap, Nominatim, OSRM). Bez Google Maps API. Jedyny wyjątek (decyzja użytkownika): TomTom – mapa i ruch na żywo.
+- Mapa TomTom (`TomTomMap`): gdy użytkownik wkleił klucz, zastępuje style Szczegółowa i Spokojna na **wszystkich** mapach (także Android Auto);
+  Teren zostaje z OpenTopoMap. Po odmowie serwera (klucz, limit) aplikacja sama wraca do OSM. Bez klucza wszystko działa na OSM.
 - Ruch na żywo (`data/traffic`): korki na mapie i czas dojazdu, tylko gdy użytkownik wklei w aplikacji swój klucz TomTom
   (prefs `live_traffic`; klucza nie wpisuj do kodu ani do APK). Darmowy limit jest miesięczny (200 tys. kafelków, 20 tys. tras), dlatego pytaj
   zawsze przez `TrafficTravelTimes`/`TrafficWatch` (wynik ważny 3 min) i `TrafficTiles` (512 px, odświeżanie co 5 min).

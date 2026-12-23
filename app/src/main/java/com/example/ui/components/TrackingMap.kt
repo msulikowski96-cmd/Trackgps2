@@ -194,6 +194,7 @@ fun TrackingMap(
     val showTraffic = liveTraffic && traffic.layerVisible
     var trafficWorks by remember(traffic.key) { mutableStateOf(true) }
     var showTrafficDialog by remember { mutableStateOf(false) }
+    val tomTomMap = rememberTomTomSource() != null
 
     // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
     val stopPins = remember(places, points, customTitles) {
@@ -777,7 +778,8 @@ fun TrackingMap(
                 IconButton(
                     onClick = {
                         mapTheme = when (mapTheme) {
-                            MapVisualTheme.LIGHT -> MapVisualTheme.CALM
+                            // TomTom zastępuje oba zwykłe style, więc zostaje on i teren
+                            MapVisualTheme.LIGHT -> if (tomTomMap) MapVisualTheme.TERRAIN else MapVisualTheme.CALM
                             MapVisualTheme.CALM -> MapVisualTheme.TERRAIN
                             MapVisualTheme.TERRAIN -> MapVisualTheme.LIGHT
                         }
@@ -790,7 +792,7 @@ fun TrackingMap(
                             MapVisualTheme.CALM -> Icons.Default.Layers
                             MapVisualTheme.TERRAIN -> Icons.Default.Terrain
                         },
-                        contentDescription = "Styl mapy: ${mapTheme.label}. Zmień styl",
+                        contentDescription = "Styl mapy: ${if (tomTomMap && mapTheme != MapVisualTheme.TERRAIN) "TomTom" else mapTheme.label}. Zmień styl",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -825,7 +827,7 @@ fun TrackingMap(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             MapAttribution(mapTheme = mapTheme)
-            if (showTraffic) TrafficBadge(working = trafficWorks, onClick = { showTrafficDialog = true })
+            if (liveTraffic && traffic.hasKey) TrafficBadge(visible = showTraffic, working = trafficWorks, onClick = { showTrafficDialog = true })
         }
         if (showTrafficDialog) TrafficSettingsDialog(onDismiss = { showTrafficDialog = false })
 
@@ -1263,7 +1265,8 @@ fun TrackingMap(
 }
 
 /**
- * Warstwa renderująca kafelki mapy OpenStreetMap w standardzie Web Mercator.
+ * Podkład mapy (Web Mercator): TomTom, gdy użytkownik wkleił swój klucz, inaczej OpenStreetMap.
+ * Mapa terenowa jest zawsze z OpenTopoMap.
  */
 @Composable
 internal fun MapTilesLayer(
@@ -1277,6 +1280,11 @@ internal fun MapTilesLayer(
     tileFilter: androidx.compose.ui.graphics.ColorFilter? =
         if (mapTheme == MapVisualTheme.CALM && !com.example.data.location.MapProvider.usesMapTiler) CalmMapColorFilter else null
 ) {
+    val tomTom = rememberTomTomSource()
+    if (tomTom != null && tileStyle != com.example.data.location.MapProvider.Style.TERRAIN) {
+        TomTomMapLayer(tomTom, centerLat, centerLon, zoom, widthPx, heightPx)
+        return
+    }
     val context = LocalContext.current
     val intZoom = floor(zoom).toInt().coerceIn(0, 18)
     val scaleFactor = (2.0.pow(zoom - intZoom)).toFloat()
@@ -1328,12 +1336,13 @@ internal fun MapTilesLayer(
 }
 
 /**
- * Podpis źródła mapy (© OpenStreetMap). Kliknięcie otwiera stronę z informacją o licencji.
+ * Podpis źródła mapy. Kliknięcie otwiera stronę z informacją o licencji.
  */
 @Composable
 internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val text = com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
+    val tomTom = rememberTomTomSource()?.takeIf { mapTheme != MapVisualTheme.TERRAIN }
+    val text = tomTom?.attribution ?: com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
     Text(
         text = text,
         fontSize = 9.sp,
@@ -1345,7 +1354,7 @@ internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modif
                     context.startActivity(
                         android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(com.example.data.location.MapProvider.attributionUrl)
+                            android.net.Uri.parse(tomTom?.attributionUrl ?: com.example.data.location.MapProvider.attributionUrl)
                         )
                     )
                 } catch (_: Exception) {

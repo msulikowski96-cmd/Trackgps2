@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,11 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,20 +49,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.network.HttpException
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.example.data.location.TomTomMap
 import com.example.data.traffic.TrafficEta
 import com.example.data.traffic.TrafficSettings
 import com.example.data.traffic.TrafficTiles
 import com.example.data.traffic.TrafficTravelTimes
 import com.example.ui.theme.appColors
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val TOMTOM_PAGE = "https://developer.tomtom.com"
 
@@ -82,43 +90,110 @@ internal fun TrafficTilesLayer(
         }
     }
 
-    val tileZoom = TrafficTiles.zoomFor(floor(zoom).toInt())
+    TomTomTiles(
+        tileZoom = TrafficTiles.zoomFor(floor(zoom).toInt()),
+        centerLat, centerLon, zoom, widthPx, heightPx,
+        request = { tileZoom, x, y ->
+            ImageRequest.Builder(context)
+                .data(TrafficTiles.url(key, tileZoom, x, y))
+                .memoryCacheKey(TrafficTiles.cacheKey(tileZoom, x, y, period))
+                // Poprzedni obraz zostaje, dopóki nie przyjdzie nowy
+                .placeholderMemoryCacheKey(TrafficTiles.cacheKey(tileZoom, x, y, period - 1))
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .build()
+        },
+        requestKey = key to period,
+        onSuccess = { onLoaded(true) },
+        onError = { onLoaded(false) }
+    )
+}
+
+/** Mapa TomTom, której należy teraz użyć, albo null, gdy zostaje OpenStreetMap. */
+@Composable
+internal fun rememberTomTomSource(): TomTomMap.Source? {
+    val context = LocalContext.current
+    val config by remember { TrafficSettings.config(context) }.collectAsState()
+    // Odczyt stanu, żeby mapa zmieniła się od razu po odmowie serwera
+    val state by TomTomMap.state.collectAsState()
+    return remember(config, state) { TomTomMap.source(config) }
+}
+
+/** Podkład mapy TomTom. */
+@Composable
+internal fun TomTomMapLayer(
+    source: TomTomMap.Source,
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
+    widthPx: Float,
+    heightPx: Float
+) {
+    val context = LocalContext.current
+    val key = remember { TrafficSettings.config(context) }.collectAsState().value.key
+    TomTomTiles(
+        tileZoom = TomTomMap.zoomFor(floor(zoom).toInt()),
+        centerLat, centerLon, zoom, widthPx, heightPx,
+        request = { tileZoom, x, y ->
+            val cacheKey = TomTomMap.cacheKey(source, tileZoom, x, y)
+            ImageRequest.Builder(context)
+                .data(TomTomMap.url(source, key, tileZoom, x, y))
+                .memoryCacheKey(cacheKey)
+                .diskCacheKey(cacheKey)
+                .crossfade(true)
+                .build()
+        },
+        requestKey = key to source,
+        onError = { error -> (error as? HttpException)?.let { TomTomMap.report(source, it.response.code) } }
+    )
+}
+
+/** Siatka kafelków 512 px ułożona dokładnie tak jak mapa. */
+@Composable
+private fun TomTomTiles(
+    tileZoom: Int,
+    centerLat: Double,
+    centerLon: Double,
+    zoom: Double,
+    widthPx: Float,
+    heightPx: Float,
+    request: (zoom: Int, x: Int, y: Int) -> ImageRequest,
+    requestKey: Any,
+    onSuccess: () -> Unit = {},
+    onError: (Throwable) -> Unit = {}
+) {
+    val density = LocalDensity.current.density
     val tilePx = 256.0 * 2.0.pow(zoom - tileZoom)
     val centerX = lonToWorldPixelX(centerLon, tileZoom.toDouble()) / 256.0
     val centerY = latToWorldPixelY(centerLat, tileZoom.toDouble()) / 256.0
     val halfX = widthPx / 2f / tilePx
     val halfY = heightPx / 2f / tilePx
     val count = 1 shl tileZoom
+    // Krawędzie zaokrąglone wspólnie dla sąsiadów, żeby między kafelkami nie było szpar
+    fun left(tileX: Int) = ((tileX - centerX) * tilePx + widthPx / 2f).roundToInt()
+    fun top(tileY: Int) = ((tileY - centerY) * tilePx + heightPx / 2f).roundToInt()
 
     Box(Modifier.fillMaxSize()) {
         for (tileX in floor(centerX - halfX).toInt()..floor(centerX + halfX).toInt()) {
             for (tileY in floor(centerY - halfY).toInt()..floor(centerY + halfY).toInt()) {
                 if (tileY !in 0 until count) continue
                 val x = Math.floorMod(tileX, count)
-                val request = remember(key, tileZoom, x, tileY, period) {
-                    ImageRequest.Builder(context)
-                        .data(TrafficTiles.url(key, tileZoom, x, tileY))
-                        .memoryCacheKey(TrafficTiles.cacheKey(tileZoom, x, tileY, period))
-                        // Poprzedni obraz zostaje, dopóki nie przyjdzie nowy
-                        .placeholderMemoryCacheKey(TrafficTiles.cacheKey(tileZoom, x, tileY, period - 1))
-                        .diskCachePolicy(CachePolicy.DISABLED)
-                        .build()
-                }
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    onSuccess = { onLoaded(true) },
-                    onError = { onLoaded(false) },
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                ((tileX - centerX) * tilePx + widthPx / 2f).toInt(),
-                                ((tileY - centerY) * tilePx + heightPx / 2f).toInt()
+                key(tileZoom, tileX, tileY) {
+                    AsyncImage(
+                        model = remember(requestKey) { request(tileZoom, x, tileY) },
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        onSuccess = { onSuccess() },
+                        onError = { onError(it.result.throwable) },
+                        modifier = Modifier
+                            .offset { IntOffset(left(tileX), top(tileY)) }
+                            // Kafelek bywa większy niż okno mapy; bez tego Compose by go przesunął
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .requiredSize(
+                                ((left(tileX + 1) - left(tileX)) / density).dp,
+                                ((top(tileY + 1) - top(tileY)) / density).dp
                             )
-                        }
-                        .size((tilePx / density).dp)
-                )
+                    )
+                }
             }
         }
     }
@@ -126,11 +201,15 @@ internal fun TrafficTilesLayer(
 
 /** Podpis warstwy korków (źródło danych); kliknięcie otwiera ustawienia. */
 @Composable
-internal fun TrafficBadge(working: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TrafficBadge(visible: Boolean, working: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Text(
-        text = if (working) TrafficTiles.ATTRIBUTION else "Korki: brak danych",
+        text = when {
+            !visible -> "Ustawienia TomTom"
+            working -> TrafficTiles.ATTRIBUTION
+            else -> "Korki: brak danych"
+        },
         fontSize = 9.sp,
-        color = if (working) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.danger,
+        color = if (working || !visible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.danger,
         modifier = modifier
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
@@ -139,14 +218,14 @@ internal fun TrafficBadge(working: Boolean, onClick: () -> Unit, modifier: Modif
     )
 }
 
-/** Ustawienia korków: klucz TomTom wklejany przez użytkownika. */
+/** Ustawienia TomTom: klucz wklejany przez użytkownika, korki i wygląd mapy. */
 @Composable
 fun TrafficSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val saved = remember { TrafficSettings.config(context).value }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Korki na żywo") },
+        title = { Text("Mapa i korki TomTom") },
         text = { TrafficKeyForm(saved.key, onSaved = onDismiss) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } },
         dismissButton = if (saved.hasKey) {
@@ -170,8 +249,9 @@ internal fun TrafficKeyForm(savedKey: String, onSaved: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (savedKey.isNotBlank()) TomTomSwitches()
         Text(
-            "Pokazuje korki na mapie i czas dojazdu z ruchem. Dane daje TomTom, potrzebny jest Twój darmowy klucz API:",
+            "Włącza mapy TomTom, korki na żywo i czas dojazdu z ruchem. Potrzebny jest Twój darmowy klucz API:",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
@@ -218,10 +298,34 @@ internal fun TrafficKeyForm(savedKey: String, onSaved: () -> Unit) {
             modifier = Modifier.testTag("traffic_save")
         ) { Text(if (checking) "Sprawdzam klucz…" else "Sprawdź i zapisz") }
         Text(
-            "Do TomTom trafia Twoja pozycja i współrzędne punktów trasy, bez nazw i adresów. Klucz zostaje w telefonie.",
+            "Do TomTom trafia oglądany obszar mapy, Twoja pozycja i współrzędne punktów trasy, bez nazw i adresów. Klucz zostaje w telefonie.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** Co ma korzystać z zapisanego klucza. */
+@Composable
+private fun TomTomSwitches() {
+    val context = LocalContext.current
+    val config by remember { TrafficSettings.config(context) }.collectAsState()
+    SwitchLine("Mapa TomTom", config.tomTomMap, "tomtom_map_switch") { TrafficSettings.setTomTomMap(context, it) }
+    if (config.tomTomMap && rememberTomTomSource() == null) {
+        Text(
+            "TomTom odmówił mapy dla tego klucza (brak dostępu albo wyczerpany limit), dlatego widać OpenStreetMap.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.appColors.warning
+        )
+    }
+    SwitchLine("Korki na mapie", config.showOnMap, "traffic_switch") { TrafficSettings.setShowOnMap(context, it) }
+}
+
+@Composable
+private fun SwitchLine(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
     }
 }
 

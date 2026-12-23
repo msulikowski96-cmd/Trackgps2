@@ -369,8 +369,10 @@ fun GroupMap(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            GroupMapStyle.entries.forEach { option ->
-                val selected = option == style
+            val tomTom = rememberTomTomSource() != null
+            // TomTom zastępuje oba zwykłe style, więc do wyboru zostaje on i teren
+            GroupMapStyle.entries.filterNot { tomTom && it == GroupMapStyle.DETAILED }.forEach { option ->
+                val selected = option == style || (tomTom && option == GroupMapStyle.CALM && style == GroupMapStyle.DETAILED)
                 Surface(
                     onClick = { style = option },
                     shape = CircleShape,
@@ -378,7 +380,7 @@ fun GroupMap(
                     modifier = Modifier.testTag("group_map_style_${option.name.lowercase()}")
                 ) {
                     Text(
-                        option.label,
+                        if (tomTom && option == GroupMapStyle.CALM) "TomTom" else option.label,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
