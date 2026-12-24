@@ -242,7 +242,7 @@ fun PointByPointNavigationCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (distance == null) "Czekam na GPS" else "ETA: ok. ${navigationState.estimatedTimeMinutes} min",
+                                text = if (distance == null) "Czekam na GPS" else "ETA: ok. ${navigationState.trafficEta?.minutesToNext() ?: navigationState.estimatedTimeMinutes} min",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.heroContentMuted
@@ -345,6 +345,8 @@ fun PointByPointNavigationCard(
                             )
                         }
                     }
+
+                    if (!isArrived) navigationState.trafficEta?.let { TrafficEtaLines(it, onHero = true) }
 
                     if (isArrived) {
                         Surface(

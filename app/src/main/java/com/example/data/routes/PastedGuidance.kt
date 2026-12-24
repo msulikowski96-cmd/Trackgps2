@@ -3,6 +3,7 @@ package com.example.data.routes
 import android.content.Context
 import com.example.data.model.PlaceEntity
 import com.example.data.repository.PhotoLocationData
+import com.example.data.traffic.startingFrom
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,6 +47,13 @@ data class PastedGuidance(
 
     /** Adresy, które czekają na wizytę. */
     val waiting: List<PlaceEntity> get() = stops.filter { it.id !in visitedIds }
+
+    /** Pozycje, które są jeszcze do przejechania: bieżący cel, kolejne czekające adresy i wybrany koniec. */
+    fun pointsAhead(): List<Pair<Double, Double>> {
+        val target = current ?: return emptyList()
+        val rest = stops.startingFrom(target).filter { it.id != target.id && it.id !in visitedIds }
+        return (listOf(target) + rest).map { it.latitude to it.longitude } + listOfNotNull(end?.let { it.latitude to it.longitude })
+    }
 
     /** Ustawia czekające punkty w podanej kolejności (identyfikatory); odwiedzone zostają na początku. */
     fun withOrder(ids: List<Long>): PastedGuidance {

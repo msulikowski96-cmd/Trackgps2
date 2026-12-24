@@ -100,6 +100,12 @@ class AutoDashboardScreenshotTest {
 
     @Test fun auto_driving() = shot("auto_driving", driving, visible = Rect(420, 0, 1200, 720))
 
+    @Test fun auto_traffic() = shot(
+        "auto_traffic",
+        driving.copy(trafficEta = com.example.data.traffic.TrafficEta(720, 300, 200 * 60, 900, System.currentTimeMillis())),
+        visible = Rect(420, 0, 1200, 720)
+    )
+
     @Test fun auto_alert_night() = shot(
         "auto_alert_night",
         driving.copy(live = driving.live.copy(currentSpeedKmh = 64.0), activeCameraAlert = alert(hazard, AlertLevel.CRITICAL, true)),

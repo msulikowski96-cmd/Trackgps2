@@ -344,7 +344,8 @@ fun HomeScreen(
             autoCenterOnCurrent = true,
             activeTargetPlaceId = navigationState.currentTargetPlace?.id,
             onUpdatePlaceName = onUpdatePlaceName,
-            hazards = allHazards
+            hazards = allHazards,
+            liveTraffic = true
         )
 
         // Aktualna lokalizacja

@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Traffic
 import androidx.compose.material.icons.filled.ZoomIn
 import com.example.data.model.RoadHazardEntity
 import androidx.compose.material3.AlertDialog
@@ -65,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -158,7 +160,9 @@ fun TrackingMap(
     autoCenterOnCurrent: Boolean = true,
     activeTargetPlaceId: Long? = null,
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
-    hazards: List<RoadHazardEntity> = emptyList()
+    hazards: List<RoadHazardEntity> = emptyList(),
+    /** Korki na żywo – tylko na mapie bieżącego dnia, nie w historii. */
+    liveTraffic: Boolean = false
 ) {
     // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
     val defaultLat = 52.2297
@@ -185,6 +189,12 @@ fun TrackingMap(
     // Mapa zawsze jasna (również w trybie ciemnym aplikacji) – tak jest najczytelniejsza
     var mapTheme by rememberSaveable { mutableStateOf(MapVisualTheme.LIGHT) }
     val density = LocalDensity.current.density
+    val context = LocalContext.current
+    val traffic by remember { com.example.data.traffic.TrafficSettings.config(context) }.collectAsState()
+    val showTraffic = liveTraffic && traffic.layerVisible
+    var trafficWorks by remember(traffic.key) { mutableStateOf(true) }
+    var showTrafficDialog by remember { mutableStateOf(false) }
+    val tomTomMap = rememberTomTomSource() != null
 
     // Wyodrębnij postoje z bazy danych oraz z klastrów punktów GPS
     val stopPins = remember(places, points, customTitles) {
@@ -344,6 +354,17 @@ fun TrackingMap(
             heightPx = heightPx,
             mapTheme = mapTheme
         )
+        if (showTraffic) {
+            TrafficTilesLayer(
+                key = traffic.key,
+                centerLat = centerLat,
+                centerLon = centerLon,
+                zoom = zoomLevel.toDouble(),
+                widthPx = widthPx,
+                heightPx = heightPx,
+                onLoaded = { trafficWorks = it }
+            )
+        }
 
         // 2. Warstwa wektorowa trasy wzdłuż ulic, punktów A/B, POI i pozycji GPS
         Canvas(
@@ -704,6 +725,30 @@ fun TrackingMap(
                 }
             }
 
+            // Korki na żywo: bez klucza TomTom otwiera ustawienia, z kluczem włącza i wyłącza warstwę
+            if (liveTraffic) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (showTraffic) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shadowElevation = 3.dp
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (traffic.hasKey) com.example.data.traffic.TrafficSettings.setShowOnMap(context, !traffic.showOnMap)
+                            else showTrafficDialog = true
+                        },
+                        modifier = Modifier.size(34.dp).testTag("map_traffic_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Traffic,
+                            contentDescription = if (showTraffic) "Korki: WŁ" else "Korki: WYŁ",
+                            modifier = Modifier.size(18.dp),
+                            tint = if (showTraffic) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
             // Przełącznik radaru / fotoradarów
             Surface(
                 shape = CircleShape,
@@ -733,7 +778,8 @@ fun TrackingMap(
                 IconButton(
                     onClick = {
                         mapTheme = when (mapTheme) {
-                            MapVisualTheme.LIGHT -> MapVisualTheme.CALM
+                            // TomTom zastępuje oba zwykłe style, więc zostaje on i teren
+                            MapVisualTheme.LIGHT -> if (tomTomMap) MapVisualTheme.TERRAIN else MapVisualTheme.CALM
                             MapVisualTheme.CALM -> MapVisualTheme.TERRAIN
                             MapVisualTheme.TERRAIN -> MapVisualTheme.LIGHT
                         }
@@ -746,7 +792,7 @@ fun TrackingMap(
                             MapVisualTheme.CALM -> Icons.Default.Layers
                             MapVisualTheme.TERRAIN -> Icons.Default.Terrain
                         },
-                        contentDescription = "Styl mapy: ${mapTheme.label}. Zmień styl",
+                        contentDescription = "Styl mapy: ${if (tomTomMap && mapTheme != MapVisualTheme.TERRAIN) "TomTom" else mapTheme.label}. Zmień styl",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -774,12 +820,16 @@ fun TrackingMap(
         }
 
         // Wymagane przez licencję ODbL oznaczenie źródła danych mapy
-        MapAttribution(
-            mapTheme = mapTheme,
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp)
-        )
+                .padding(bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MapAttribution(mapTheme = mapTheme)
+            if (liveTraffic && traffic.hasKey) TrafficBadge(visible = showTraffic, working = trafficWorks, onClick = { showTrafficDialog = true })
+        }
+        if (showTrafficDialog) TrafficSettingsDialog(onDismiss = { showTrafficDialog = false })
 
         // Prawa kolumna przycisków: Przybliż (+), Oddal (-), Centruj pozycję / trasę
         Column(
@@ -868,7 +918,8 @@ fun TrackingMap(
             shadowElevation = 2.dp,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(10.dp)
+                // Pod rzędem przycisków, żeby nie zasłaniał licznika postojów
+                .padding(start = 10.dp, top = 52.dp)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1214,7 +1265,8 @@ fun TrackingMap(
 }
 
 /**
- * Warstwa renderująca kafelki mapy OpenStreetMap w standardzie Web Mercator.
+ * Podkład mapy (Web Mercator): TomTom, gdy użytkownik wkleił swój klucz, inaczej OpenStreetMap.
+ * Mapa terenowa jest zawsze z OpenTopoMap.
  */
 @Composable
 internal fun MapTilesLayer(
@@ -1228,6 +1280,11 @@ internal fun MapTilesLayer(
     tileFilter: androidx.compose.ui.graphics.ColorFilter? =
         if (mapTheme == MapVisualTheme.CALM && !com.example.data.location.MapProvider.usesMapTiler) CalmMapColorFilter else null
 ) {
+    val tomTom = rememberTomTomSource()
+    if (tomTom != null && tileStyle != com.example.data.location.MapProvider.Style.TERRAIN) {
+        TomTomMapLayer(tomTom, centerLat, centerLon, zoom, widthPx, heightPx)
+        return
+    }
     val context = LocalContext.current
     val intZoom = floor(zoom).toInt().coerceIn(0, 18)
     val scaleFactor = (2.0.pow(zoom - intZoom)).toFloat()
@@ -1279,12 +1336,13 @@ internal fun MapTilesLayer(
 }
 
 /**
- * Podpis źródła mapy (© OpenStreetMap). Kliknięcie otwiera stronę z informacją o licencji.
+ * Podpis źródła mapy. Kliknięcie otwiera stronę z informacją o licencji.
  */
 @Composable
 internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val text = com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
+    val tomTom = rememberTomTomSource()?.takeIf { mapTheme != MapVisualTheme.TERRAIN }
+    val text = tomTom?.attribution ?: com.example.data.location.MapProvider.attribution(mapTheme.providerStyle)
     Text(
         text = text,
         fontSize = 9.sp,
@@ -1296,7 +1354,7 @@ internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modif
                     context.startActivity(
                         android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(com.example.data.location.MapProvider.attributionUrl)
+                            android.net.Uri.parse(tomTom?.attributionUrl ?: com.example.data.location.MapProvider.attributionUrl)
                         )
                     )
                 } catch (_: Exception) {

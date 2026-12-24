@@ -19,6 +19,9 @@ import com.example.data.routes.RouteEndpoint
 import com.example.data.routes.RoutePlan
 import com.example.data.routes.RoutePlanStore
 import com.example.data.routes.RouteRepository
+import com.example.data.traffic.TrafficEta
+import com.example.data.traffic.TrafficWatch
+import com.example.data.traffic.startingFrom
 import com.example.service.LocationTrackingService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,7 +60,9 @@ data class RouteTodayState(
     val lastVisitName: String? = null,
     val lastVisitTime: Long? = null,
     /** Ile z punktów to adresy wklejone tylko na dziś. */
-    val pasted: Int = 0
+    val pasted: Int = 0,
+    /** Czas dojazdu z ruchem na żywo do najbliższego punktu. */
+    val trafficEta: TrafficEta? = null
 ) {
     /** Dolicza wklejone adresy: trasa z zakładki Trasy i wklejone adresy to jedna dzisiejsza trasa. */
     fun withPasted(progress: PastedProgress) =
@@ -106,8 +111,14 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         g.map { group -> RouteChoice(group.id, group.name, s.count { it.groupId == group.id }) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val today: StateFlow<RouteTodayState?> = combine(plan, groups, stops, todayVisits, liveState) { p, g, s, visits, live ->
-        val group = g.firstOrNull { it.id == p.activeGroupId } ?: return@combine null
+    private val trafficWatch = TrafficWatch(application, viewModelScope)
+
+    val today: StateFlow<RouteTodayState?> = combine(combine(plan, groups, stops, todayVisits, liveState) { p, g, s, visits, live ->
+        val group = g.firstOrNull { it.id == p.activeGroupId } 
+        if (group == null) {
+            trafficWatch.update(live, emptyList())
+            return@combine null
+        }
         val groupStops = s.filter { it.groupId == group.id }
         val handledIds = visits.filter { it.groupId == group.id }.map { it.stopId }.toSet()
         val visitedIds = visits.filter { it.groupId == group.id && !it.missed }.map { it.stopId }.toSet()
@@ -117,6 +128,7 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
         val next = if (lat != null && lon != null && live.isTrackingActive) {
             remaining.minByOrNull { TripAndPlaceDetector.calculateDistance(lat, lon, it.latitude!!, it.longitude!!) }
         } else remaining.firstOrNull()
+        trafficWatch.update(live, if (next == null) emptyList() else pointsAhead(remaining, next, p.end))
         val lastVisit = visits.filter { it.groupId == group.id && !it.missed }.maxByOrNull { it.timestamp }
         RouteTodayState(
             groupId = group.id,
@@ -133,7 +145,11 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
             lastVisitName = lastVisit?.let { v -> groupStops.firstOrNull { it.id == v.stopId }?.name },
             lastVisitTime = lastVisit?.timestamp
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }, trafficWatch.eta) { state, eta -> state?.copy(trafficEta = eta) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Najbliższy punkt, potem kolejne w zapisanej kolejności i ustawiony koniec trasy. */
+    private fun pointsAhead(remaining: List<RouteStopEntity>, next: RouteStopEntity, end: RouteEndpoint?) =
+        remaining.startingFrom(next).map { it.latitude!! to it.longitude!! } + listOfNotNull(end?.let { it.latitude to it.longitude })
 
     /** Punkty trasy wybranej na dziś do pokazania na mapie ekranu głównego (id = punkt trasy). */
     val activeRoutePlaces: StateFlow<List<PlaceEntity>> = combine(plan, stops, todayVisits) { p, s, visits ->

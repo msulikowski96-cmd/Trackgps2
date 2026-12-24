@@ -42,6 +42,9 @@ import com.example.data.share.GroupSnapshot
 import com.example.data.share.GroupShareRepository
 import com.example.data.stats.DrivingScore
 import com.example.data.stats.DrivingScoreCalculator
+import com.example.data.traffic.TrafficEta
+import com.example.data.traffic.TrafficWatch
+import com.example.data.traffic.startingFrom
 import com.example.service.LocationTrackingService
 import com.example.service.TrackingServiceController
 import androidx.car.app.model.CarIcon
@@ -96,6 +99,8 @@ data class AutoCarSnapshot(
     val distanceToTargetMeters: Double? = null,
     val bearingToTarget: Float? = null,
     val etaMinutes: Int? = null,
+    /** Czas dojazdu z ruchem na żywo; null bez klucza TomTom albo internetu. */
+    val trafficEta: TrafficEta? = null,
     val todayScore: DrivingScore? = null,
     val groupSnapshot: GroupSnapshot? = null,
     val groupSharingEnabled: Boolean = true,
@@ -122,6 +127,7 @@ class AutoCarDataBridge(
     val groupRepo = GroupShareRepository.get(appContext)
     val driverRepo = DriverRatingsRepository(appContext)
     private val radarAudio = RadarAudioAlerter()
+    private val trafficWatch = TrafficWatch(appContext, scope)
 
     private val navigationManager: NavigationManager? = try {
         carContext.getCarService(NavigationManager::class.java)
@@ -197,6 +203,7 @@ class AutoCarDataBridge(
                     latestSession = latest,
                     allSessions = all
                 )
+                watchTraffic()
                 refreshTargetMetrics()
                 refreshActiveCameraAlert()
                 maybeUpdateDrivingScore(active?.id ?: latest?.id, points.size)
@@ -229,6 +236,17 @@ class AutoCarDataBridge(
                     todayVisits = visits
                 )
                 autoAdvanceRouteStopIfVisited(visits)
+                watchTraffic()
+                notifyListeners()
+            }
+        }
+
+        // Czas dojazdu z ruchem na żywo
+        scope.launch {
+            trafficWatch.eta.collect { eta ->
+                if (eta == _snapshot.value.trafficEta) return@collect
+                _snapshot.value = _snapshot.value.copy(trafficEta = eta)
+                refreshTargetMetrics()
                 notifyListeners()
             }
         }
@@ -261,6 +279,23 @@ class AutoCarDataBridge(
             refreshGroupQuietly()
             refreshDriversQuietly()
         }
+    }
+
+    /** Cel, a gdy jest punktem trasy na dziś – także kolejne nieodwiedzone punkty i koniec trasy. */
+    private fun watchTraffic() {
+        val snap = _snapshot.value
+        val target = snap.navTarget
+        if (target == null) {
+            trafficWatch.update(snap.live, emptyList())
+            return
+        }
+        val handled = snap.todayVisits.map { it.stopId }.toSet()
+        val route = snap.allStops.filter { it.groupId == target.groupId && it.hasPosition && (it.id !in handled || it.id == target.stopId) }
+        val stop = route.firstOrNull { it.id == target.stopId }
+        val points = if (stop == null) listOf(target.latitude to target.longitude)
+        else route.startingFrom(stop).map { it.latitude!! to it.longitude!! } +
+            listOfNotNull(snap.plan.end?.let { it.latitude to it.longitude })
+        trafficWatch.update(snap.live, points)
     }
 
     private fun refreshActiveCameraAlert() {
@@ -313,7 +348,7 @@ class AutoCarDataBridge(
         val dist = RouteOptimizer.calculateDistanceMeters(lat, lon, target.latitude, target.longitude)
         val bearing = RouteOptimizer.calculateBearing(lat, lon, target.latitude, target.longitude)
         val speedKmh = snap.live.currentSpeedKmh.takeIf { it > 8.0 } ?: 42.0
-        val etaMin = ((dist / 1000.0) / speedKmh * 60.0).roundToInt().coerceAtLeast(1)
+        val etaMin = snap.trafficEta?.minutesToNext() ?: ((dist / 1000.0) / speedKmh * 60.0).roundToInt().coerceAtLeast(1)
 
         _snapshot.value = snap.copy(
             distanceToTargetMeters = dist,
@@ -434,7 +469,8 @@ class AutoCarDataBridge(
             } catch (_: Exception) {
             }
         }
-        _snapshot.value = _snapshot.value.copy(navTarget = target)
+        _snapshot.value = _snapshot.value.copy(navTarget = target, trafficEta = null)
+        watchTraffic()
         refreshTargetMetrics()
         notifyListeners()
     }
@@ -491,8 +527,10 @@ class AutoCarDataBridge(
             navTarget = null,
             distanceToTargetMeters = null,
             bearingToTarget = null,
-            etaMinutes = null
+            etaMinutes = null,
+            trafficEta = null
         )
+        watchTraffic()
         notifyListeners()
     }
 
