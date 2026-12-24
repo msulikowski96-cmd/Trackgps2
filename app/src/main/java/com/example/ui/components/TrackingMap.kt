@@ -170,6 +170,10 @@ fun TrackingMap(
     activeTargetPlaceId: Long? = null,
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
     hazards: List<RoadHazardEntity> = emptyList(),
+    /** Droga przed nami wyznaczona ulicami; zastępuje proste kreski do punktów. */
+    roadPath: com.example.data.traffic.RoadPath? = null,
+    /** Wypadki, roboty i zamknięte drogi. */
+    incidents: List<com.example.data.traffic.RoadIncident> = emptyList(),
     /** Korki na żywo – tylko na mapie bieżącego dnia, nie w historii. */
     liveTraffic: Boolean = false,
     /** Część mapy zasłonięta przez panele: środek, przyciski i podpis mapy trzymają się widocznej części. */
@@ -203,6 +207,9 @@ fun TrackingMap(
     var selectedPlace by remember { mutableStateOf<PlaceEntity?>(null) }
     var selectedStopPin by remember { mutableStateOf<CustomStopPin?>(null) }
     var selectedHazard by remember { mutableStateOf<RoadHazardEntity?>(null) }
+    var selectedIncident by remember { mutableStateOf<com.example.data.traffic.RoadIncident?>(null) }
+    // Zdarzenia, które widać przy tym przybliżeniu: z daleka tylko wypadki i zamknięte drogi
+    val visibleIncidents = incidents.filter { zoomLevel >= if (it.kind.major) 9f else 12f }
     var showRadarLayer by rememberSaveable { mutableStateOf(true) }
     var showRenameDialogForPin by remember { mutableStateOf<CustomStopPin?>(null) }
     var customTitles by remember { mutableStateOf(mapOf<Long, String>()) }
@@ -324,6 +331,10 @@ fun TrackingMap(
         label = "pulse_alpha"
     )
 
+    val incidentIconPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    }
+
     // Kolory trasy zależnie od wybranego motywu
     val routeColor = when (mapTheme) {
         MapVisualTheme.LIGHT -> MapColors.route
@@ -401,8 +412,19 @@ fun TrackingMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(points.size, places.size, stopPins.size, hazards.size, showRadarLayer, zoomLevel, viewLat, centerLon, widthPx, heightPx) {
+                .pointerInput(points.size, places.size, stopPins.size, hazards.size, showRadarLayer, incidents, zoomLevel, viewLat, centerLon, widthPx, heightPx) {
                     detectTapGestures { tapOffset ->
+                        selectedIncident = visibleIncidents.firstOrNull {
+                            val dx = tapOffset.x - ((lonToWorldPixelX(it.longitude, zoomLevel.toDouble()) - lonToWorldPixelX(centerLon, zoomLevel.toDouble())) + widthPx / 2f)
+                            val dy = tapOffset.y - ((latToWorldPixelY(it.latitude, zoomLevel.toDouble()) - latToWorldPixelY(viewLat, zoomLevel.toDouble())) + heightPx / 2f)
+                            dx * dx + dy * dy <= (18 * density) * (18 * density)
+                        }
+                        if (selectedIncident != null) {
+                            selectedHazard = null
+                            selectedStopPin = null
+                            selectedPlace = null
+                            return@detectTapGestures
+                        }
                         val tappedHazard = if (showRadarLayer) findTappedHazard(
                             tapOffset = tapOffset,
                             hazards = hazards,
@@ -459,6 +481,11 @@ fun TrackingMap(
                 val px = (lonToWorldPixelX(lon, z) - centerWorldX) + widthPx / 2f
                 val py = (latToWorldPixelY(lat, z) - centerWorldY) + heightPx / 2f
                 return Offset(px.toFloat(), py.toFloat())
+            }
+
+            // Droga przed nami leży pod śladem już przejechanej trasy
+            if (roadPath != null) {
+                drawRoadAhead(roadPath, currentLatitude, currentLongitude, centerWorldX, centerWorldY, 256.0 * 2.0.pow(z))
             }
 
             // Używamy przetworzonych współrzędnych (przefiltrowanych z szumu i dopasowanych)
@@ -533,7 +560,7 @@ fun TrackingMap(
             }
 
             // Zaplanowana trasa łącząca kolejne punkty docelowe
-            if (showPlannedLine && places.size >= 2) {
+            if (showPlannedLine && roadPath == null && places.size >= 2) {
                 val plannedPath = Path()
                 val firstP = project(places[0].latitude, places[0].longitude)
                 plannedPath.moveTo(firstP.x, firstP.y)
@@ -565,7 +592,7 @@ fun TrackingMap(
             // Linia do najbliższego punktu, pod znacznikami
             val curLat = currentLatitude ?: points.lastOrNull()?.latitude
             val curLon = currentLongitude ?: points.lastOrNull()?.longitude
-            if (activeTargetPlaceId != null && curLat != null && curLon != null) {
+            if (roadPath == null && activeTargetPlaceId != null && curLat != null && curLon != null) {
                 val targetPin = stopPins.firstOrNull { it.id == activeTargetPlaceId }
                 if (targetPin != null) {
                     val userPos = project(curLat, curLon)
@@ -654,6 +681,19 @@ fun TrackingMap(
                             drawCircle(Color.White, radius = r * 0.45f, center = hPos)
                         }
                     }
+                }
+            }
+
+            // Wypadki, roboty i zamknięte drogi
+            visibleIncidents.sortedBy { it.kind.major }.forEach { incident ->
+                val pos = project(incident.latitude, incident.longitude)
+                if (pos.x in -40f..(widthPx + 40f) && pos.y in -40f..(heightPx + 40f)) {
+                    val r = (if (selectedIncident?.id == incident.id) 15 else 12).dp.toPx()
+                    drawCircle(Color.White, radius = r + 2.dp.toPx(), center = pos)
+                    drawCircle(HazardColors.forIncident(incident.kind), radius = r, center = pos)
+                    com.example.androidauto.AutoDesign.drawIcon(
+                        drawContext.canvas.nativeCanvas, incidentIcon(incident.kind), pos.x, pos.y, r * 1.4f, incidentIconPaint
+                    )
                 }
             }
 
@@ -819,6 +859,17 @@ fun TrackingMap(
             }
         }
         if (showTrafficDialog) TrafficSettingsDialog(onDismiss = { showTrafficDialog = false })
+
+        selectedIncident?.let { incident ->
+            IncidentAheadCard(
+                ahead = com.example.data.traffic.IncidentAhead(incident, 0.0),
+                onDismiss = { selectedIncident = null },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = contentPadding.calculateBottomPadding())
+                    .padding(start = 12.dp, bottom = 26.dp, end = 66.dp)
+            )
+        }
 
         // Dymek / karta klikniętego postoju (w szczególności > 15 min) lub punktu POI
         AnimatedVisibility(
@@ -1357,6 +1408,41 @@ private fun findTappedStopPin(
         }
     }
     return null
+}
+
+/** Droga przed nami: do najbliższego punktu wyraźna, dalej cieńsza i jaśniejsza. Zaczyna się od auta. */
+private fun DrawScope.drawRoadAhead(
+    road: com.example.data.traffic.RoadPath, lat: Double?, lon: Double?, centerX: Double, centerY: Double, worldSize: Double
+) {
+    fun at(i: Int) = Offset(
+        (road.mapX[i] * worldSize - centerX).toFloat() + size.width / 2f,
+        (road.mapY[i] * worldSize - centerY).toFloat() + size.height / 2f
+    )
+    fun line(first: Int, last: Int, start: Offset? = null) = Path().apply {
+        var previous = start ?: at(first)
+        moveTo(previous.x, previous.y)
+        for (i in first..last) {
+            val p = at(i)
+            // Punkty zlewające się na ekranie nie są potrzebne
+            if (i < last && (p - previous).getDistanceSquared() < 9f) continue
+            lineTo(p.x, p.y)
+            previous = p
+        }
+    }
+    val match = if (lat != null && lon != null) road.match(lat, lon)?.takeIf { it.offMeters <= 60.0 } else null
+    val first = ((match?.segment ?: -1) + 1).coerceAtMost(road.nextStopIndex)
+    val car = if (match != null) Offset(
+        ((lon!! + 180.0) / 360.0 * worldSize - centerX).toFloat() + size.width / 2f,
+        (latToWorldPixelY(lat!!, 0.0) / 256.0 * worldSize - centerY).toFloat() + size.height / 2f
+    ) else null
+    if (road.nextStopIndex < road.points.lastIndex) {
+        val later = line(road.nextStopIndex, road.points.lastIndex)
+        drawPath(later, Color.White.copy(alpha = 0.7f), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(later, MapColors.roadLater, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    val next = line(first, road.nextStopIndex, car)
+    drawPath(next, Color.White, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(next, MapColors.roadAhead, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /**

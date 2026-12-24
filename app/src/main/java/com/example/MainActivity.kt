@@ -281,6 +281,13 @@ fun MainAppContent(
     val routeChoices by routesViewModel.choices.collectAsStateWithLifecycle()
     val routePlan by routesViewModel.plan.collectAsStateWithLifecycle()
     val routePlaces by routesViewModel.activeRoutePlaces.collectAsStateWithLifecycle()
+    // Droga przed nami: przy wklejonych adresach z prowadzenia, inaczej z trasy na dziś
+    val roadPath = if (navigationState.isNavigating) navigationState.trafficEta?.path else routeToday?.trafficEta?.path
+    val incidents by viewModel.incidents.collectAsStateWithLifecycle()
+    val incidentAhead by viewModel.incidentAhead.collectAsStateWithLifecycle()
+    LaunchedEffect(liveState.currentLatitude, liveState.currentLongitude, liveState.isTrackingActive, liveState.isPaused, roadPath) {
+        viewModel.updateIncidents(liveState, roadPath)
+    }
     val messageContext = LocalContext.current
     LaunchedEffect(currentTab) {
         // Na zakładce Trasy komunikaty pokazuje RoutesScreen
@@ -423,6 +430,8 @@ fun MainAppContent(
                 viewModel.markCurrentPoint(liveState.currentAddress ?: "Punkt na trasie", "Punkt na trasie", "Zapisano w trybie jazdy")
             },
             activeAlert = activeCameraAlert,
+            speedLimit = roadPath?.speedLimitAt(liveState.currentLatitude, liveState.currentLongitude),
+            incidentAhead = incidentAhead,
             onReportHazard = { showReportHazardInDriveMode = true }
         )
         if (showReportHazardInDriveMode) {
@@ -622,6 +631,9 @@ fun MainAppContent(
                             onOpenRoutes = { currentTab = MainTab.ROUTES },
                             activeCameraAlert = activeCameraAlert,
                             allHazards = allHazards,
+                            incidents = incidents,
+                            incidentAhead = incidentAhead,
+                            onDismissIncident = { viewModel.hideIncident(it) },
                             defaultVehicle = defaultVehicle,
                             allVehicles = allVehicles,
                             onReportHazard = { type, limit, desc ->

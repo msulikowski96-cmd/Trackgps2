@@ -322,7 +322,8 @@ class AutoMapSurfaceRenderer(
         val (ux, uy) = toScreen(driverLat, driverLon)
 
         // 2. Zaplanowana kolejność punktów (przerywana linia, jak na telefonie)
-        if (activeStops.size >= 2) {
+        val road = snap.trafficEta?.path
+        if (road == null && activeStops.size >= 2) {
             val planned = Path()
             activeStops.forEachIndexed { i, stop ->
                 val (x, y) = toScreen(stop.latitude!!, stop.longitude!!)
@@ -330,6 +331,43 @@ class AutoMapSurfaceRenderer(
             }
             dashed(MapColors.planned.copy(alpha = 0.6f).toArgb(), 3.5f, 9f, 8f, scale)
             canvas.drawPath(planned, guidePaint)
+        }
+
+        // Droga przed nami wyznaczona ulicami, pod śladem już przejechanej trasy
+        if (road != null) {
+            val world = 256.0 * 2.0.pow(intZoom)
+            fun roadLine(first: Int, last: Int, fromCar: Boolean) = Path().apply {
+                fun px(i: Int) = ((road.mapX[i] * world - centerWorldX) * scaleFactor + centerPxX).toFloat()
+                fun py(i: Int) = ((road.mapY[i] * world - centerWorldY) * scaleFactor + centerPxY).toFloat()
+                var lastX = if (fromCar) ux else px(first)
+                var lastY = if (fromCar) uy else py(first)
+                moveTo(lastX, lastY)
+                for (i in first..last) {
+                    val x = px(i)
+                    val y = py(i)
+                    if (i < last && kotlin.math.abs(x - lastX) + kotlin.math.abs(y - lastY) < 3f) continue
+                    lineTo(x, y)
+                    lastX = x
+                    lastY = y
+                }
+            }
+            if (road.nextStopIndex < road.points.lastIndex) {
+                val later = roadLine(road.nextStopIndex, road.points.lastIndex, false)
+                trackPaint.color = ComposeColor.White.copy(alpha = 0.7f).toArgb()
+                trackPaint.strokeWidth = 7f * scale
+                canvas.drawPath(later, trackPaint)
+                trackPaint.color = MapColors.roadLater.toArgb()
+                trackPaint.strokeWidth = 3.5f * scale
+                canvas.drawPath(later, trackPaint)
+            }
+            val match = road.match(driverLat, driverLon)?.takeIf { it.offMeters <= 60.0 }
+            val ahead = roadLine(((match?.segment ?: -1) + 1).coerceAtMost(road.nextStopIndex), road.nextStopIndex, match != null)
+            trackPaint.color = Color.WHITE
+            trackPaint.strokeWidth = 11f * scale
+            canvas.drawPath(ahead, trackPaint)
+            trackPaint.color = MapColors.roadAhead.toArgb()
+            trackPaint.strokeWidth = 6.5f * scale
+            canvas.drawPath(ahead, trackPaint)
         }
 
         // 3. Ślad GPS dnia z białym obrysem
@@ -348,7 +386,7 @@ class AutoMapSurfaceRenderer(
         }
 
         // 4. Kierunek do celu
-        if (target != null) {
+        if (road == null && target != null) {
             val (tx, ty) = toScreen(target.latitude, target.longitude)
             dashed(MapColors.toTarget.toArgb(), 4.5f, 12f, 8f, scale)
             canvas.drawLine(ux, uy, tx, ty, guidePaint)
@@ -370,6 +408,15 @@ class AutoMapSurfaceRenderer(
                 fillPaint.color = Color.WHITE
                 AutoDesign.drawIcon(canvas, AutoDashboardPainter.hazardIcon(hazard.type), x, y, 17f * scale, fillPaint)
             }
+        }
+
+        // Wypadki, roboty i zamknięte drogi (z daleka tylko najważniejsze)
+        snap.incidents.filter { it.kind.major || zoomLevel >= 12f }.sortedBy { it.kind.major }.forEach { incident ->
+            val (x, y) = toScreen(incident.latitude, incident.longitude)
+            if (!onScreen(x, y)) return@forEach
+            disc(canvas, x, y, 14f, HazardColors.forIncident(incident.kind).toArgb(), scale)
+            fillPaint.color = Color.WHITE
+            AutoDesign.drawIcon(canvas, com.example.ui.components.incidentIcon(incident.kind), x, y, 18f * scale, fillPaint)
         }
 
         // 6. Zaparkowane auto

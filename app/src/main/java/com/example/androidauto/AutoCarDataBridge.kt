@@ -101,6 +101,9 @@ data class AutoCarSnapshot(
     val etaMinutes: Int? = null,
     /** Czas dojazdu z ruchem na żywo; null bez klucza TomTom albo internetu. */
     val trafficEta: TrafficEta? = null,
+    /** Wypadki, roboty i zamknięte drogi w okolicy oraz najbliższe na naszej trasie. */
+    val incidents: List<com.example.data.traffic.RoadIncident> = emptyList(),
+    val incidentAhead: com.example.data.traffic.IncidentAhead? = null,
     val todayScore: DrivingScore? = null,
     val groupSnapshot: GroupSnapshot? = null,
     val groupSharingEnabled: Boolean = true,
@@ -128,6 +131,7 @@ class AutoCarDataBridge(
     val driverRepo = DriverRatingsRepository(appContext)
     private val radarAudio = RadarAudioAlerter()
     private val trafficWatch = TrafficWatch(appContext, scope)
+    private val incidentWatch = com.example.data.traffic.IncidentWatch(appContext, scope)
 
     private val navigationManager: NavigationManager? = try {
         carContext.getCarService(NavigationManager::class.java)
@@ -204,6 +208,7 @@ class AutoCarDataBridge(
                     allSessions = all
                 )
                 watchTraffic()
+                incidentWatch.update(live, _snapshot.value.trafficEta?.path)
                 refreshTargetMetrics()
                 refreshActiveCameraAlert()
                 maybeUpdateDrivingScore(active?.id ?: latest?.id, points.size)
@@ -247,6 +252,19 @@ class AutoCarDataBridge(
                 if (eta == _snapshot.value.trafficEta) return@collect
                 _snapshot.value = _snapshot.value.copy(trafficEta = eta)
                 refreshTargetMetrics()
+                notifyListeners()
+            }
+        }
+
+        // Zdarzenia na drodze; jeden sygnał na każde zdarzenie na trasie
+        scope.launch {
+            combine(incidentWatch.incidents, incidentWatch.ahead) { all, ahead -> all to ahead }.collect { (all, ahead) ->
+                val before = _snapshot.value
+                if (all == before.incidents && ahead == before.incidentAhead) return@collect
+                _snapshot.value = before.copy(incidents = all, incidentAhead = ahead)
+                if (ahead != null && ahead.incident.id != before.incidentAhead?.incident?.id && before.radarAudioEnabled) {
+                    radarAudio.playWarningBeep(false)
+                }
                 notifyListeners()
             }
         }

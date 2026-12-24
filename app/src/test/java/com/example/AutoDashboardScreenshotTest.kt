@@ -106,6 +106,16 @@ class AutoDashboardScreenshotTest {
         visible = Rect(420, 0, 1200, 720)
     )
 
+    @Test fun auto_road_ahead() {
+        val bend = listOf(50.0617 to 19.9362, 50.0622 to 19.9372, 50.0627 to 19.9366, 50.0632 to 19.9372, 50.0628 to 19.9385, 50.0615 to 19.9395, 50.0606 to 19.9402)
+        val road = com.example.data.traffic.RoadPath(bend, 3, listOf(com.example.data.traffic.SpeedLimitSection(0, 3, 30)))
+        val crash = com.example.data.traffic.RoadIncident("1", com.example.data.traffic.RoadIncident.Kind.ACCIDENT, listOf(50.0627 to 19.9366), "Zderzenie", "Rynek", "Floriańska", 240)
+        shot("auto_road_ahead", driving.copy(
+            trafficEta = com.example.data.traffic.TrafficEta(720, 300, 200 * 60, 900, System.currentTimeMillis(), road),
+            incidents = listOf(crash), incidentAhead = com.example.data.traffic.IncidentAhead(crash, 180.0)
+        ), visible = Rect(420, 0, 1200, 720))
+    }
+
     @Test fun auto_alert_night() = shot(
         "auto_alert_night",
         driving.copy(live = driving.live.copy(currentSpeedKmh = 64.0), activeCameraAlert = alert(hazard, AlertLevel.CRITICAL, true)),

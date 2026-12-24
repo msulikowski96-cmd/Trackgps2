@@ -76,6 +76,10 @@
   (prefs `live_traffic`; klucza nie wpisuj do kodu ani do APK). Darmowy limit jest miesięczny (200 tys. kafelków, 20 tys. tras), dlatego pytaj
   zawsze przez `TrafficTravelTimes`/`TrafficWatch` (wynik ważny 3 min) i `TrafficTiles` (512 px, odświeżanie co 5 min).
   Opóźnienie licz z `noTrafficTravelTimeInSeconds`, bo `trafficDelayInSeconds` bywa zerem mimo korków. W testach podmieniaj `TrafficTravelTimes.fetch`.
+- Droga po ulicach i ograniczenia prędkości (`RoadPath`) przychodzą w tym samym zapytaniu co czas dojazdu (`TrafficEta.path`) – nie dodawaj osobnego.
+  Znak limitu jest tylko, gdy auto jedzie tą drogą (`limitAt`). Bez klucza zostają proste przerywane kreski.
+- Zdarzenia na drodze: `RoadIncidents` (wspólna pamięć telefonu i Android Auto), limit tylko 2,5 tys. zapytań miesięcznie: co 5 min w ruchu, 20 min na postoju.
+  Ostrzegamy wyłącznie o zdarzeniach na naszej trasie i w naszym kierunku (`onPath`), 2 km wcześniej. Fotoradarów TomTom nie podaje.
 - Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.
 - Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`).
 - Kolejność tras: zawsze przez `RouteOptimizer.optimize` – czasy przejazdu z OSRM Table (`RoadTravelTimes`, do 100 punktów na zapytanie, maks. 1/s),
