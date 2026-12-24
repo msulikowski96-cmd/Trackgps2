@@ -208,11 +208,9 @@ fun RouteGuidanceCard(
                             .background(MaterialTheme.appColors.heroAccent.copy(alpha = pulseAlpha), CircleShape)
                     )
                     Text(
-                        text = "NAWIGACJA: PUNKT ${currentIndex + 1} Z $totalStops",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.appColors.heroAccent,
-                        letterSpacing = 1.sp
+                        text = "Nawigacja: punkt ${currentIndex + 1} z $totalStops",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.appColors.heroAccent
                     )
                 }
 

@@ -73,8 +73,9 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
 
 ## Wygląd
 
-- Własny motyw (grafit, ciepła biel i pomarańczowy akcent) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
-- Kroje pisma: [Barlow](https://github.com/jpt/barlow) do nagłówków i liczb (styl znaków drogowych) oraz [Inter](https://rsms.me/inter/) do tekstu – oba na licencji SIL OFL 1.1 (`third_party/Barlow-OFL.txt`, `third_party/Inter-OFL.txt`).
+- Mapa na cały ekran na Śledzeniu, w Trasach i w dniu z Historii: u góry najbliższy punkt, z boku pasek trasy, reszta w panelu wysuwanym z dołu.
+- Własny motyw (granat i zieleń) w wersji jasnej i ciemnej, zgodnej z ustawieniem telefonu.
+- Krój pisma: [Red Hat Display i Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) na licencji SIL OFL 1.1 (`third_party/RedHat-OFL.txt`).
 - Wspólne elementy interfejsu w `ui/components/DesignKit.kt`.
 - Podgląd ekranów bez telefonu: `gradle recordRoborazziDebug` zapisuje zrzuty w `app/build/screens/`.
 
@@ -93,7 +94,7 @@ z repozytorium, zgodnym z wcześniej instalowanymi wersjami). Workflow GitHub Ac
 
 ## Android Auto
 
-Wygląd jak na telefonie (`AutoDesign`: te same kolory, kroje i ikony). Na mapie jest grafitowy pulpit z prędkością, dystansem,
+Wygląd jak na telefonie (`AutoDesign`: te same kolory, kroje i ikony). Na mapie jest granatowy pulpit z prędkością, dystansem,
 czasem i postępem trasy oraz karta ostrzeżeń (`AutoDashboardPainter`); menu to kafelki. Układ list i przycisków narzuca Android Auto.
 Podgląd mapy bez auta: `gradle testDebugUnitTest --tests 'com.example.AutoDashboardScreenshotTest'` → `app/build/screens/auto_*.png`.
 

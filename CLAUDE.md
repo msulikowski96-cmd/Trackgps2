@@ -83,6 +83,9 @@
 
 ## Wygląd
 - Kolory i style z motywu (`ui/theme`, `MaterialTheme.appColors`) i elementy z `ui/components/DesignKit.kt` – bez nowych kolorów wpisanych na sztywno.
-- Styl: grafit + ciepła biel, jeden akcent (pomarańczowy „sygnał” – nagrywanie, START). Nagłówki i liczby krojem Barlow, tekst Inter.
+- Styl (decyzja użytkownika: „mapa na cały ekran”): granat + zieleń na chłodnej bieli. Pomarańczowy, żółty i czerwony tylko na ostrzeżenia, korki i Stop,
+  niebieski na własną pozycję. Nagłówki i liczby krojem Red Hat Display, tekst Red Hat Text. Napisy zwykłą wielkością liter, bez WERSALIKÓW.
+- Śledzenie, Trasy i dzień z Historii stoją na `MapSheetLayout` (`ui/components/MapLayout.kt`): mapa pod spodem, stały element u góry, panel z dołu.
+  Nowe karty Śledzenia dodawaj do panelu. Mapy dostają `contentPadding`, żeby środek i przyciski trzymały się widocznej części. Te ekrany same obsługują pasek stanu.
   Bez gradientów, ozdobnych kół i kolorowych „pastelowych” kafelków. Kolory na mapie: `MapColors`, kategorie punktów: `CategoryColors`.
 - Podgląd ekranów: `gradle recordRoborazziDebug` → `app/build/screens/`; zrzuty do sklepu: `--tests 'com.example.StoreScreenshotsTest'` → `app/build/store/`.

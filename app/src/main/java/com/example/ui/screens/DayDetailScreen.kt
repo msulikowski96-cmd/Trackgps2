@@ -193,6 +193,8 @@ fun DayDetailScreen(
     val distanceFormatted = String.format(Locale.getDefault(), "%.1f km", distanceKm)
 
     val clock = remember { SimpleDateFormat("H:mm", Locale.getDefault()) }
+    // Cofnięcie w telefonie wraca do listy; rozwinięty panel najpierw się zwija
+    androidx.activity.compose.BackHandler(onBack = onBackClick)
     StatusBarIcons(dark = true)
     MapSheetLayout(
         modifier = Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding(),
