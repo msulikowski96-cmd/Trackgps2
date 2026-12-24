@@ -323,7 +323,7 @@ fun GroupMap(
                 }
                 val bodyColor = when {
                     m.sos -> sosColor
-                    m.stale -> lerp(m.color, com.example.ui.theme.Stone400, 0.55f)
+                    m.stale -> lerp(m.color, com.example.ui.theme.Slate400, 0.55f)
                     else -> m.color
                 }
                 val r = 15f * dp

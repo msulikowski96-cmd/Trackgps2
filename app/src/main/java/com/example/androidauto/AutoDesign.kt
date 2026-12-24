@@ -21,9 +21,9 @@ import androidx.core.graphics.drawable.IconCompat
 import com.example.R
 import com.example.ui.theme.AppColors
 import com.example.ui.theme.DarkAppColors
-import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Navy750
 import com.example.ui.theme.LightAppColors
-import com.example.ui.theme.Paper
+import com.example.ui.theme.Mist
 
 /**
  * Wygląd aplikacji w samochodzie: te same kolory, kroje pisma i ikony co na telefonie.
@@ -35,19 +35,19 @@ object AutoDesign {
 
     fun colors(dark: Boolean): AppColors = if (dark) DarkAppColors else LightAppColors
 
-    /** Kolor karty prowadzenia – ten sam grafit co na ekranie głównym telefonu. */
+    /** Kolor karty prowadzenia – ten sam granat co na ekranie głównym telefonu. */
     val panelColor: CarColor = LightAppColors.hero.toArgb().let { CarColor.createCustom(it, DarkAppColors.hero.toArgb()) }
 
-    // --- Kroje pisma (jak w telefonie: Barlow do liczb, Inter do tekstu) ---
+    // --- Kroje pisma (jak w telefonie: Red Hat Display do liczb, Red Hat Text do tekstu) ---
 
     private var numbersFont: Typeface? = null
     private var textFont: Typeface? = null
 
     fun numbers(context: Context): Typeface =
-        numbersFont ?: loadFont(context, R.font.barlow_semibold).also { numbersFont = it }
+        numbersFont ?: loadFont(context, R.font.redhat_display_bold).also { numbersFont = it }
 
     fun text(context: Context): Typeface =
-        textFont ?: loadFont(context, R.font.inter_semibold).also { textFont = it }
+        textFont ?: loadFont(context, R.font.redhat_text_semibold).also { textFont = it }
 
     private fun loadFont(context: Context, res: Int): Typeface = try {
         ResourcesCompat.getFont(context, res)
@@ -103,7 +103,7 @@ object AutoDesign {
     }
 
     /** Ikona na zaokrąglonym kwadracie, jak `IconBadge` na telefonie. */
-    fun badge(icon: ImageVector, tint: Color = Paper, background: Color = Graphite750, size: Int = ROW_PX): CarIcon =
+    fun badge(icon: ImageVector, tint: Color = Mist, background: Color = Navy750, size: Int = ROW_PX): CarIcon =
         cached("b:${icon.name}:${tint.toArgb()}:${background.toArgb()}:$size", size) { c, p ->
             p.color = background.toArgb()
             c.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.24f, size * 0.24f, p)

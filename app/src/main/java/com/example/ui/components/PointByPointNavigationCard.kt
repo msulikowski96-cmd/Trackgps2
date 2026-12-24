@@ -160,11 +160,10 @@ fun PointByPointNavigationCard(
 
                     Column {
                         Text(
-                            text = "PROWADZENIE PUNKT PO PUNKCIE",
+                            text = "Prowadzenie punkt po punkcie",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.appColors.heroAccent,
-                            letterSpacing = 0.8.sp
                         )
                         Text(
                             text = "Punkt ${navigationState.currentStopIndex + 1} z ${navigationState.totalStops}",
@@ -223,7 +222,7 @@ fun PointByPointNavigationCard(
                             color = if (isArrived) MaterialTheme.appColors.heroSuccess.copy(alpha = 0.3f) else MaterialTheme.appColors.heroAccent.copy(alpha = 0.3f)
                         ) {
                             Text(
-                                text = if (isArrived) "JESTEŚ U CELU" else "AKTYWNY CEL",
+                                text = if (isArrived) "Jesteś u celu" else "Aktywny cel",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
                                 color = MaterialTheme.appColors.heroContent,
@@ -291,7 +290,7 @@ fun PointByPointNavigationCard(
                     ) {
                         Column {
                             Text(
-                                text = "DYSTANS",
+                                text = "Dystans",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.heroContentMuted
@@ -307,7 +306,7 @@ fun PointByPointNavigationCard(
                         // Strzałka kierunkowa azymutu
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "KIERUNEK",
+                                text = "Kierunek",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.heroContentMuted
@@ -332,7 +331,7 @@ fun PointByPointNavigationCard(
                         // Odwiedzone punkty
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "ODWIEDZONE",
+                                text = "Odwiedzone",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.appColors.heroContentMuted
@@ -409,7 +408,7 @@ fun PointByPointNavigationCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (navigationState.currentStopIndex >= navigationState.totalStops - 1) "KONIEC TRASY" else "ODWIEDZONO",
+                        text = if (navigationState.currentStopIndex >= navigationState.totalStops - 1) "Koniec trasy" else "Odwiedzono",
                         maxLines = 1,
                         softWrap = false,
                         fontSize = 12.sp,

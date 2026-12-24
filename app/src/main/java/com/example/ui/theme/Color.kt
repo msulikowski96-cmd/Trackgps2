@@ -6,50 +6,58 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 
-// Paleta „Dziennik Tras”: grafit i ciepła biel jak w desce rozdzielczej i papierowym dzienniku,
-// jeden akcent – pomarańczowy „sygnał” (nagrywanie trasy, wskazówka licznika).
-// Kolorów znaczeniowych używamy oszczędnie: tylko tam, gdzie niosą informację.
+// Paleta „Dziennik Tras”: granat i biel jak w nawigacji samochodowej, zielony dla trasy i głównych przycisków.
+// Kolorów znaczeniowych (bursztyn, czerwień, niebieski) używamy oszczędnie: tylko tam, gdzie niosą informację.
 
-// Ciepła biel / kamień (jasne neutralne)
-val Paper = Color(0xFFF4F3EF)
-val Paper100 = Color(0xFFEBE9E4)
-val Paper200 = Color(0xFFDFDCD5)
-val Paper300 = Color(0xFFCAC6BD)
-val Stone400 = Color(0xFF9C988F)
-val Stone500 = Color(0xFF7A766E)
-val Stone600 = Color(0xFF5C5952)
+// Chłodna biel (jasne neutralne)
+val Mist = Color(0xFFF1F5F7)
+val Mist100 = Color(0xFFE9EFF2)
+val Mist200 = Color(0xFFDFE6EB)
+val Mist300 = Color(0xFFC3CED6)
+val Slate400 = Color(0xFF9FB2BE)
+val Slate500 = Color(0xFF6B808F)
+val Slate600 = Color(0xFF526775)
 
-// Grafit (ciemne neutralne)
-val Graphite700 = Color(0xFF3C3B38)
-val Graphite750 = Color(0xFF302F2E)
-val Graphite800 = Color(0xFF262628)
-val Graphite850 = Color(0xFF1E1E20)
-val Graphite900 = Color(0xFF18181A)
-val Graphite950 = Color(0xFF111112)
+// Granat (ciemne neutralne, panele na mapie)
+val Navy700 = Color(0xFF2F4F65)
+val Navy750 = Color(0xFF234055)
+val Navy800 = Color(0xFF1A3447)
+val Navy850 = Color(0xFF132B3D)
+val Navy900 = Color(0xFF0D2233)
+val Navy950 = Color(0xFF081824)
 
-// Sygnał (akcent)
-val Signal50 = Color(0xFFFFF0E8)
-val Signal300 = Color(0xFFFF9C70)
-val Signal400 = Color(0xFFFF7A45)
-val Signal500 = Color(0xFFF25C1E)
-val Signal600 = Color(0xFFD24B12)
-val Signal700 = Color(0xFFA63B0E)
-val Signal950 = Color(0xFF2E1408)
+// Zieleń trasy: główny przycisk, zaznaczenie, trasa na mapie, zaliczone punkty
+val Brand50 = Color(0xFFE2F3ED)
+val Brand300 = Color(0xFF8FD8C3)
+val Brand400 = Color(0xFF19D3A2)
+val Brand500 = Color(0xFF00A878)
+val Brand600 = Color(0xFF00835F)
+val Brand700 = Color(0xFF00614A)
+val Brand950 = Color(0xFF0C3B37)
 
-// Znaczeniowe – przygaszone, nie „cukierkowe”
-val Green600 = Color(0xFF247A4C)
-val Green300 = Color(0xFF6FCB97)
-val Amber600 = Color(0xFF9E6210)
-val Amber300 = Color(0xFFE9B455)
-val Red600 = Color(0xFFBF342A)
-val Red300 = Color(0xFFF07B71)
-val Blue600 = Color(0xFF2B5CA8)
-val Blue300 = Color(0xFF8DB4EC)
-val Teal600 = Color(0xFF1D6F6C)
-val Teal300 = Color(0xFF68C1BC)
+// Pomarańczowy tylko na mapie: dłuższe postoje, wypadki
+val Orange50 = Color(0xFFFFF1E6)
+val Orange300 = Color(0xFFFFB27A)
+val Orange500 = Color(0xFFEE6C14)
+val Orange600 = Color(0xFFC4530A)
+val Orange700 = Color(0xFF943E08)
 
-// Mapa: trasa w nasyconym niebieskim (odróżnia się od pomarańczowych dróg na kafelkach OSM)
-val RouteBlue = Color(0xFF1F5AD6)
+// Znaczeniowe
+val Green600 = Brand600
+val Green300 = Color(0xFF5FDDB8)
+val Amber600 = Color(0xFF8F5B00)
+val Amber500 = Color(0xFFF0A020)
+val Amber300 = Color(0xFFFFC45E)
+val Red600 = Color(0xFFC9252D)
+val Red300 = Color(0xFFFF8F89)
+val Blue600 = Color(0xFF1F62B0)
+val Blue500 = Color(0xFF1F6FEB)
+val Blue300 = Color(0xFF8DBBF2)
+val Steel600 = Color(0xFF3B6F94)
+val Steel300 = Color(0xFF9CC3DE)
+
+// Trasa na mapie. Własna pozycja jest niebieska, żeby odróżniała się od trasy.
+val RouteGreen = Color(0xFF009B6E)
 val Plum600 = Color(0xFF8A3B6E)
 
 /**
@@ -68,7 +76,7 @@ data class AppColors(
     val infoContainer: Color,
     val place: Color,
     val placeContainer: Color,
-    /** Akcent marki: nagrywanie, START, wskazówka licznika. */
+    /** Akcent marki: nagrywanie, START, główne przyciski. */
     val accent: Color,
     val onAccent: Color,
     val accentContainer: Color,
@@ -94,83 +102,83 @@ data class AppColors(
     val neutral: Color,
 )
 
-private val LightHero = Graphite900
-private val DarkHero = Graphite800
+private val LightHero = Navy900
+private val DarkHero = Navy850
 
 val LightAppColors = AppColors(
     success = Green600,
-    successContainer = Color(0xFFE6F2EA),
+    successContainer = Color(0xFFE2F3ED),
     warning = Amber600,
-    warningContainer = Color(0xFFF8EEDC),
+    warningContainer = Color(0xFFFDF1DA),
     danger = Red600,
-    dangerContainer = Color(0xFFF8E6E4),
+    dangerContainer = Color(0xFFFBE6E6),
     info = Blue600,
-    infoContainer = Color(0xFFE7EEF8),
-    place = Teal600,
-    placeContainer = Color(0xFFE2F0EF),
-    accent = Signal500,
+    infoContainer = Color(0xFFE5EEF9),
+    place = Steel600,
+    placeContainer = Color(0xFFE4EEF5),
+    accent = Brand600,
     onAccent = Color.White,
-    accentContainer = Signal50,
-    onAccentContainer = Signal700,
+    accentContainer = Brand50,
+    onAccentContainer = Brand700,
     hero = LightHero,
     heroGradient = SolidColor(LightHero),
-    heroContent = Paper,
-    heroContentMuted = Stone400,
+    heroContent = Color.White,
+    heroContentMuted = Slate400,
     heroLine = Color.White.copy(alpha = 0.12f),
     heroControl = Color.White.copy(alpha = 0.08f),
-    heroAccent = Signal400,
+    heroAccent = Brand400,
     heroSuccess = Green300,
     heroWarning = Amber300,
     heroDanger = Red300,
-    cardBorder = Paper200,
-    route = RouteBlue,
+    cardBorder = Mist200,
+    route = RouteGreen,
     routeCasing = Color.White,
-    neutral = Stone500,
+    neutral = Slate500,
 )
 
 val DarkAppColors = AppColors(
     success = Green300,
-    successContainer = Color(0xFF16291E),
+    successContainer = Color(0xFF0C3B37),
     warning = Amber300,
-    warningContainer = Color(0xFF2E2414),
+    warningContainer = Color(0xFF3A2E14),
     danger = Red300,
-    dangerContainer = Color(0xFF331A17),
+    dangerContainer = Color(0xFF40202A),
     info = Blue300,
-    infoContainer = Color(0xFF17243A),
-    place = Teal300,
-    placeContainer = Color(0xFF14292A),
-    accent = Signal400,
-    onAccent = Graphite950,
-    accentContainer = Signal950,
-    onAccentContainer = Signal300,
+    infoContainer = Color(0xFF18345A),
+    place = Steel300,
+    placeContainer = Color(0xFF1C3C52),
+    accent = Brand400,
+    onAccent = Navy950,
+    accentContainer = Brand950,
+    onAccentContainer = Brand300,
     hero = DarkHero,
     heroGradient = SolidColor(DarkHero),
-    heroContent = Paper,
-    heroContentMuted = Stone400,
+    heroContent = Color.White,
+    heroContentMuted = Slate400,
     heroLine = Color.White.copy(alpha = 0.10f),
     heroControl = Color.White.copy(alpha = 0.07f),
-    heroAccent = Signal400,
+    heroAccent = Brand400,
     heroSuccess = Green300,
     heroWarning = Amber300,
     heroDanger = Red300,
-    cardBorder = Graphite750,
-    route = RouteBlue,
+    cardBorder = Navy750,
+    route = RouteGreen,
     routeCasing = Color.White,
-    neutral = Stone400,
+    neutral = Slate400,
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightAppColors }
 
 /** Kolory znaczników członków grupy (każda osoba dostaje stały, łatwy do odróżnienia kolor). */
 val MemberColors = listOf(
-    Color(0xFF2B5CA8), // niebieski
-    Color(0xFFD24B12), // pomarańczowy
-    Color(0xFF247A4C), // zielony
+    Color(0xFF1F62B0), // niebieski
+    Color(0xFFC4530A), // pomarańczowy
+    Color(0xFF00835F), // zielony
     Color(0xFF8A3B6E), // śliwkowy
-    Color(0xFF1D6F6C), // morski
-    Color(0xFF9E6210), // musztardowy
-    Color(0xFFBF342A), // czerwony
-    Color(0xFF4A4A8C), // granatowy
+    Color(0xFF3B6F94), // stalowy
+    Color(0xFF8F5B00), // musztardowy
+    Color(0xFFC9252D), // czerwony
+    Color(0xFF5A4FB0), // fioletowy
 )
 
 /**
@@ -178,47 +186,53 @@ val MemberColors = listOf(
  * więc te kolory nie mają wersji ciemnej.
  */
 object MapColors {
-    val route = RouteBlue
-    val routeGlow = RouteBlue.copy(alpha = 0.4f)
+    val route = RouteGreen
+    val routeGlow = RouteGreen.copy(alpha = 0.4f)
     val routeTerrain = Green600
     val routeTerrainGlow = Green600.copy(alpha = 0.4f)
     /** Zaplanowana trasa (linia przerywana) i kierunek do celu. */
-    val planned = Graphite700
-    val toTarget = Color(0xFF5B8DEF)
+    val planned = Brand500
+    val toTarget = Brand300
     val start = Green600
     val end = Red600
-    val location = RouteBlue
-    val locationAccuracy = RouteBlue.copy(alpha = 0.2f)
-    val idleLocation = Stone600
-    val place = Teal600
-    val activeTarget = Signal500
+    val location = Blue500
+    val locationAccuracy = Blue500.copy(alpha = 0.2f)
+    val idleLocation = Slate600
+    val place = Steel600
+    val activeTarget = Brand600
     /** Dłuższy postój (> 15 min) i zwykły postój. */
-    val longStop = Signal600
-    val longStopText = Signal700
-    val longStopContainer = Signal50
-    val longStopBorder = Signal300
-    val stop = Teal600
-    val stopText = Color(0xFF145653)
-    val stopContainer = Color(0xFFE2F0EF)
-    val stopBorder = Teal300
-    val waypoint = Signal600
-    val waypointText = Signal700
+    val longStop = Orange600
+    val longStopText = Orange700
+    val longStopContainer = Orange50
+    val longStopBorder = Orange300
+    val stop = Steel600
+    val stopText = Color(0xFF24506E)
+    val stopContainer = Color(0xFFE4EEF5)
+    val stopBorder = Steel300
+    val waypoint = Orange600
+    val waypointText = Orange700
     val waypointSelected = Red600
     val waypointSelectedText = Color(0xFF7E1F18)
-    val scaleBar = Graphite900
-    val placeholder = Paper100
-    val placeholderTerrain = Color(0xFFE6E2D3)
+    val scaleBar = Navy900
+    val placeholder = Mist100
+    val placeholderTerrain = Color(0xFFE3E6D8)
     val live = Green600
     /** Punkt trasy na dziś już zaliczony; strefa zaliczenia wokół punktu. */
     val routeStopVisited = Green600
-    val routeStopMissing = Stone400
+    val routeStopMissing = Slate400
+    /** Kółko z numerem punktu, którego jeszcze nie zaliczono. */
+    val stopNumber = Navy900
+    /** Pasek całej trasy przy krawędzi mapy: przejechane, przed nami, korek. */
+    val spineDone = Slate400
+    val spineAhead = Brand300
+    val spineJam = Amber500
 }
 
 /** Kategorie punktów na trasie – przygaszone, łatwe do odróżnienia (także na mapie). */
 object CategoryColors {
     val rest = Green600
     val client = Blue600
-    val checkpoint = Teal600
+    val checkpoint = Steel600
     val fuel = Red600
     val food = Amber600
     val photo = Color(0xFF8A3B6E)
@@ -232,18 +246,18 @@ object CategoryColors {
 object HazardColors {
     val speedCamera = Red600
     val police = Blue600
-    val accident = Signal500
+    val accident = Orange500
     val trafficJam = Amber600
     val roadDanger = Plum600
 
     /** Tło alarmu na ekranie głównym i w trybie jazdy. Zawsze ciemne, bo tekst na nim jest jasny. */
-    val alertNormal = Graphite850
-    val alertCritical = Color(0xFF3F2A0B)
-    val alertSpeeding = Color(0xFF4A1612)
+    val alertNormal = Navy850
+    val alertCritical = Color(0xFF45310A)
+    val alertSpeeding = Color(0xFF551319)
     val alertNormalBorder = Blue300
     val alertCriticalBorder = Amber300
     val alertSpeedingBorder = Red300
-    val alertDistance = Graphite950
+    val alertDistance = Navy950
 
     fun forType(type: String): Color = when (type) {
         "POLICE_CHECK", "POLICE" -> police

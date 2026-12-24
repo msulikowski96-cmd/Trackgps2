@@ -101,6 +101,13 @@ import com.example.data.model.TripEntity
 import com.example.ui.components.PlaceEditDialog
 import com.example.ui.components.OdometerDialog
 import com.example.ui.components.RouteElevationAndSpeedChart
+import com.example.ui.components.MapControlButton
+import com.example.ui.components.MapFloatingBar
+import com.example.ui.components.MapSheetLayout
+import com.example.ui.components.SheetHeading
+import com.example.ui.components.SheetStat
+import com.example.ui.components.StatusBarIcons
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.example.ui.components.TrackingMap
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -185,142 +192,65 @@ fun DayDetailScreen(
     val distanceKm = session.totalDistanceMeters / 1000.0
     val distanceFormatted = String.format(Locale.getDefault(), "%.1f km", distanceKm)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = session.formattedDate,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = "$distanceFormatted • $durationFormatted",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Wróć"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { showExportDialog = true },
-                        modifier = Modifier.testTag("export_route_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Eksportuj i udostępnij trasę"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+    val clock = remember { SimpleDateFormat("H:mm", Locale.getDefault()) }
+    StatusBarIcons(dark = true)
+    MapSheetLayout(
+        modifier = Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding(),
+        peekFraction = 0.42f,
+        top = {
+            MapFloatingBar(onBack = onBackClick, backTag = "day_back") {
+                MapControlButton(
+                    Icons.Default.Share, "Eksportuj i udostępnij trasę", { showExportDialog = true },
+                    Modifier.testTag("export_route_button")
                 )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Podsumowanie dnia + uruchomienie nawigacji
-            item {
-                val c = MaterialTheme.appColors
-                val hm = remember { java.text.SimpleDateFormat("HH:mm", Locale.getDefault()) }
-                val timeRange = hm.format(java.util.Date(session.startTime)) +
-                    (session.endTime?.let { " – " + hm.format(java.util.Date(it)) } ?: "")
-                HeroSurface(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val statusColor = if (session.isActive) c.heroAccent else c.heroContentMuted
-                            com.example.ui.components.PulsingDot(color = statusColor, pulsing = session.isActive)
-                            com.example.ui.components.Overline(text = if (session.isActive) "W toku" else "Zakończony", color = statusColor)
-                        }
-                        com.example.ui.components.Overline(text = timeRange, color = c.heroContentMuted)
-                    }
-                    Column {
-                        com.example.ui.components.Overline(text = "Dystans dnia", color = c.heroContentMuted)
-                        ValueWithUnit(
-                            value = String.format(Locale.getDefault(), "%.1f", distanceKm),
-                            unit = "km · $durationFormatted",
-                            color = c.heroContent,
-                            unitColor = c.heroContentMuted,
-                            valueStyle = MaterialTheme.typography.displayLarge
-                        )
-                    }
-                    Column {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HeroStat(label = "Podróże", value = "${trips.size}", unit = "", modifier = Modifier.weight(1f))
-                            HeroDivider()
-                            HeroStat(label = "Miejsca", value = "${places.size}", unit = "", modifier = Modifier.weight(1f))
-                            HeroDivider()
-                            HeroStat(
-                                label = "Licznik",
-                                value = session.odometerDistanceKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "–",
-                                unit = if (session.odometerDistanceKm != null) "km" else "",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { onStartRoute(session.id) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.heroContent,
-                                contentColor = c.hero
-                            )
-                        ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Default.PlayArrow,
-                                contentDescription = "Rozpocznij",
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Nawiguj trasą", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
             }
-
-            // Full Day Map
+        },
+        map = { padding, _ ->
+            TrackingMap(
+                modifier = Modifier.fillMaxSize(),
+                points = points,
+                places = places,
+                isTrackingActive = session.isActive,
+                autoCenterOnCurrent = true,
+                onUpdatePlaceName = onUpdatePlaceName,
+                contentPadding = padding
+            )
+        },
+        peek = { sheet ->
+            SheetHeading(
+                title = session.formattedDate,
+                subtitle = clock.format(Date(session.startTime)) +
+                    (session.endTime?.let { " do ${clock.format(Date(it))}" } ?: ", w toku") + ", razem $durationFormatted",
+                sheet = sheet
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SheetStat(String.format(Locale.getDefault(), "%.1f", distanceKm), "km", "dystans", Modifier.weight(1.2f))
+                SheetStat("${trips.size}", "", "podróże", Modifier.weight(1f))
+                SheetStat("${places.size}", "", "miejsca", Modifier.weight(1f))
+                SheetStat(
+                    session.odometerDistanceKm?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "–",
+                    if (session.odometerDistanceKm != null) "km" else "", "licznik", Modifier.weight(1f)
+                )
+            }
+        }
+    ) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    TrackingMap(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        points = points,
-                        places = places,
-                        isTrackingActive = session.isActive,
-                        autoCenterOnCurrent = true,
-                        onUpdatePlaceName = onUpdatePlaceName
+                Button(
+                    onClick = { onStartRoute(session.id) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).height(50.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.appColors.accent,
+                        contentColor = MaterialTheme.appColors.onAccent
                     )
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Nawiguj trasą", style = MaterialTheme.typography.titleMedium)
                 }
             }
 

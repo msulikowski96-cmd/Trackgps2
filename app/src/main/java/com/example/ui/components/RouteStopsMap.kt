@@ -4,8 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -23,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -73,6 +75,8 @@ fun RouteStopsMap(
     /** Ustawiony początek i koniec trasy (znaczniki S i K). */
     startPoint: Pair<Double, Double>? = null,
     endPoint: Pair<Double, Double>? = null,
+    /** Część mapy zasłonięta przez panele: środek, przyciski i podpis trzymają się widocznej części. */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val mapTheme = MapVisualTheme.LIGHT
     var centerLat by remember { mutableDoubleStateOf(stops.firstOrNull()?.latitude ?: myLatitude ?: 52.2297) }
@@ -94,7 +98,7 @@ fun RouteStopsMap(
         val maxLat = stops.maxOf { it.latitude }
         val minLon = stops.minOf { it.longitude }
         val maxLon = stops.maxOf { it.longitude }
-        centerLat = (minLat + maxLat) / 2.0
+        centerLat = worldPixelYToLat((latToWorldPixelY(minLat, 0.0) + latToWorldPixelY(maxLat, 0.0)) / 2.0, 0.0)
         centerLon = (minLon + maxLon) / 2.0
         if (stops.size == 1) {
             zoom = 16f
@@ -128,7 +132,6 @@ fun RouteStopsMap(
 
     BoxWithConstraints(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
             .background(mapTheme.placeholderColor)
             .clipToBounds()
             .testTag("route_stops_map")
@@ -146,21 +149,25 @@ fun RouteStopsMap(
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
-        LaunchedEffect(widthPx, heightPx) {
+        val topPadPx = contentPadding.calculateTopPadding().value * density
+        val bottomPadPx = contentPadding.calculateBottomPadding().value * density
+        // Środek widocznej części mapy zamiast środka całego ekranu
+        val viewLat = worldPixelYToLat(latToWorldPixelY(centerLat, zoom.toDouble()) + (bottomPadPx - topPadPx) / 2.0, zoom.toDouble())
+        LaunchedEffect(widthPx, heightPx, topPadPx, bottomPadPx) {
             mapWidthPx = widthPx
-            mapHeightPx = heightPx
+            mapHeightPx = heightPx - topPadPx - bottomPadPx
             if (!userMoved) fitAll()
         }
 
         fun project(lat: Double, lon: Double): Offset {
             val z = zoom.toDouble()
             val x = lonToWorldPixelX(lon, z) - lonToWorldPixelX(centerLon, z) + widthPx / 2f
-            val y = latToWorldPixelY(lat, z) - latToWorldPixelY(centerLat, z) + heightPx / 2f
+            val y = latToWorldPixelY(lat, z) - latToWorldPixelY(viewLat, z) + heightPx / 2f
             return Offset(x.toFloat(), y.toFloat())
         }
 
         MapTilesLayer(
-            centerLat = centerLat,
+            centerLat = viewLat,
             centerLon = centerLon,
             zoom = zoom.toDouble(),
             widthPx = widthPx,
@@ -173,12 +180,12 @@ fun RouteStopsMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(stops, onMapLongPress != null) {
+                .pointerInput(stops, onMapLongPress != null, topPadPx, bottomPadPx) {
                     detectTapGestures(onLongPress = { press ->
                         if (onMapLongPress != null) {
                             val z = zoom.toDouble()
                             val wx = lonToWorldPixelX(centerLon, z) + (press.x - widthPx / 2f)
-                            val wy = latToWorldPixelY(centerLat, z) + (press.y - heightPx / 2f)
+                            val wy = latToWorldPixelY(centerLat, z) + (bottomPadPx - topPadPx) / 2f + (press.y - heightPx / 2f)
                             onMapLongPress(
                                 worldPixelYToLat(wy, z).coerceIn(-85.0, 85.0),
                                 worldPixelXToLon(wx, z).coerceIn(-180.0, 180.0)
@@ -291,21 +298,19 @@ fun RouteStopsMap(
             }
         }
 
-        MapAttribution(
-            mapTheme = mapTheme,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 6.dp, end = 8.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp),
-        ) {
-            MapRoundButton(Icons.Default.Add, "Przybliż") { zoom = (zoom + 1f).coerceAtMost(19f); userMoved = true }
-            MapRoundButton(Icons.Default.Remove, "Oddal") { zoom = (zoom - 1f).coerceAtLeast(3f); userMoved = true }
-            MapRoundButton(Icons.Default.CenterFocusStrong, "Pokaż wszystkie punkty") { userMoved = false; fitAll() }
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            MapAttribution(
+                mapTheme = mapTheme,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 5.dp)
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MapControlButton(Icons.Default.Add, "Przybliż", { zoom = (zoom + 1f).coerceAtMost(19f); userMoved = true }, size = 42.dp)
+                MapControlButton(Icons.Default.Remove, "Oddal", { zoom = (zoom - 1f).coerceAtLeast(3f); userMoved = true }, size = 42.dp)
+                MapControlButton(Icons.Default.CenterFocusStrong, "Pokaż wszystkie punkty", { userMoved = false; fitAll() }, size = 42.dp)
+            }
         }
     }
 }

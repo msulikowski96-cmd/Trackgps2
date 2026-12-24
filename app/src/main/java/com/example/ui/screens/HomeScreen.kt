@@ -98,6 +98,18 @@ import com.example.ui.components.CheckpointDialog
 import com.example.ui.components.DayMovementSummaryCard
 import com.example.ui.components.OdometerDialog
 import com.example.ui.components.PointByPointNavigationCard
+import androidx.compose.ui.layout.layout
+import androidx.compose.material.icons.filled.AddAlert
+import com.example.ui.components.MapControlButton
+import com.example.ui.components.MapSheetControl
+import com.example.ui.components.MapSheetLayout
+import com.example.ui.components.MapTopPanel
+import com.example.ui.components.RouteBar
+import com.example.ui.components.SheetChevron
+import com.example.ui.components.SheetStat
+import com.example.ui.components.SpeedBubble
+import com.example.ui.components.StatusBarIcons
+import com.example.ui.components.routeBarStops
 import com.example.ui.components.TrackingMap
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -186,7 +198,6 @@ fun HomeScreen(
     var showStartPromptDialog by remember { mutableStateOf(false) }
     var showStopPromptDialog by remember { mutableStateOf(false) }
     var showRoutePicker by remember { mutableStateOf(false) }
-    var isMapExpanded by remember { mutableStateOf(false) }
     var showReportHazardDialog by remember { mutableStateOf(false) }
     var showGarageDialog by remember { mutableStateOf(false) }
     var fuelStats by remember { mutableStateOf<com.example.data.repository.FuelConsumptionStats?>(null) }
@@ -227,301 +238,340 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        HomeHeader(
-            dateLabel = todayLabel,
-            accountButton = accountHeaderButton
-        )
+    val target = com.example.ui.components.nextStopInfo(navigationState, routeToday, routePlaces, liveState)
+    val mapPlaces = when {
+        navigationState.isNavigating -> navigationState.allStops
+        routePlaces.isNotEmpty() -> routePlaces
+        else -> todayPlaces
+    }
+    val onRoute = navigationState.isNavigating || routePlaces.isNotEmpty()
+    val missedIds = if (navigationState.isNavigating) emptySet() else routeToday?.missedStopIds.orEmpty()
+    val doneIds = when {
+        navigationState.isNavigating -> navigationState.completedStopIds
+        onRoute -> routePlaces.filter { it.arrivalTimestamp > 0L && it.id !in missedIds }.map { it.id }.toSet()
+        else -> emptySet()
+    }
+    StatusBarIcons(dark = false)
 
-        TrackingHeroCard(
-            liveState = liveState,
-            durationFormatted = durationFormatted,
-            distanceKm = distanceKm,
-            startShort = startShort,
-            onPrimaryToggle = onPrimaryToggle,
-            onPause = { showPausePromptDialog = true },
-            onResume = onResumeClick,
-            onCheckpoint = { showCheckpointDialog = true }
-        )
-
-        // Asystent radarowy fotoradarów CANARD i ostrzeżeń drogowych
-        com.example.ui.components.RadarWarningCard(
-            activeAlert = activeCameraAlert,
-            totalHazardsCount = allHazards.size,
-            onReportClick = { showReportHazardDialog = true },
-            onOpenRadarMap = { isMapExpanded = true }
-        )
-
-        // Karta garażu: aktywne auto, przypomnienia o przeglądzie i spalanie
-        if (defaultVehicle != null) {
-            com.example.ui.components.GarageCard(
-                vehicle = defaultVehicle,
-                stats = fuelStats,
-                onClick = { showGarageDialog = true }
-            )
-        }
-
-        // Trasa z bazy adresów na dziś
-        if (routeToday != null) {
-            com.example.ui.components.RouteTodayCard(
-                state = routeToday,
-                onChange = { showRoutePicker = true },
-                onOpen = onOpenRoutes
-            )
-        }
-
-        // Tryb jazdy – duży licznik
-        AppCard(onClick = onOpenDriveMode, modifier = Modifier.testTag("drive_mode_card")) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(icon = Icons.Default.Speed, tint = MaterialTheme.colorScheme.primary)
-                Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text("Tryb jazdy", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Duży licznik do uchwytu w aucie · ekran nie gaśnie",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+    MapSheetLayout(
+        modifier = modifier,
+        top = { sheet ->
+            Column {
+                MapTopPanel(onClick = if (target != null) sheet::toggle else null) {
+                    if (target != null) com.example.ui.components.NextStopContent(target, liveState.currentBearing)
+                    else HomeHeader(dateLabel = todayLabel, accountButton = accountHeaderButton, onPanel = true)
+                }
+                // Ostrzeżenie leży nad mapą i nie przesuwa jej, więc widać je także przy rozwiniętym panelu
+                if (activeCameraAlert != null) {
+                    com.example.ui.components.RadarWarningCard(
+                        modifier = Modifier.overlayBelow().padding(horizontal = 12.dp, vertical = 10.dp),
+                        activeAlert = activeCameraAlert,
+                        totalHazardsCount = allHazards.size,
+                        onReportClick = { showReportHazardDialog = true },
+                        onOpenRadarMap = sheet.collapse
                     )
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
             }
-        }
-
-        // Panel prowadzenia punkt po punkcie
-        if (navigationState.isNavigating) {
-            PointByPointNavigationCard(
-                navigationState = navigationState,
+        },
+        map = { padding, sheet ->
+            TrackingMap(
+                modifier = Modifier.fillMaxSize(),
+                points = recentPoints,
+                places = mapPlaces,
+                currentLatitude = liveState.currentLatitude,
+                currentLongitude = liveState.currentLongitude,
                 currentBearing = liveState.currentBearing,
-                onNextStop = onNextStop,
-                onPrevStop = onPrevStop,
-                onSelectStop = onSelectStop,
-                onStopRouteGuidance = onStopRouteGuidance,
-                onReoptimizeRoute = onReoptimizeRoute,
-                onOpenExternalMap = onOpenExternalMap
+                isTrackingActive = liveState.isTrackingActive,
+                autoCenterOnCurrent = true,
+                activeTargetPlaceId = navigationState.currentTargetPlace?.id ?: target?.id,
+                onUpdatePlaceName = onUpdatePlaceName,
+                hazards = allHazards,
+                liveTraffic = true,
+                contentPadding = padding,
+                donePlaceIds = doneIds,
+                missedPlaceIds = missedIds,
+                startControls = { size ->
+                    MapControlButton(
+                        icon = Icons.Default.AddAlert,
+                        contentDescription = "Zgłoś zdarzenie na drodze",
+                        size = size,
+                        onClick = { showReportHazardDialog = true },
+                        modifier = Modifier.testTag("map_report_button")
+                    )
+                },
+                speedBubble = if (liveState.isTrackingActive) {
+                    { SpeedBubble(liveState.currentSpeedKmh, tooFast = activeCameraAlert?.isSpeeding == true) }
+                } else null,
+                endBar = if (onRoute) {
+                    { barModifier ->
+                        RouteBar(
+                            stops = routeBarStops(mapPlaces, doneIds, missedIds),
+                            nextId = target?.id,
+                            level = target?.traffic?.level,
+                            onClick = sheet.expand,
+                            modifier = barModifier
+                        )
+                    }
+                } else null
+            )
+        },
+        peek = { sheet ->
+            TrackingPeek(
+                liveState = liveState,
+                startShort = startShort,
+                target = target,
+                routeName = routeToday?.groupName,
+                sheet = sheet,
+                onPrimaryToggle = onPrimaryToggle,
+                onPause = { showPausePromptDialog = true },
+                onResume = onResumeClick,
+                onCheckpoint = { showCheckpointDialog = true }
             )
         }
-
-        // Mapa
-        SectionTitle(title = "Mapa na żywo") {
-            Pill(text = "${recentPoints.size} pkt", color = MaterialTheme.colorScheme.primary)
-            Surface(
-                onClick = { isMapExpanded = !isMapExpanded },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isMapExpanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = if (isMapExpanded) "Zmniejsz mapę" else "Powiększ mapę",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        TrackingMap(
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(if (isMapExpanded) 460.dp else 300.dp),
-            points = recentPoints,
-            places = when {
-                navigationState.isNavigating -> navigationState.allStops
-                routePlaces.isNotEmpty() -> routePlaces
-                else -> todayPlaces
-            },
-            currentLatitude = liveState.currentLatitude,
-            currentLongitude = liveState.currentLongitude,
-            currentBearing = liveState.currentBearing,
-            isTrackingActive = liveState.isTrackingActive,
-            autoCenterOnCurrent = true,
-            activeTargetPlaceId = navigationState.currentTargetPlace?.id,
-            onUpdatePlaceName = onUpdatePlaceName,
-            hazards = allHazards,
-            liveTraffic = true
-        )
+                .weight(1f)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Gdy u góry jest najbliższy punkt, data i konto są tutaj
+            if (target != null) HomeHeader(dateLabel = todayLabel, accountButton = accountHeaderButton)
 
-        // Aktualna lokalizacja
-        AppCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                IconBadge(icon = Icons.Default.LocationOn, tint = appColors.info)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Aktualna lokalizacja",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = liveState.currentAddress ?: if (liveState.currentLatitude != null) {
-                            String.format(Locale.getDefault(), "%.4f, %.4f", liveState.currentLatitude, liveState.currentLongitude)
-                        } else {
-                            "Oczekiwanie na pozycję GPS…"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (liveState.lastUpdateMillis != null) {
+            // Trasa z bazy adresów na dziś
+            if (routeToday != null) {
+                com.example.ui.components.RouteTodayCard(
+                    state = routeToday,
+                    onChange = { showRoutePicker = true },
+                    onOpen = onOpenRoutes
+                )
+            }
+
+            // Panel prowadzenia punkt po punkcie
+            if (navigationState.isNavigating) {
+                PointByPointNavigationCard(
+                    navigationState = navigationState,
+                    currentBearing = liveState.currentBearing,
+                    onNextStop = onNextStop,
+                    onPrevStop = onPrevStop,
+                    onSelectStop = onSelectStop,
+                    onStopRouteGuidance = onStopRouteGuidance,
+                    onReoptimizeRoute = onReoptimizeRoute,
+                    onOpenExternalMap = onOpenExternalMap
+                )
+            }
+
+            // Tryb jazdy – duży licznik
+            AppCard(onClick = onOpenDriveMode, modifier = Modifier.testTag("drive_mode_card")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(icon = Icons.Default.Speed, tint = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text("Tryb jazdy", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            text = "Aktualizacja $lastUpdateFormatted · ${liveState.pointsCount} punktów",
+                            "Duży licznik do uchwytu w aucie · ekran nie gaśnie",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                liveState.currentAccuracy?.let { acc ->
-                    Pill(
-                        text = String.format(Locale.getDefault(), "±%.0f m", acc),
-                        color = if (acc <= 15f) appColors.success else appColors.warning
-                    )
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
                 }
             }
-        }
 
-        // Podsumowanie ruchu dnia
-        DayMovementSummaryCard(
-            liveState = liveState,
-            recentPoints = recentPoints,
-            todayTrips = todayTrips,
-            todayPlaces = todayPlaces,
-            session = activeSession
-        )
-
-        // Licznik kilometrów
-        OdometerSummaryCard(
-            startKm = activeSession?.startOdometerKm,
-            endKm = activeSession?.endOdometerKm,
-            diffKm = activeSession?.odometerDistanceKm,
-            subtitle = "Stan na początku i końcu dnia",
-            editLabel = "Wpisz",
-            onEdit = { showOdometerDialog = true },
-            modifier = Modifier.testTag("odometer_card"),
-            editButtonModifier = Modifier.testTag("edit_odometer_button")
-        )
-
-        // Szybkie akcje: notatka i pływający pasek
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            AppCard(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("add_waypoint_button"),
-                onClick = { showAddWaypointDialog = true }
-            ) {
-                IconBadge(icon = Icons.Default.AddLocationAlt, tint = appColors.place)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Dodaj notatkę", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    "Punkt lub uwaga na trasie",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    minLines = 2
+            // Asystent radarowy (aktywne ostrzeżenie jest nad mapą)
+            if (activeCameraAlert == null) {
+                com.example.ui.components.RadarWarningCard(
+                    activeAlert = null,
+                    totalHazardsCount = allHazards.size,
+                    onReportClick = { showReportHazardDialog = true }
                 )
             }
 
-            val toggleFloating = {
-                if (Settings.canDrawOverlays(context)) onToggleFloatingBar() else showOverlayPermissionDialog = true
-            }
-            AppCard(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("floating_bar_card"),
-                onClick = toggleFloating
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(icon = Icons.Default.Layers, tint = appColors.info)
-                    Spacer(modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = isFloatingBarActive,
-                        onCheckedChange = { toggleFloating() },
-                        modifier = Modifier
-                            .height(40.dp)
-                            .scale(0.8f)
-                            .testTag("floating_bar_switch")
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Mini-pasek", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    if (isFloatingBarActive) "Włączony nad innymi aplikacjami" else "Prędkość i pauza nad nawigacją",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    minLines = 2
+            // Karta garażu: aktywne auto, przypomnienia o przeglądzie i spalanie
+            if (defaultVehicle != null) {
+                com.example.ui.components.GarageCard(
+                    vehicle = defaultVehicle,
+                    stats = fuelStats,
+                    onClick = { showGarageDialog = true }
                 )
             }
-        }
 
-        // Gdzie stoi auto
-        com.example.ui.components.ParkingCard(
-            myLat = liveState.currentLatitude.takeIf { liveState.isTrackingActive },
-            myLon = liveState.currentLongitude.takeIf { liveState.isTrackingActive }
-        )
-
-        // Automatyczny start dnia po połączeniu z Bluetooth auta
-        com.example.ui.components.CarAutoStartCard()
-
-        // Symulator ruchu (do testów bez GPS)
-        AnimatedVisibility(visible = liveState.isTrackingActive && showDebugTools) {
-            AppCard(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)) {
-                CardHeader(
-                    title = "Symulator jazdy",
-                    subtitle = if (recentPoints.isEmpty()) {
-                        "Brak ruchu GPS (np. w emulatorze) – włącz symulację, aby rejestrować trasę."
-                    } else {
-                        "Narzędzie testowe – sztuczny ruch po ulicach Warszawy."
-                    },
-                    icon = Icons.Outlined.AltRoute,
-                    iconTint = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+            // Aktualna lokalizacja
+            AppCard {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onSimulateClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("simulate_step_button")
-                    ) {
-                        Text("Krok +35 m", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Button(
-                        onClick = onToggleAutoSimulate,
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .testTag("toggle_auto_simulate_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (liveState.isAutoSimulating) appColors.success else MaterialTheme.colorScheme.secondary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (liveState.isAutoSimulating) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                    IconBadge(icon = Icons.Default.LocationOn, tint = appColors.info)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (liveState.isAutoSimulating) "Symulacja: wł." else "Auto-symulacja",
-                            style = MaterialTheme.typography.labelLarge
+                            text = "Aktualna lokalizacja",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = liveState.currentAddress ?: if (liveState.currentLatitude != null) {
+                                String.format(Locale.getDefault(), "%.4f, %.4f", liveState.currentLatitude, liveState.currentLongitude)
+                            } else {
+                                "Oczekiwanie na pozycję GPS…"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (liveState.lastUpdateMillis != null) {
+                            Text(
+                                text = "Aktualizacja $lastUpdateFormatted · ${liveState.pointsCount} punktów",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    liveState.currentAccuracy?.let { acc ->
+                        Pill(
+                            text = String.format(Locale.getDefault(), "±%.0f m", acc),
+                            color = if (acc <= 15f) appColors.success else appColors.warning
+                        )
+                    }
+                }
+            }
+
+            // Podsumowanie ruchu dnia
+            DayMovementSummaryCard(
+                liveState = liveState,
+                recentPoints = recentPoints,
+                todayTrips = todayTrips,
+                todayPlaces = todayPlaces,
+                session = activeSession
+            )
+
+            // Licznik kilometrów
+            OdometerSummaryCard(
+                startKm = activeSession?.startOdometerKm,
+                endKm = activeSession?.endOdometerKm,
+                diffKm = activeSession?.odometerDistanceKm,
+                subtitle = "Stan na początku i końcu dnia",
+                editLabel = "Wpisz",
+                onEdit = { showOdometerDialog = true },
+                modifier = Modifier.testTag("odometer_card"),
+                editButtonModifier = Modifier.testTag("edit_odometer_button")
+            )
+
+            // Szybkie akcje: notatka i pływający pasek
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AppCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("add_waypoint_button"),
+                    onClick = { showAddWaypointDialog = true }
+                ) {
+                    IconBadge(icon = Icons.Default.AddLocationAlt, tint = appColors.place)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Dodaj notatkę", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Punkt lub uwaga na trasie",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        minLines = 2
+                    )
+                }
+
+                val toggleFloating = {
+                    if (Settings.canDrawOverlays(context)) onToggleFloatingBar() else showOverlayPermissionDialog = true
+                }
+                AppCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("floating_bar_card"),
+                    onClick = toggleFloating
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(icon = Icons.Default.Layers, tint = appColors.info)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = isFloatingBarActive,
+                            onCheckedChange = { toggleFloating() },
+                            modifier = Modifier
+                                .height(40.dp)
+                                .scale(0.8f)
+                                .testTag("floating_bar_switch")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Mini-pasek", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        if (isFloatingBarActive) "Włączony nad innymi aplikacjami" else "Prędkość i pauza nad nawigacją",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        minLines = 2
+                    )
+                }
+            }
+
+            // Gdzie stoi auto
+            com.example.ui.components.ParkingCard(
+                myLat = liveState.currentLatitude.takeIf { liveState.isTrackingActive },
+                myLon = liveState.currentLongitude.takeIf { liveState.isTrackingActive }
+            )
+
+            // Automatyczny start dnia po połączeniu z Bluetooth auta
+            com.example.ui.components.CarAutoStartCard()
+
+            // Symulator ruchu (do testów bez GPS)
+            AnimatedVisibility(visible = liveState.isTrackingActive && showDebugTools) {
+                AppCard(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)) {
+                    CardHeader(
+                        title = "Symulator jazdy",
+                        subtitle = if (recentPoints.isEmpty()) {
+                            "Brak ruchu GPS (np. w emulatorze) – włącz symulację, aby rejestrować trasę."
+                        } else {
+                            "Narzędzie testowe – sztuczny ruch po ulicach Warszawy."
+                        },
+                        icon = Icons.Outlined.AltRoute,
+                        iconTint = MaterialTheme.colorScheme.secondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onSimulateClick,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("simulate_step_button")
+                        ) {
+                            Text("Krok +35 m", style = MaterialTheme.typography.labelLarge)
+                        }
+                        Button(
+                            onClick = onToggleAutoSimulate,
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .testTag("toggle_auto_simulate_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (liveState.isAutoSimulating) appColors.success else MaterialTheme.colorScheme.secondary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (liveState.isAutoSimulating) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (liveState.isAutoSimulating) "Symulacja: wł." else "Auto-symulacja",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
                 }
             }
@@ -796,257 +846,180 @@ fun MetricCard(
     StatTile(label = title, value = value, icon = icon, accent = accentColor, modifier = modifier)
 }
 
-/** Nagłówek ekranu: dzisiejsza data, nazwa aplikacji i przycisk konta/kopii. */
+/** Dzisiejsza data, nazwa aplikacji i przycisk konta/kopii: na granatowym panelu albo w panelu z dołu. */
 @Composable
 private fun HomeHeader(
     dateLabel: String,
-    accountButton: (@Composable () -> Unit)? = null
+    accountButton: (@Composable () -> Unit)? = null,
+    onPanel: Boolean = false
 ) {
+    val c = MaterialTheme.appColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Overline(text = dateLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 text = "Dziennik Tras",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                style = if (onPanel) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                color = if (onPanel) c.heroContent else MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = dateLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (onPanel) c.heroContentMuted else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         accountButton?.invoke()
     }
 }
 
+/** Rysuje element pod spodem poprzedniego, nie zajmując miejsca w układzie. */
+private fun Modifier.overlayBelow() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
 /**
- * Główna karta ekranu: stan śledzenia, czas trasy, dystans, prędkość
- * oraz przyciski START/STOP, pauzy i punktu. Ciemny panel jak deska rozdzielcza.
+ * Zawsze widoczna część panelu: czas, dystans i punkty oraz przyciski START/STOP, pauzy i punktu.
  */
 @Composable
-private fun TrackingHeroCard(
+private fun TrackingPeek(
     liveState: LiveTrackingState,
-    durationFormatted: String,
-    distanceKm: Double,
     startShort: String?,
+    target: com.example.ui.components.NextStopInfo?,
+    routeName: String?,
+    sheet: MapSheetControl,
     onPrimaryToggle: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCheckpoint: () -> Unit
 ) {
     val c = MaterialTheme.appColors
-    val active = liveState.isTrackingActive
     val paused = liveState.isPaused
-    val heroOutline = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(brush = SolidColor(c.heroLine))
+    val buttonShape = CircleShape
+    val quiet = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    )
+    val green = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
+    val tight = PaddingValues(horizontal = 14.dp)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(c.hero)
-            .then(if (paused) Modifier.testTag("pause_status_banner") else Modifier)
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            .then(if (paused) Modifier.testTag("pause_status_banner") else Modifier),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            if (!active) {
-                StatusLine(text = "Gotowy do drogi", color = c.heroContentMuted, pulsing = false)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!liveState.isTrackingActive) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Gotowy do drogi", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        text = "Zacznij rejestrować dzień",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = c.heroContent
-                    )
-                    Text(
-                        text = "Podróże, postoje i kilometry zapiszą się same.",
+                        "Podróże, postoje i kilometry zapiszą się same.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = c.heroContentMuted
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Button(
-                    onClick = onPrimaryToggle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("start_stop_button"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "START", modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Rozpocznij dzień", style = MaterialTheme.typography.titleMedium)
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    StatusLine(
-                        text = if (paused) "Pauza" else "W trasie",
-                        color = if (paused) c.heroWarning else c.heroAccent,
-                        pulsing = !paused
-                    )
-                    if (startShort != null) {
-                        Overline(text = "Start $startShort", color = c.heroContentMuted)
-                    }
-                }
+                SheetChevron(sheet)
+            }
+            Button(
+                onClick = onPrimaryToggle,
+                modifier = Modifier.fillMaxWidth().height(54.dp).testTag("start_stop_button"),
+                shape = buttonShape,
+                colors = green
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "START", modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Rozpocznij dzień", style = MaterialTheme.typography.titleMedium)
+            }
+            return@Column
+        }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Overline(text = "Czas trasy", color = c.heroContentMuted)
-                        Text(
-                            text = durationFormatted,
-                            style = MaterialTheme.typography.displayLarge,
-                            color = c.heroContent,
-                            maxLines = 1
-                        )
-                        if (paused) {
-                            Text(
-                                text = "Kilometry i czas jazdy nie są naliczane.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.heroContentMuted
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    StopButton(onClick = onPrimaryToggle)
-                }
-
-                Column {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HeroStat(
-                            label = "Dystans",
-                            value = String.format(Locale.getDefault(), "%.1f", distanceKm),
-                            unit = "km",
-                            modifier = Modifier.weight(1f)
-                        )
-                        HeroDivider()
-                        HeroStat(
-                            label = "Prędkość",
-                            value = String.format(Locale.getDefault(), "%.0f", liveState.currentSpeedKmh),
-                            unit = "km/h",
-                            modifier = Modifier.weight(1f)
-                        )
-                        HeroDivider()
-                        HeroStat(
-                            label = "Miejsca",
-                            value = "${liveState.visitedPlacesCount}",
-                            unit = "",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.heroLine))
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (paused) {
-                        Button(
-                            onClick = onResume,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("resume_route_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Wznów", style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = onCheckpoint,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("save_point_during_pause_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            border = heroOutline,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.heroContent)
-                        ) {
-                            Icon(Icons.Default.PinDrop, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Zapisz punkt", style = MaterialTheme.typography.labelLarge)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onPause,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("pause_route_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            border = heroOutline,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.heroContent)
-                        ) {
-                            Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Pauza", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Button(
-                            onClick = onCheckpoint,
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .height(48.dp)
-                                .testTag("checkpoint_quick_button"),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.heroContent, contentColor = c.hero)
-                        ) {
-                            Icon(Icons.Default.AddLocationAlt, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Na punkcie", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        }
-                    }
-                }
+        if (paused) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PulsingDot(color = c.warning, pulsing = false)
+                Text(
+                    "Pauza. Kilometry i czas jazdy nie są naliczane.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.warning
+                )
             }
         }
-    }
-}
-
-/** Stan trasy: kropka i napis wielkimi literami. */
-@Composable
-private fun StatusLine(text: String, color: Color, pulsing: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PulsingDot(color = color, pulsing = pulsing)
-        Overline(text = text, color = color)
-    }
-}
-
-/** Przycisk STOP: kwadrat z zaokrąglonymi rogami, w kolorze ostrzegawczym, bez efektów. */
-@Composable
-private fun StopButton(onClick: () -> Unit) {
-    val c = MaterialTheme.appColors
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = c.danger,
-        modifier = Modifier
-            .size(68.dp)
-            .testTag("start_stop_button")
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Stop,
-                contentDescription = "STOP",
-                tint = MaterialTheme.colorScheme.onError,
-                modifier = Modifier.size(26.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val minutes = liveState.trackingDurationMillis / 60_000
+            SheetStat(
+                value = "%d:%02d".format(minutes / 60, minutes % 60),
+                unit = "h",
+                label = if (startShort != null) "od $startShort" else "w trasie",
+                modifier = Modifier.weight(1f)
             )
-            Text(text = "STOP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onError)
+            SheetStat(
+                value = String.format(Locale.getDefault(), "%.1f", liveState.totalDistanceMeters / 1000.0),
+                unit = "km",
+                label = "dystans",
+                modifier = Modifier.weight(1f)
+            )
+            if (target != null) {
+                SheetStat("${target.done}/${target.total}", "", routeName ?: "punkty", Modifier.weight(1f))
+            } else {
+                SheetStat("${liveState.visitedPlacesCount}", "", "miejsca", Modifier.weight(1f))
+            }
+            SheetChevron(sheet)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            if (paused) {
+                Button(
+                    onClick = onCheckpoint,
+                    modifier = Modifier.size(54.dp).testTag("save_point_during_pause_button"),
+                    shape = buttonShape,
+                    contentPadding = PaddingValues(0.dp),
+                    colors = quiet
+                ) { Icon(Icons.Default.AddLocationAlt, contentDescription = "Zapisz punkt", modifier = Modifier.size(24.dp)) }
+                Button(
+                    onClick = onResume,
+                    modifier = Modifier.weight(1f).height(54.dp).testTag("resume_route_button"),
+                    shape = buttonShape,
+                    contentPadding = tight,
+                    colors = green
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Wznów", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
+            } else {
+                Button(
+                    onClick = onPause,
+                    modifier = Modifier.size(54.dp).testTag("pause_route_button"),
+                    shape = buttonShape,
+                    contentPadding = PaddingValues(0.dp),
+                    colors = quiet
+                ) { Icon(Icons.Default.Pause, contentDescription = "Pauza", modifier = Modifier.size(24.dp)) }
+                Button(
+                    onClick = onCheckpoint,
+                    modifier = Modifier.weight(1f).height(54.dp).testTag("checkpoint_quick_button"),
+                    shape = buttonShape,
+                    contentPadding = tight,
+                    colors = green
+                ) {
+                    Icon(Icons.Default.AddLocationAlt, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Na punkcie", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
+            }
+            Button(
+                onClick = onPrimaryToggle,
+                modifier = Modifier.height(54.dp).testTag("start_stop_button"),
+                shape = buttonShape,
+                contentPadding = PaddingValues(horizontal = 18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = MaterialTheme.colorScheme.onError)
+            ) {
+                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Stop", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            }
         }
     }
 }

@@ -92,6 +92,13 @@ import com.example.ui.components.IconBadge
 import com.example.ui.components.MapStop
 import com.example.ui.components.Overline
 import com.example.ui.components.Pill
+import com.example.ui.components.MapControlButton
+import com.example.ui.components.MapFloatingBar
+import com.example.ui.components.MapSheetLayout
+import com.example.ui.components.MapStatusBarScrim
+import com.example.ui.components.SheetHeading
+import com.example.ui.components.StatusBarIcons
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.example.ui.components.RouteStopsMap
 import com.example.ui.components.RouteTodayCard
 import com.example.ui.components.SectionTitle
@@ -230,132 +237,155 @@ private fun RoutesOverview(
     val visitedIds = visits.filter { !it.missed }.map { it.stopId }.toSet()
     var showPicker by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Column(Modifier.padding(top = 4.dp)) {
-            Overline("Baza adresów", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (groups.isEmpty()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Text("Trasy", style = MaterialTheme.typography.headlineMedium)
-        }
-
-        if (groups.isEmpty()) {
             EmptyRoutesCard(onImport = onImport, onNewGroup = onNewGroup)
-            return@Column
         }
+        return
+    }
 
-        if (today != null) {
-            RouteTodayCard(state = today, onChange = { showPicker = true }, onOpen = { onOpenGroup(today.groupId) })
-        } else {
-            AppCard(onClick = { showPicker = true }, modifier = Modifier.testTag("route_pick_today")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Default.Route, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text("Nie wybrano trasy na dziś", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Wybierz trasę, a jej punkty zapiszą się same po podjechaniu",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        RouteEndpointsCard(plan = plan, viewModel = viewModel)
-
-        AutoSaveSettingsCard(plan = plan, viewModel = viewModel)
-
-        geocode?.let { GeocodeCard(it) }
-        val notFound = stops.count { !it.hasPosition && it.geocodeFailed }
-        if (geocode == null && notFound > 0) {
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Default.LocationOff, tint = colors.warning)
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text("Nie znaleziono: ${stopsLabel(notFound)}", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Popraw adres albo ustaw pozycję na miejscu („Ustaw w mojej pozycji”)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = { viewModel.retryNotFound() }) { Text("Szukaj") }
-                }
-            }
-        }
-
-        val mapStops = stops.filter { it.hasPosition }.map { s ->
-            MapStop(
-                id = s.id,
-                label = "",
-                name = s.name,
-                latitude = s.latitude!!,
-                longitude = s.longitude!!,
-                color = groupColor(groups, s.groupId),
-                visited = s.id in visitedIds,
-                missed = visits.any { it.stopId == s.id && it.missed }
-            )
-        }
-        RouteStopsMap(
-            stops = mapStops,
-            myLatitude = myLatitude,
-            myLongitude = myLongitude,
-            radiusMeters = plan.radiusMeters,
-            startPoint = plan.start?.let { it.latitude to it.longitude },
-            endPoint = plan.end?.let { it.latitude to it.longitude },
-            onStopClick = { id -> stops.firstOrNull { it.id == id }?.let { onOpenGroup(it.groupId) } },
-            modifier = Modifier.fillMaxWidth().height(280.dp)
+    val mapStops = stops.filter { it.hasPosition }.map { s ->
+        MapStop(
+            id = s.id,
+            label = "",
+            name = s.name,
+            latitude = s.latitude!!,
+            longitude = s.longitude!!,
+            color = groupColor(groups, s.groupId),
+            visited = s.id in visitedIds,
+            missed = visits.any { it.stopId == s.id && it.missed }
         )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onImport,
-                modifier = Modifier.weight(1f).testTag("routes_import"),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
-            ) {
-                Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Importuj", maxLines = 1)
-            }
-            OutlinedButton(onClick = onNewGroup, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Nowa trasa")
-            }
-        }
-
-        SectionTitle(title = "Twoje trasy") {
-            Pill(text = stopsLabel(stops.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        groups.forEach { g ->
-            val groupStops = stops.filter { it.groupId == g.id }
-            val isToday = plan.activeGroupId == g.id
-            AppCard(onClick = { onOpenGroup(g.id) }, modifier = Modifier.testTag("route_group_${g.id}")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(groupColor(groups, g.id), CircleShape))
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(g.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val missing = groupStops.count { !it.hasPosition }
-                        Text(
-                            buildString {
-                                append(stopsLabel(groupStops.size))
-                                if (missing > 0) append(" · $missing bez pozycji")
-                                if (isToday && visitedIds.isNotEmpty()) {
-                                    append(" · zaliczone ${groupStops.count { it.id in visitedIds }}")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    }
+    StatusBarIcons(dark = true)
+    MapSheetLayout(
+        modifier = modifier,
+        peekFraction = 0.46f,
+        top = { MapStatusBarScrim() },
+        map = { padding, _ ->
+            RouteStopsMap(
+                stops = mapStops,
+                myLatitude = myLatitude,
+                myLongitude = myLongitude,
+                radiusMeters = plan.radiusMeters,
+                startPoint = plan.start?.let { it.latitude to it.longitude },
+                endPoint = plan.end?.let { it.latitude to it.longitude },
+                onStopClick = { id -> stops.firstOrNull { it.id == id }?.let { onOpenGroup(it.groupId) } },
+                contentPadding = padding,
+                modifier = Modifier.fillMaxSize()
+            )
+        },
+        peek = { sheet ->
+            SheetHeading(
+                title = "Trasy",
+                subtitle = "${stopsLabel(stops.size)} w bazie adresów",
+                sheet = sheet
+            )
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onImport,
+                        modifier = Modifier.weight(1f).testTag("routes_import"),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                    ) {
+                        Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importuj", maxLines = 1)
                     }
-                    if (isToday) Pill(text = "Na dziś", color = colors.accent, leadingDot = true)
+                    OutlinedButton(onClick = onNewGroup, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Nowa trasa")
+                    }
                 }
             }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (today != null) {
+                RouteTodayCard(state = today, onChange = { showPicker = true }, onOpen = { onOpenGroup(today.groupId) })
+            } else {
+                AppCard(onClick = { showPicker = true }, modifier = Modifier.testTag("route_pick_today")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Default.Route, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text("Nie wybrano trasy na dziś", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Wybierz trasę, a jej punkty zapiszą się same po podjechaniu",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionTitle(title = "Twoje trasy") {
+                Pill(text = "${groups.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            groups.forEach { g ->
+                val groupStops = stops.filter { it.groupId == g.id }
+                val isToday = plan.activeGroupId == g.id
+                AppCard(onClick = { onOpenGroup(g.id) }, modifier = Modifier.testTag("route_group_${g.id}")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).background(groupColor(groups, g.id), CircleShape))
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(g.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val missing = groupStops.count { !it.hasPosition }
+                            Text(
+                                buildString {
+                                    append(stopsLabel(groupStops.size))
+                                    if (missing > 0) append(" · $missing bez pozycji")
+                                    if (isToday && visitedIds.isNotEmpty()) {
+                                        append(" · zaliczone ${groupStops.count { it.id in visitedIds }}")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isToday) Pill(text = "Na dziś", color = colors.accent, leadingDot = true)
+                    }
+                }
+            }
+
+            geocode?.let { GeocodeCard(it) }
+            val notFound = stops.count { !it.hasPosition && it.geocodeFailed }
+            if (geocode == null && notFound > 0) {
+                AppCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Default.LocationOff, tint = colors.warning)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text("Nie znaleziono: ${stopsLabel(notFound)}", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Popraw adres albo ustaw pozycję na miejscu („Ustaw w mojej pozycji”)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { viewModel.retryNotFound() }) { Text("Szukaj") }
+                    }
+                }
+            }
+
+            RouteEndpointsCard(plan = plan, viewModel = viewModel)
+
+            AutoSaveSettingsCard(plan = plan, viewModel = viewModel)
+
         }
     }
 
@@ -626,195 +656,200 @@ private fun RouteGroupDetail(
     var timeEditStopId by remember { mutableStateOf<Long?>(null) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("route_back")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć")
-            }
-            Column(Modifier.weight(1f)) {
-                Overline("Trasa", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(group.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("route_menu")) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Więcej")
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Zmień nazwę") }, onClick = { menu = false; rename = true })
-                    DropdownMenuItem(text = { Text("Dodaj adres") }, onClick = { menu = false; addStop = true })
-                    DropdownMenuItem(text = { Text("Importuj do tej trasy") }, onClick = { menu = false; onImport() })
-                    DropdownMenuItem(text = { Text("Ułóż kolejność trasy") }, onClick = { menu = false; viewModel.optimizeOrder(group.id) })
-                    DropdownMenuItem(text = { Text("Podziel na kilka tras") }, onClick = { menu = false; split = true })
-                    DropdownMenuItem(
-                        text = { Text("Usuń trasę", color = colors.danger) },
-                        onClick = { menu = false; confirmDelete = true }
-                    )
-                }
-            }
-        }
-
-        if (isToday) {
-            if (today != null && isTracking) {
-                RouteTodayCard(state = today, onChange = { viewModel.selectForToday(null) }, onOpen = {})
-            } else {
-                AppCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(Icons.Default.CheckCircle, tint = colors.accent)
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text("Trasa na dziś", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Po starcie dnia punkty zapiszą się same (±${plan.radiusMeters} m)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        TextButton(onClick = { viewModel.selectForToday(null) }) { Text("Odznacz") }
+    val numbered = stops.mapIndexed { i, s -> s to (i + 1) }
+    StatusBarIcons(dark = true)
+    MapSheetLayout(
+        modifier = modifier,
+        peekFraction = 0.46f,
+        top = {
+            MapFloatingBar(onBack = onBack, backTag = "route_back") {
+                Box {
+                    MapControlButton(Icons.Default.MoreVert, "Więcej", { menu = true }, Modifier.testTag("route_menu"))
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Zmień nazwę") }, onClick = { menu = false; rename = true })
+                        DropdownMenuItem(text = { Text("Dodaj adres") }, onClick = { menu = false; addStop = true })
+                        DropdownMenuItem(text = { Text("Importuj do tej trasy") }, onClick = { menu = false; onImport() })
+                        DropdownMenuItem(text = { Text("Ułóż kolejność trasy") }, onClick = { menu = false; viewModel.optimizeOrder(group.id) })
+                        DropdownMenuItem(text = { Text("Podziel na kilka tras") }, onClick = { menu = false; split = true })
+                        DropdownMenuItem(
+                            text = { Text("Usuń trasę", color = colors.danger) },
+                            onClick = { menu = false; confirmDelete = true }
+                        )
                     }
                 }
             }
-        } else {
-            Button(
-                onClick = { viewModel.selectForToday(group.id) },
-                modifier = Modifier.fillMaxWidth().testTag("route_select_today"),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
-            ) {
-                Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Wybierz na dziś")
+        },
+        map = { padding, _ ->
+            RouteStopsMap(
+                stops = numbered.filter { it.first.hasPosition }.map { (s, n) ->
+                    MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false, visitByStop[s.id]?.missed == true)
+                },
+                myLatitude = myLatitude,
+                myLongitude = myLongitude,
+                radiusMeters = plan.radiusMeters,
+                startPoint = plan.start?.let { it.latitude to it.longitude },
+                endPoint = plan.end?.let { it.latitude to it.longitude },
+                selectedStopId = selectedStopId,
+                onStopClick = { selectedStopId = it; editStopId = it },
+                onMapLongPress = { lat, lon -> pickedPoint = lat to lon },
+                contentPadding = padding,
+                modifier = Modifier.fillMaxSize()
+            )
+        },
+        peek = { sheet ->
+            SheetHeading(
+                title = group.name,
+                subtitle = stopsLabel(stops.size) + if (isToday) ", trasa na dziś" else "",
+                sheet = sheet
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (isToday) {
+                if (today != null && isTracking) {
+                    RouteTodayCard(state = today, onChange = { viewModel.selectForToday(null) }, onOpen = {})
+                } else {
+                    AppCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(Icons.Default.CheckCircle, tint = colors.accent)
+                            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                Text("Trasa na dziś", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Po starcie dnia punkty zapiszą się same (±${plan.radiusMeters} m)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = { viewModel.selectForToday(null) }) { Text("Odznacz") }
+                        }
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { viewModel.selectForToday(group.id) },
+                    modifier = Modifier.fillMaxWidth().testTag("route_select_today"),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                ) {
+                    Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Wybierz na dziś")
+                }
             }
-        }
 
-        geocode?.let { GeocodeCard(it) }
+            geocode?.let { GeocodeCard(it) }
 
-        val numbered = stops.mapIndexed { i, s -> s to (i + 1) }
-        RouteStopsMap(
-            stops = numbered.filter { it.first.hasPosition }.map { (s, n) ->
-                MapStop(s.id, n.toString(), s.name, s.latitude!!, s.longitude!!, color, visitByStop[s.id]?.missed == false, visitByStop[s.id]?.missed == true)
-            },
-            myLatitude = myLatitude,
-            myLongitude = myLongitude,
-            radiusMeters = plan.radiusMeters,
-            startPoint = plan.start?.let { it.latitude to it.longitude },
-            endPoint = plan.end?.let { it.latitude to it.longitude },
-            selectedStopId = selectedStopId,
-            onStopClick = { selectedStopId = it; editStopId = it },
-            onMapLongPress = { lat, lon -> pickedPoint = lat to lon },
-            modifier = Modifier.fillMaxWidth().height(300.dp)
-        )
-        Text(
-            "Brakuje punktu? Przytrzymaj palec na mapie, żeby dodać go ręcznie albo przesunąć istniejący.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+            if (stops.isEmpty()) {
+                Text(
+                    "Ta trasa nie ma jeszcze punktów. Dodaj adres albo zaimportuj listę.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Importuj adresy") }
+            }
+            AppCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                numbered.forEachIndexed { index, (s, n) ->
+                    val visit = visitByStop[s.id]?.takeIf { !it.missed }
+                    val missed = visitByStop[s.id]?.missed == true
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = selectedStopId == s.id, role = Role.Button) {
+                                selectedStopId = s.id
+                                editStopId = s.id
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("route_stop_${s.id}")
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = when {
+                                visit != null -> MapColors.routeStopVisited
+                                missed -> colors.danger
+                                !s.hasPosition -> MapColors.routeStopMissing
+                                else -> color
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    when {
+                                        visit != null -> "✓"
+                                        missed -> "✕"
+                                        else -> n.toString()
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (s.address != s.name) {
+                                Text(
+                                    s.address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            when {
+                                visit != null -> Text(
+                                    "Zapisano o ${timeFormat.format(Date(visit.timestamp))}" +
+                                        if (visit.automatic) " · automatycznie" else " · ręcznie",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.success
+                                )
+                                missed -> Text(
+                                    "Dziś go nie było",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.danger
+                                )
+                                !s.hasPosition && s.geocodeFailed -> Text(
+                                    "Nie znaleziono adresu na mapie",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.warning
+                                )
+                                !s.hasPosition -> Text(
+                                    "Szukam na mapie…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (canEditArrivalTime && visit != null) {
+                            IconButton(
+                                onClick = { timeEditStopId = s.id },
+                                modifier = Modifier.testTag("stop_row_edit_time_${s.id}")
+                            ) {
+                                Icon(
+                                    Icons.Default.Schedule,
+                                    contentDescription = "Edytuj godzinę przyjazdu",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (index < numbered.lastIndex) {
+                        HorizontalDivider(Modifier.padding(start = 56.dp), color = colors.cardBorder)
+                    }
+                }
+            }
 
-        SectionTitle(title = "Punkty") {
-            Pill(text = stopsLabel(stops.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (stops.isEmpty()) {
             Text(
-                "Ta trasa nie ma jeszcze punktów. Dodaj adres albo zaimportuj listę.",
-                style = MaterialTheme.typography.bodyMedium,
+                "Brakuje punktu? Przytrzymaj palec na mapie, żeby dodać go ręcznie albo przesunąć istniejący.",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Importuj adresy") }
-        }
-        AppCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
-            numbered.forEachIndexed { index, (s, n) ->
-                val visit = visitByStop[s.id]?.takeIf { !it.missed }
-                val missed = visitByStop[s.id]?.missed == true
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(selected = selectedStopId == s.id, role = Role.Button) {
-                            selectedStopId = s.id
-                            editStopId = s.id
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .testTag("route_stop_${s.id}")
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = when {
-                            visit != null -> MapColors.routeStopVisited
-                            missed -> colors.danger
-                            !s.hasPosition -> MapColors.routeStopMissing
-                            else -> color
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                when {
-                                    visit != null -> "✓"
-                                    missed -> "✕"
-                                    else -> n.toString()
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
-                            )
-                        }
-                    }
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (s.address != s.name) {
-                            Text(
-                                s.address,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        when {
-                            visit != null -> Text(
-                                "Zapisano o ${timeFormat.format(Date(visit.timestamp))}" +
-                                    if (visit.automatic) " · automatycznie" else " · ręcznie",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.success
-                            )
-                            missed -> Text(
-                                "Dziś go nie było",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.danger
-                            )
-                            !s.hasPosition && s.geocodeFailed -> Text(
-                                "Nie znaleziono adresu na mapie",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.warning
-                            )
-                            !s.hasPosition -> Text(
-                                "Szukam na mapie…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (canEditArrivalTime && visit != null) {
-                        IconButton(
-                            onClick = { timeEditStopId = s.id },
-                            modifier = Modifier.testTag("stop_row_edit_time_${s.id}")
-                        ) {
-                            Icon(
-                                Icons.Default.Schedule,
-                                contentDescription = "Edytuj godzinę przyjazdu",
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-                if (index < numbered.lastIndex) {
-                    HorizontalDivider(Modifier.padding(start = 56.dp), color = colors.cardBorder)
-                }
-            }
         }
     }
 

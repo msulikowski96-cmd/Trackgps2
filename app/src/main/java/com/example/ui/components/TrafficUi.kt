@@ -57,6 +57,7 @@ import com.example.data.traffic.TrafficEta
 import com.example.data.traffic.TrafficSettings
 import com.example.data.traffic.TrafficTiles
 import com.example.data.traffic.TrafficTravelTimes
+import com.example.ui.theme.MapColors
 import com.example.ui.theme.appColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -209,9 +210,9 @@ internal fun TrafficBadge(visible: Boolean, working: Boolean, onClick: () -> Uni
             else -> "Korki: brak danych"
         },
         fontSize = 9.sp,
-        color = if (working || !visible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.danger,
+        color = if (working || !visible) MapColors.scaleBar else MapColors.end,
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 1.dp)
             .testTag("traffic_badge")

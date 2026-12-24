@@ -223,7 +223,7 @@ fun StatTile(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (icon != null) Icon(icon, null, tint = accent, modifier = Modifier.size(16.dp))
                 Text(
-                    label.uppercase(),
+                    label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -282,7 +282,7 @@ fun HeroStat(label: String, value: String, unit: String, modifier: Modifier = Mo
             unitColor = c.heroContentMuted,
             valueStyle = MaterialTheme.typography.headlineSmall
         )
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c.heroContentMuted)
     }
 }
 
@@ -389,7 +389,7 @@ fun OdometerSummaryCard(
     }
 }
 
-/** Ciemny panel „deski rozdzielczej” dla najważniejszych liczb na ekranie. */
+/** Granatowy panel dla najważniejszych liczb na ekranie. */
 @Composable
 fun HeroSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(
@@ -402,8 +402,8 @@ fun HeroSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.
     }
 }
 
-/** Wielkimi literami, z odstępami – etykieta nad liczbą („CZAS TRASY”). */
+/** Mała etykieta nad liczbą („Czas trasy”). */
 @Composable
 fun Overline(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = modifier, maxLines = 1)
+    Text(text, style = MaterialTheme.typography.labelSmall, color = color, modifier = modifier, maxLines = 1)
 }

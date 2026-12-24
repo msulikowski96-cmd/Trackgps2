@@ -164,7 +164,7 @@ private fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCamer
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "🚨 ${activeAlert.hazard.displayLabel.uppercase()} za ${String.format(pl, "%.0f m", activeAlert.distanceMeters)}",
+                    text = "🚨 ${activeAlert.hazard.displayLabel} za ${String.format(pl, "%.0f m", activeAlert.distanceMeters)}",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertCriticalBorder
@@ -294,9 +294,9 @@ private fun DriveStats(state: LiveTrackingState) {
     val hours = state.trackingDurationMillis / 3_600_000.0
     val avg = if (hours > 0.01) km / hours else 0.0
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        DriveStat(if (km >= 100) String.format(pl, "%.0f", km) else String.format(pl, "%.1f", km), "km", "DYSTANS")
-        DriveStat(String.format(pl, "%d:%02d", sec / 3600, (sec / 60) % 60), "h", "CZAS")
-        DriveStat(String.format(pl, "%.0f", avg), "km/h", "ŚREDNIO")
+        DriveStat(if (km >= 100) String.format(pl, "%.0f", km) else String.format(pl, "%.1f", km), "km", "Dystans")
+        DriveStat(String.format(pl, "%d:%02d", sec / 3600, (sec / 60) % 60), "h", "Czas")
+        DriveStat(String.format(pl, "%.0f", avg), "km/h", "Średnio")
     }
 }
 

@@ -17,8 +17,8 @@ import androidx.compose.material.icons.filled.Speed
 import com.example.BuildConfig
 import com.example.androidauto.AutoCarDataBridge
 import com.example.androidauto.AutoDesign
-import com.example.ui.theme.Graphite750
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Navy750
+import com.example.ui.theme.Brand600
 import kotlin.math.roundToInt
 
 /**
@@ -47,7 +47,7 @@ class AutoTrackingStatsScreen(
             .addRow(
                 Row.Builder()
                     .setTitle(statusLabel)
-                    .setImage(AutoDesign.badge(Icons.Default.MyLocation, background = if (live.isTrackingActive) Signal600 else Graphite750))
+                    .setImage(AutoDesign.badge(Icons.Default.MyLocation, background = if (live.isTrackingActive) Brand600 else Navy750))
                     .addText(
                         "${formatCarDistance(live.totalDistanceMeters)} · ${formatCarDuration(live.trackingDurationMillis)}"
                     )

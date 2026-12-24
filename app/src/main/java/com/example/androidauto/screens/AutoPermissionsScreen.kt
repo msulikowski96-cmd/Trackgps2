@@ -12,7 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import com.example.androidauto.AutoCarDataBridge
 import com.example.androidauto.AutoDesign
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Brand600
 
 /**
  * Ekran prośby o uprawnienia lokalizacji GPS wymagane przez Android Auto.
@@ -54,7 +54,7 @@ class AutoPermissionsScreen(
             "Aby rejestrować trasę, wyświetlać mapę oraz ostrzegać przed fotoradarami, zaakceptuj dostęp do lokalizacji na ekranie telefonu."
         )
             .setTitle("Wymagany dostęp do GPS")
-            .setIcon(AutoDesign.badge(Icons.Default.MyLocation, background = Signal600, size = AutoDesign.TILE_PX))
+            .setIcon(AutoDesign.badge(Icons.Default.MyLocation, background = Brand600, size = AutoDesign.TILE_PX))
             .addAction(grantAction)
             .addAction(skipAction)
             .build()

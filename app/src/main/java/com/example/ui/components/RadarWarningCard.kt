@@ -156,7 +156,7 @@ fun RadarWarningCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "🚨 ${activeAlert.hazard.displayLabel.uppercase()}",
+                                text = "🚨 ${activeAlert.hazard.displayLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertCriticalBorder

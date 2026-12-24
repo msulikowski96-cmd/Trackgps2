@@ -217,7 +217,7 @@ private fun AuthContent(
     HeroSurface {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("RANKING KIEROWCÓW", style = MaterialTheme.typography.labelSmall, color = appColors.heroContentMuted)
+                Text("Ranking kierowców", style = MaterialTheme.typography.labelSmall, color = appColors.heroContentMuted)
                 Text(
                     "Oceń styl jazdy po numerze rejestracyjnym",
                     style = MaterialTheme.typography.titleLarge,

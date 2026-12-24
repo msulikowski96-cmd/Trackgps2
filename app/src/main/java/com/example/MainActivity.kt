@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -478,7 +479,7 @@ fun MainAppContent(
         val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
             selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
             selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-            indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+            indicatorColor = Color.Transparent,
             unselectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
             unselectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -567,7 +568,11 @@ fun MainAppContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    // Mapa Śledzenia i Tras sięga pod pasek stanu; te ekrany same zostawiają na niego miejsce
+                    .padding(
+                        top = if (currentTab == MainTab.HOME || currentTab == MainTab.ROUTES) 0.dp else innerPadding.calculateTopPadding(),
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
             ) {
                 when (currentTab) {
                     MainTab.HOME -> {
