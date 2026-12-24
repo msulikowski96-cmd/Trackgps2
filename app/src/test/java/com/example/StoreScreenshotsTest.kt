@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -148,13 +149,13 @@ class StoreScreenshotsTest {
     val colors = NavigationBarItemDefaults.colors(
       selectedIconColor = MaterialTheme.colorScheme.primary,
       selectedTextColor = MaterialTheme.colorScheme.primary,
-      indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+      indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
       unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
       unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
     HorizontalDivider(color = LocalAppColors.current.cardBorder.copy(alpha = 0.7f))
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-      listOf(Icons.Filled.MyLocation to "Śledzenie", Icons.Filled.Groups to "Grupa", Icons.Filled.History to "Historia", Icons.Filled.EmojiEvents to "Kierowcy")
+      listOf(Icons.Filled.MyLocation to "Śledzenie", Icons.Filled.Route to "Trasy", Icons.Filled.Groups to "Grupa", Icons.Filled.History to "Historia", Icons.Filled.EmojiEvents to "Kierowcy")
         .forEachIndexed { i, (icon, label) ->
           NavigationBarItem(selected = i == selected, onClick = {}, icon = { Icon(icon, null) }, label = { Text(label) }, colors = colors)
         }
@@ -193,7 +194,7 @@ class StoreScreenshotsTest {
     )
   )
 
-  @Test fun s2_group() = shot("2_grupa", tab = 1) {
+  @Test fun s2_group() = shot("2_grupa", tab = 2) {
     GroupScreenContent(state = groupState, liveState = live, actions = GroupActions(), onGoToTracking = {})
   }
 
@@ -202,7 +203,7 @@ class StoreScreenshotsTest {
     val state = groupState.copy(members = groupState.members.map {
       if (it.deviceId == "a") it.copy(sos = true, sosAgeSeconds = 95) else it
     })
-    shot("6_grupa_sos", tab = 1) {
+    shot("6_grupa_sos", tab = 2) {
       GroupScreenContent(state = state, liveState = live, actions = GroupActions(), onGoToTracking = {})
     }
     // Druga klatka migania
@@ -210,7 +211,7 @@ class StoreScreenshotsTest {
     rule.onRoot().captureRoboImage("build/store/6_grupa_sos_b.png")
   }
 
-  @Test fun s3_history() = shot("3_historia", tab = 2) {
+  @Test fun s3_history() = shot("3_historia", tab = 3) {
     HistoryScreen(
       sessions = listOf(
         session,
@@ -233,7 +234,7 @@ class StoreScreenshotsTest {
   }
 
   /** Tryb ciemny – zakładka Grupa (mapy są jasne także w trybie ciemnym). */
-  @Test fun s7_dark_group() = shot("7_tryb_ciemny_grupa", dark = true, tab = 1) {
+  @Test fun s7_dark_group() = shot("7_tryb_ciemny_grupa", dark = true, tab = 2) {
     GroupScreenContent(state = groupState, liveState = live, actions = GroupActions(), onGoToTracking = {})
   }
 }
