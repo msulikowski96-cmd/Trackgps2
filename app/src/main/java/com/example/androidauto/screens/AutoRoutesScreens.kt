@@ -28,7 +28,7 @@ import com.example.data.model.StopVisitEntity
 import com.example.ui.theme.Green600
 import com.example.ui.theme.MapColors
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Brand600
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,7 +68,7 @@ class AutoRoutesScreen(
                     Row.Builder()
                         .setTitle(group.name)
                         .addText("Punkty: $count")
-                        .setImage(AutoDesign.badge(Icons.Default.Route, background = Signal600))
+                        .setImage(AutoDesign.badge(Icons.Default.Route, background = Brand600))
                         .setOnClickListener { startRoute(bridge, group.id) }
                         .build()
                 )
@@ -91,7 +91,7 @@ class AutoRoutesScreen(
             Row.Builder()
                 .setTitle("Prowadź do najbliższego")
                 .addText("Postęp: $visitedCount/${groupStops.size}" + (if (missedCount > 0) " · nie było: $missedCount" else "") + " · promień ${snap.plan.radiusMeters} m")
-                .setImage(AutoDesign.badge(Icons.Default.Navigation, background = Signal600))
+                .setImage(AutoDesign.badge(Icons.Default.Navigation, background = Brand600))
                 .setOnClickListener {
                     if (bridge.navigateToNextActiveRouteStop()) {
                         screenManager.popToRoot()
@@ -245,7 +245,7 @@ private fun Screen.startRoute(bridge: AutoCarDataBridge, groupId: Long) {
 /** Ile wierszy dostaje kółko z numerem (każde to osobny obrazek przesyłany do ekranu auta). */
 private const val MAX_STOP_BADGES = 16
 
-/** Kółko punktu: numer w kolejności, ✓ zaliczony, ✕ nie było; bieżący cel na pomarańczowo. */
+/** Kółko punktu: numer w kolejności, ✓ zaliczony, ✕ nie było; bieżący cel na zielono. */
 private fun stopBadge(context: CarContext, visit: StopVisitEntity?, number: Int, isTarget: Boolean): CarIcon = when {
     visit?.missed == true -> AutoDesign.stopBadge(context, Red600, icon = Icons.Default.Close)
     visit != null -> AutoDesign.stopBadge(context, MapColors.routeStopVisited, icon = Icons.Default.Check)

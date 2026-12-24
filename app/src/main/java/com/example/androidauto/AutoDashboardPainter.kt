@@ -16,11 +16,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.data.safety.ActiveCameraAlert
 import com.example.data.safety.AlertLevel
 import com.example.ui.theme.AppColors
-import com.example.ui.theme.Graphite850
-import com.example.ui.theme.Graphite900
+import com.example.ui.theme.Navy850
+import com.example.ui.theme.Navy900
 import com.example.ui.theme.HazardColors
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Orange600
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -69,7 +69,7 @@ class AutoDashboardPainter(private val context: Context) {
 
     private fun drawPanel(canvas: Canvas, rect: RectF, colors: AppColors, scale: Float) {
         val r = 18f * scale
-        fill.color = Graphite900.copy(alpha = 0.18f).toArgb()
+        fill.color = Navy900.copy(alpha = 0.18f).toArgb()
         canvas.drawRoundRect(RectF(rect.left, rect.top + 3f * scale, rect.right, rect.bottom + 3f * scale), r, r, fill)
         fill.color = colors.hero.toArgb()
         canvas.drawRoundRect(rect, r, r, fill)
@@ -91,13 +91,13 @@ class AutoDashboardPainter(private val context: Context) {
     private fun drawMetrics(canvas: Canvas, rect: RectF, snap: AutoCarSnapshot, colors: AppColors, scale: Float) {
         val paused = snap.live.isPaused
         val metrics = buildList {
-            add(Metric("DYSTANS", String.format(Locale.getDefault(), "%.1f", snap.live.totalDistanceMeters / 1000.0), "km"))
-            add(Metric(if (paused) "PAUZA" else "W TRASIE", formatClock(snap.live.trackingDurationMillis)))
+            add(Metric("Dystans", String.format(Locale.getDefault(), "%.1f", snap.live.totalDistanceMeters / 1000.0), "km"))
+            add(Metric(if (paused) "Pauza" else "W trasie", formatClock(snap.live.trackingDurationMillis)))
             routeProgress(snap)?.let { (done, total) ->
-                add(Metric("PUNKTY", "$done/$total", progress = if (total == 0) 0f else done / total.toFloat()))
+                add(Metric("Punkty", "$done/$total", progress = if (total == 0) 0f else done / total.toFloat()))
             }
             // Sama jazda przez pozostałe punkty, z ruchem na żywo
-            snap.trafficEta?.minutesToEnd()?.let { add(Metric("DO KOŃCA", formatClock(it * 60_000L), "h")) }
+            snap.trafficEta?.minutesToEnd()?.let { add(Metric("Do końca", formatClock(it * 60_000L), "h")) }
         }
         val count = min(metrics.size, (rect.width() / (MIN_COLUMN * scale)).toInt())
         if (count <= 0) return
@@ -156,8 +156,8 @@ class AutoDashboardPainter(private val context: Context) {
         val r = 16f * scale
         fill.color = when (alert.alertLevel) {
             AlertLevel.CRITICAL -> Red600
-            AlertLevel.WARNING -> Signal600
-            AlertLevel.INFO -> Graphite850
+            AlertLevel.WARNING -> Orange600
+            AlertLevel.INFO -> Navy850
         }.toArgb()
         canvas.drawRoundRect(rect, r, r, fill)
 
@@ -171,7 +171,7 @@ class AutoDashboardPainter(private val context: Context) {
             line.color = HazardColors.speedCamera.toArgb()
             line.strokeWidth = 5f * scale
             canvas.drawCircle(signX, rect.centerY(), signR - 4f * scale, line)
-            numbers(18f * scale, Graphite900.toArgb(), Paint.Align.CENTER)
+            numbers(18f * scale, Navy900.toArgb(), Paint.Align.CENTER)
             canvas.drawText(alert.speedLimit.toString(), signX, rect.centerY() - (text.ascent() + text.descent()) / 2f, text)
         } else {
             fill.color = HazardColors.forType(hazard.type).toArgb()

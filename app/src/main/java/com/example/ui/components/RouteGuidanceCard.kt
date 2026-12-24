@@ -496,7 +496,7 @@ fun RouteGuidanceCard(
                                         color = MaterialTheme.appColors.heroAccent
                                     ) {
                                         Text(
-                                            text = "TERAZ",
+                                            text = "Teraz",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Black,
                                             color = MaterialTheme.appColors.hero,

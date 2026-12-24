@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -85,6 +93,7 @@ import com.example.ui.theme.HazardColors
 import com.example.ui.theme.MapColors
 import com.example.ui.theme.appColors
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -162,7 +171,20 @@ fun TrackingMap(
     onUpdatePlaceName: ((placeId: Long, newName: String) -> Unit)? = null,
     hazards: List<RoadHazardEntity> = emptyList(),
     /** Korki na żywo – tylko na mapie bieżącego dnia, nie w historii. */
-    liveTraffic: Boolean = false
+    liveTraffic: Boolean = false,
+    /** Część mapy zasłonięta przez panele: środek, przyciski i podpis mapy trzymają się widocznej części. */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** Punkty trasy już zaliczone (ptaszek) i oznaczone „dziś go nie było” (krzyżyk). */
+    donePlaceIds: Set<Long> = emptySet(),
+    missedPlaceIds: Set<Long> = emptySet(),
+    /** Linia łącząca kolejne punkty – dla trasy, która jest dopiero przed nami. */
+    showPlannedLine: Boolean = true,
+    /** Dodatkowe przyciski pod przyciskami warstw. */
+    startControls: @Composable ColumnScope.(buttonSize: Dp) -> Unit = {},
+    /** Lewy dolny róg widocznej mapy (prędkość). */
+    speedBubble: (@Composable () -> Unit)? = null,
+    /** Pasek trasy przy prawej krawędzi. */
+    endBar: (@Composable (Modifier) -> Unit)? = null
 ) {
     // Domyślna pozycja (Warszawa/Polska), jeśli brak GPS
     val defaultLat = 52.2297
@@ -239,50 +261,45 @@ fun TrackingMap(
         }
     }
 
-    // Automatyczne dopasowanie do trasy lub bieżącej pozycji przy starcie / nowych danych
-    LaunchedEffect(points.size, currentLatitude, currentLongitude) {
-        if (!userInteracted && autoCenterOnCurrent) {
-            if (currentLatitude != null && currentLongitude != null) {
-                centerLat = currentLatitude
-                centerLon = currentLongitude
-            } else if (points.isNotEmpty()) {
-                if (points.size == 1) {
-                    centerLat = points[0].latitude
-                    centerLon = points[0].longitude
-                } else {
-                    val minLat = points.minOf { it.latitude }
-                    val maxLat = points.maxOf { it.latitude }
-                    val minLon = points.minOf { it.longitude }
-                    val maxLon = points.maxOf { it.longitude }
-                    centerLat = (minLat + maxLat) / 2.0
-                    centerLon = (minLon + maxLon) / 2.0
-                }
-            }
-        }
+    var visibleWidthPx by remember { mutableFloatStateOf(0f) }
+    var visibleHeightPx by remember { mutableFloatStateOf(0f) }
+
+    /** Środek i przybliżenie tak, żeby cała trasa mieściła się w widocznej części mapy. */
+    fun fitTo(coords: List<Pair<Double, Double>>) {
+        val minLat = coords.minOf { it.first }
+        val maxLat = coords.maxOf { it.first }
+        val minLon = coords.minOf { it.second }
+        val maxLon = coords.maxOf { it.second }
+        centerLon = (minLon + maxLon) / 2.0
+        centerLat = worldPixelYToLat((latToWorldPixelY(minLat, 0.0) + latToWorldPixelY(maxLat, 0.0)) / 2.0, 0.0)
+        val spanX = max(lonToWorldPixelX(maxLon, 0.0) - lonToWorldPixelX(minLon, 0.0), 1e-9)
+        val spanY = max(latToWorldPixelY(minLat, 0.0) - latToWorldPixelY(maxLat, 0.0), 1e-9)
+        // Margines na przyciski po bokach i pinezki, które wystają w górę
+        val usableW = max(visibleWidthPx - 128f * density, visibleWidthPx * 0.4f)
+        val usableH = max(visibleHeightPx - 96f * density, visibleHeightPx * 0.4f)
+        zoomLevel = minOf(ln(usableW / spanX) / ln(2.0), ln(usableH / spanY) / ln(2.0)).toFloat().coerceIn(4f, 16.5f)
     }
 
-    // Funkcja wyśrodkowania na trasie lub bieżącej pozycji
+    /** Punkty, które mapa ma objąć, gdy nie zna bieżącej pozycji. */
+    fun coordsToFit(): List<Pair<Double, Double>> =
+        points.map { it.latitude to it.longitude } + places.map { it.latitude to it.longitude }
+
+    // Wyśrodkowanie na bieżącej pozycji albo na całej trasie
     fun centerOnRouteOrCurrent() {
         userInteracted = false
-        if (currentLatitude != null && currentLongitude != null) {
-            centerLat = currentLatitude
-            centerLon = currentLongitude
-            zoomLevel = 16.0f
-        } else if (points.isNotEmpty()) {
-            val minLat = points.minOf { it.latitude }
-            val maxLat = points.maxOf { it.latitude }
-            val minLon = points.minOf { it.longitude }
-            val maxLon = points.maxOf { it.longitude }
-            centerLat = (minLat + maxLat) / 2.0
-            centerLon = (minLon + maxLon) / 2.0
-            val latDiff = max(maxLat - minLat, 0.002)
-            val lonDiff = max(maxLon - minLon, 0.002)
-            val maxDiff = max(latDiff, lonDiff)
-            zoomLevel = (15.5f - (ln(maxDiff / 0.005) / ln(2.0)).toFloat()).coerceIn(4.0f, 18.0f)
-        } else {
-            centerLat = defaultLat
-            centerLon = defaultLon
-            zoomLevel = 14.0f
+        val coords = coordsToFit()
+        when {
+            currentLatitude != null && currentLongitude != null -> {
+                centerLat = currentLatitude
+                centerLon = currentLongitude
+                zoomLevel = 16.0f
+            }
+            coords.isNotEmpty() -> fitTo(coords)
+            else -> {
+                centerLat = defaultLat
+                centerLon = defaultLon
+                zoomLevel = 14.0f
+            }
         }
     }
 
@@ -321,10 +338,7 @@ fun TrackingMap(
 
     BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                mapTheme.placeholderColor
-            )
+            .background(mapTheme.placeholderColor)
             .testTag("tracking_map_view")
             .clipToBounds()
             .pointerInput(Unit) {
@@ -344,10 +358,27 @@ fun TrackingMap(
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
+        val topPadPx = contentPadding.calculateTopPadding().value * density
+        val bottomPadPx = contentPadding.calculateBottomPadding().value * density
+        // Punkt „w środku” ma być w środku widocznej części, a nie całego ekranu
+        val viewLat = worldPixelYToLat(
+            latToWorldPixelY(centerLat, zoomLevel.toDouble()) + (bottomPadPx - topPadPx) / 2.0, zoomLevel.toDouble()
+        )
+        LaunchedEffect(points.size, places.size, currentLatitude, currentLongitude, widthPx, heightPx, topPadPx, bottomPadPx) {
+            visibleWidthPx = widthPx
+            visibleHeightPx = heightPx - topPadPx - bottomPadPx
+            if (userInteracted || !autoCenterOnCurrent) return@LaunchedEffect
+            if (currentLatitude != null && currentLongitude != null) {
+                centerLat = currentLatitude
+                centerLon = currentLongitude
+            } else {
+                coordsToFit().takeIf { it.isNotEmpty() }?.let { fitTo(it) }
+            }
+        }
 
         // 1. Podkład kafelkowy mapy (OSM / Carto / Topo)
         MapTilesLayer(
-            centerLat = centerLat,
+            centerLat = viewLat,
             centerLon = centerLon,
             zoom = zoomLevel.toDouble(),
             widthPx = widthPx,
@@ -357,7 +388,7 @@ fun TrackingMap(
         if (showTraffic) {
             TrafficTilesLayer(
                 key = traffic.key,
-                centerLat = centerLat,
+                centerLat = viewLat,
                 centerLon = centerLon,
                 zoom = zoomLevel.toDouble(),
                 widthPx = widthPx,
@@ -370,12 +401,12 @@ fun TrackingMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(points.size, places.size, stopPins.size, hazards.size, showRadarLayer, zoomLevel, centerLat, centerLon) {
+                .pointerInput(points.size, places.size, stopPins.size, hazards.size, showRadarLayer, zoomLevel, viewLat, centerLon, widthPx, heightPx) {
                     detectTapGestures { tapOffset ->
                         val tappedHazard = if (showRadarLayer) findTappedHazard(
                             tapOffset = tapOffset,
                             hazards = hazards,
-                            centerLat = centerLat,
+                            centerLat = viewLat,
                             centerLon = centerLon,
                             zoom = zoomLevel.toDouble(),
                             width = widthPx,
@@ -390,7 +421,7 @@ fun TrackingMap(
                             val tappedStop = findTappedStopPin(
                                 tapOffset = tapOffset,
                                 stopPins = stopPins,
-                                centerLat = centerLat,
+                                centerLat = viewLat,
                                 centerLon = centerLon,
                                 zoom = zoomLevel.toDouble(),
                                 width = widthPx,
@@ -404,7 +435,7 @@ fun TrackingMap(
                                 val hitPlace = findTappedPlace(
                                     tapOffset = tapOffset,
                                     places = places,
-                                    centerLat = centerLat,
+                                    centerLat = viewLat,
                                     centerLon = centerLon,
                                     zoom = zoomLevel.toDouble(),
                                     width = widthPx,
@@ -422,7 +453,7 @@ fun TrackingMap(
         ) {
             val z = zoomLevel.toDouble()
             val centerWorldX = lonToWorldPixelX(centerLon, z)
-            val centerWorldY = latToWorldPixelY(centerLat, z)
+            val centerWorldY = latToWorldPixelY(viewLat, z)
 
             fun project(lat: Double, lon: Double): Offset {
                 val px = (lonToWorldPixelX(lon, z) - centerWorldX) + widthPx / 2f
@@ -502,7 +533,7 @@ fun TrackingMap(
             }
 
             // Zaplanowana trasa łącząca kolejne punkty docelowe
-            if (places.size >= 2) {
+            if (showPlannedLine && places.size >= 2) {
                 val plannedPath = Path()
                 val firstP = project(places[0].latitude, places[0].longitude)
                 plannedPath.moveTo(firstP.x, firstP.y)
@@ -512,7 +543,7 @@ fun TrackingMap(
                 }
                 drawPath(
                     path = plannedPath,
-                    color = MapColors.planned.copy(alpha = 0.65f),
+                    color = MapColors.planned,
                     style = Stroke(
                         width = 3.5f.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -531,6 +562,23 @@ fun TrackingMap(
                 isAntiAlias = true
             }
 
+            // Linia do najbliższego punktu, pod znacznikami
+            val curLat = currentLatitude ?: points.lastOrNull()?.latitude
+            val curLon = currentLongitude ?: points.lastOrNull()?.longitude
+            if (activeTargetPlaceId != null && curLat != null && curLon != null) {
+                val targetPin = stopPins.firstOrNull { it.id == activeTargetPlaceId }
+                if (targetPin != null) {
+                    val userPos = project(curLat, curLon)
+                    val targetPos = project(targetPin.latitude, targetPin.longitude)
+                    drawLine(
+                        color = MapColors.toTarget,
+                        start = userPos,
+                        end = targetPos,
+                        strokeWidth = 3.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(25f, 15f), 0f)
+                    )
+                }
+            }
             stopPins.forEach { pin ->
                 val pinPos = project(pin.latitude, pin.longitude)
                 val isSelected = selectedStopPin?.id == pin.id
@@ -555,11 +603,18 @@ fun TrackingMap(
                 } else {
                     // Zwykły krótki postój / punkt POI
                     val pinRadius = if (isSelected || isActiveTarget) 12.dp.toPx() else 9.5f.dp.toPx()
-                    val pinColor = if (isActiveTarget) MapColors.activeTarget else MapColors.place
+                    val done = pin.id in donePlaceIds
+                    val missed = pin.id in missedPlaceIds
+                    val pinColor = when {
+                        missed -> MapColors.end
+                        done || pin.arrivalTimestamp > 0L -> MapColors.routeStopVisited
+                        isActiveTarget -> MapColors.activeTarget
+                        else -> MapColors.stopNumber
+                    }
                     drawCircle(Color.White, radius = pinRadius + 2.dp.toPx(), center = pinPos)
                     drawCircle(pinColor, radius = pinRadius, center = pinPos)
                     if (orderIdx >= 0) {
-                        val numStr = "${orderIdx + 1}"
+                        val numStr = if (missed) "✕" else if (done) "✓" else "${orderIdx + 1}"
                         val fm = stopNumPaint.fontMetrics
                         val textY = pinPos.y - (fm.ascent + fm.descent) / 2f
                         drawContext.canvas.nativeCanvas.drawText(numStr, pinPos.x, textY, stopNumPaint)
@@ -602,23 +657,7 @@ fun TrackingMap(
                 }
             }
 
-            // Linia kierunkowa nawigacji do aktywnego celu
-            val curLat = currentLatitude ?: points.lastOrNull()?.latitude
-            val curLon = currentLongitude ?: points.lastOrNull()?.longitude
-            if (activeTargetPlaceId != null && curLat != null && curLon != null) {
-                val targetPin = stopPins.firstOrNull { it.id == activeTargetPlaceId }
-                if (targetPin != null) {
-                    val userPos = project(curLat, curLon)
-                    val targetPos = project(targetPin.latitude, targetPin.longitude)
-                    drawLine(
-                        color = MapColors.toTarget,
-                        start = userPos,
-                        end = targetPos,
-                        strokeWidth = 3.dp.toPx(),
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(25f, 15f), 0f)
-                    )
-                }
-            }
+            // Bieżąca pozycja
             if (curLat != null && curLon != null) {
                 val curPos = project(curLat, curLon)
 
@@ -631,320 +670,155 @@ fun TrackingMap(
                     )
                 }
 
-                // Otoczka
-                drawCircle(
-                    color = MapColors.locationAccuracy,
-                    radius = 16.dp.toPx(),
-                    center = curPos
-                )
-                // Biała obwódka
-                drawCircle(
-                    color = Color.White,
-                    radius = 9.dp.toPx(),
-                    center = curPos
-                )
-                // Kropka GPS
-                drawCircle(
-                    color = if (isTrackingActive) MapColors.location else MapColors.idleLocation,
-                    radius = 6.5f.dp.toPx(),
-                    center = curPos
-                )
-
-                // Strzałka kierunku (bearing)
-                if (currentBearing != 0f) {
+                drawCircle(MapColors.locationAccuracy, radius = 22.dp.toPx(), center = curPos)
+                if (isTrackingActive && currentBearing != 0f) {
+                    // W ruchu: strzałka obrócona w kierunku jazdy
                     rotate(degrees = currentBearing, pivot = curPos) {
-                        val arrowPath = Path().apply {
-                            moveTo(curPos.x, curPos.y - 14.dp.toPx())
-                            lineTo(curPos.x - 4.5f.dp.toPx(), curPos.y - 6.dp.toPx())
-                            lineTo(curPos.x + 4.5f.dp.toPx(), curPos.y - 6.dp.toPx())
+                        val r = 15.dp.toPx()
+                        val arrow = Path().apply {
+                            moveTo(curPos.x, curPos.y - r)
+                            lineTo(curPos.x + r * 0.78f, curPos.y + r * 0.82f)
+                            lineTo(curPos.x, curPos.y + r * 0.42f)
+                            lineTo(curPos.x - r * 0.78f, curPos.y + r * 0.82f)
                             close()
                         }
-                        drawPath(arrowPath, color = MapColors.location, style = Fill)
+                        drawPath(arrow, Color.White, style = Stroke(width = 6.dp.toPx(), join = StrokeJoin.Round))
+                        drawPath(arrow, MapColors.location)
                     }
+                } else {
+                    drawCircle(Color.White, radius = 10.dp.toPx(), center = curPos)
+                    drawCircle(if (isTrackingActive) MapColors.location else MapColors.idleLocation, radius = 7.dp.toPx(), center = curPos)
                 }
             }
 
             // Podziałka skali odległości
-            drawDynamicScaleBar(widthPx, heightPx, zoomLevel.toDouble(), centerLat)
+            drawDynamicScaleBar(heightPx - bottomPadPx, zoomLevel.toDouble(), viewLat)
         }
 
-        // Górny pasek kontrolny: Styl mapy, Wzdłuż ulic (Snap to Roads), Postoje >15m & Kompas
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Przycisk postojów > 15 min z licznikiem i cyklicznym nawigowaniem
-            if (stopsOver15Min.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MapColors.longStop,
-                    shadowElevation = 3.dp,
-                    modifier = Modifier.clickable { cycleThroughStops() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = "Postoje > 15 min",
-                            tint = Color.White,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "${stopsOver15Min.size} >15m",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
+        // Przyciski trzymają się widocznej części mapy (między górnym elementem a panelem)
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            val visibleHeight = this@BoxWithConstraints.maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()
+            val small = visibleHeight < 330.dp
+            val buttonSize = if (small) 40.dp else 46.dp
 
-            // Przełącznik dopasowywania do siatki ulic (Snap to Roads)
-            Surface(
-                shape = CircleShape,
-                color = if (snapToRoads) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shadowElevation = 3.dp
+            Column(
+                Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (small) 6.dp else 10.dp)
             ) {
-                IconButton(
-                    onClick = { snapToRoads = !snapToRoads },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = if (snapToRoads) Icons.Default.Route else Icons.Default.AltRoute,
-                        contentDescription = if (snapToRoads) "Dopasowanie do ulic: WŁ" else "Wierna trasa GPS (rzeczywista)",
-                        modifier = Modifier.size(18.dp),
-                        tint = if (snapToRoads) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            // Korki na żywo: bez klucza TomTom otwiera ustawienia, z kluczem włącza i wyłącza warstwę
-            if (liveTraffic) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (showTraffic) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    shadowElevation = 3.dp
-                ) {
-                    IconButton(
+                // Korki na żywo: bez klucza TomTom otwiera ustawienia, z kluczem włącza i wyłącza warstwę
+                if (liveTraffic) {
+                    MapControlButton(
+                        icon = Icons.Default.Traffic,
+                        contentDescription = if (showTraffic) "Korki: WŁ" else "Korki: WYŁ",
+                        active = showTraffic,
+                        size = buttonSize,
                         onClick = {
                             if (traffic.hasKey) com.example.data.traffic.TrafficSettings.setShowOnMap(context, !traffic.showOnMap)
                             else showTrafficDialog = true
                         },
-                        modifier = Modifier.size(34.dp).testTag("map_traffic_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Traffic,
-                            contentDescription = if (showTraffic) "Korki: WŁ" else "Korki: WYŁ",
-                            modifier = Modifier.size(18.dp),
-                            tint = if (showTraffic) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        modifier = Modifier.testTag("map_traffic_button")
+                    )
+                }
+                if (liveTraffic || hazards.isNotEmpty()) {
+                    MapControlButton(
+                        icon = Icons.Default.CameraAlt,
+                        contentDescription = if (showRadarLayer) "Fotoradary: WŁ" else "Fotoradary: WYŁ",
+                        active = showRadarLayer,
+                        size = buttonSize,
+                        onClick = { showRadarLayer = !showRadarLayer }
+                    )
+                }
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    MapControlButton(
+                        icon = Icons.Default.Layers,
+                        contentDescription = "Wygląd mapy",
+                        size = buttonSize,
+                        onClick = { menu = true },
+                        modifier = Modifier.testTag("map_layers_button")
+                    )
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        // TomTom zastępuje oba zwykłe style, więc zostaje on i teren
+                        MapVisualTheme.entries.filterNot { tomTomMap && it == MapVisualTheme.CALM }.forEach { option ->
+                            val selected = option == mapTheme || (tomTomMap && option == MapVisualTheme.LIGHT && mapTheme == MapVisualTheme.CALM)
+                            DropdownMenuItem(
+                                text = { Text(if (tomTomMap && option == MapVisualTheme.LIGHT) "Mapa TomTom" else "Mapa ${option.label.lowercase()}") },
+                                leadingIcon = {
+                                    Icon(if (option == MapVisualTheme.TERRAIN) Icons.Default.Terrain else Icons.Default.Map, contentDescription = null)
+                                },
+                                trailingIcon = if (selected) { { Icon(Icons.Default.Check, contentDescription = "Wybrana") } } else null,
+                                onClick = { mapTheme = option; menu = false }
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.appColors.cardBorder)
+                        DropdownMenuItem(
+                            text = { Text("Dopasuj ślad do ulic") },
+                            leadingIcon = { Icon(Icons.Default.Route, contentDescription = null) },
+                            trailingIcon = if (snapToRoads) { { Icon(Icons.Default.Check, contentDescription = "Włączone") } } else null,
+                            onClick = { snapToRoads = !snapToRoads; menu = false }
                         )
+                        if (stopsOver15Min.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Pokaż postoje dłuższe niż 15 min (${stopsOver15Min.size})") },
+                                leadingIcon = { Icon(Icons.Default.Timer, contentDescription = null) },
+                                onClick = { cycleThroughStops() }
+                            )
+                        }
+                        if (liveTraffic) {
+                            DropdownMenuItem(
+                                text = { Text("Ustawienia TomTom") },
+                                leadingIcon = { Icon(Icons.Default.Traffic, contentDescription = null) },
+                                onClick = { menu = false; showTrafficDialog = true }
+                            )
+                        }
                     }
                 }
+                startControls(buttonSize)
             }
 
-            // Przełącznik radaru / fotoradarów
-            Surface(
-                shape = CircleShape,
-                color = if (showRadarLayer) MaterialTheme.appColors.danger.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                border = if (showRadarLayer) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.appColors.danger) else null,
-                shadowElevation = 3.dp
+            if (speedBubble != null && visibleHeight >= 270.dp) {
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 26.dp)) { speedBubble() }
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomEnd).fillMaxHeight().padding(end = 12.dp, top = 12.dp, bottom = 26.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)
             ) {
-                IconButton(
-                    onClick = { showRadarLayer = !showRadarLayer },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CameraAlt,
-                        contentDescription = if (showRadarLayer) "Fotoradary: WŁ" else "Fotoradary: WYŁ",
-                        modifier = Modifier.size(18.dp),
-                        tint = if (showRadarLayer) MaterialTheme.appColors.danger else MaterialTheme.colorScheme.onSurface
-                    )
+                if (endBar != null) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopEnd) { endBar(Modifier) }
                 }
+                // Przybliżanie w jednym przycisku, żeby na mapie zostało więcej miejsca
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+                    Column(Modifier.width(buttonSize)) {
+                        IconButton(
+                            onClick = { userInteracted = true; zoomLevel = (zoomLevel + 1.0f).coerceAtMost(18.0f) },
+                            modifier = Modifier.size(buttonSize)
+                        ) { Icon(Icons.Default.Add, contentDescription = "Przybliż") }
+                        IconButton(
+                            onClick = { userInteracted = true; zoomLevel = (zoomLevel - 1.0f).coerceAtLeast(3.0f) },
+                            modifier = Modifier.size(buttonSize)
+                        ) { Icon(Icons.Default.Remove, contentDescription = "Oddal") }
+                    }
+                }
+                MapControlButton(
+                    icon = if (isTrackingActive) Icons.Default.MyLocation else Icons.Default.CenterFocusStrong,
+                    contentDescription = "Centruj trasę / pozycję",
+                    size = buttonSize,
+                    onClick = { centerOnRouteOrCurrent() }
+                )
             }
 
-            // Przełącznik stylu mapy
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shadowElevation = 3.dp
+            // Wymagane przez licencję ODbL oznaczenie źródła danych mapy
+            Row(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        mapTheme = when (mapTheme) {
-                            // TomTom zastępuje oba zwykłe style, więc zostaje on i teren
-                            MapVisualTheme.LIGHT -> if (tomTomMap) MapVisualTheme.TERRAIN else MapVisualTheme.CALM
-                            MapVisualTheme.CALM -> MapVisualTheme.TERRAIN
-                            MapVisualTheme.TERRAIN -> MapVisualTheme.LIGHT
-                        }
-                    },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = when (mapTheme) {
-                            MapVisualTheme.LIGHT -> Icons.Default.Map
-                            MapVisualTheme.CALM -> Icons.Default.Layers
-                            MapVisualTheme.TERRAIN -> Icons.Default.Terrain
-                        },
-                        contentDescription = "Styl mapy: ${if (tomTomMap && mapTheme != MapVisualTheme.TERRAIN) "TomTom" else mapTheme.label}. Zmień styl",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                MapAttribution(mapTheme = mapTheme)
+                if (liveTraffic && traffic.hasKey) TrafficBadge(visible = showTraffic, working = trafficWorks, onClick = { showTrafficDialog = true })
             }
-
-            // Kompas / Wskaźnik Północy
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shadowElevation = 3.dp
-            ) {
-                Box(
-                    modifier = Modifier.size(34.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Explore,
-                        contentDescription = "Północ",
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
-
-        // Wymagane przez licencję ODbL oznaczenie źródła danych mapy
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            MapAttribution(mapTheme = mapTheme)
-            if (liveTraffic && traffic.hasKey) TrafficBadge(visible = showTraffic, working = trafficWorks, onClick = { showTrafficDialog = true })
         }
         if (showTrafficDialog) TrafficSettingsDialog(onDismiss = { showTrafficDialog = false })
-
-        // Prawa kolumna przycisków: Przybliż (+), Oddal (-), Centruj pozycję / trasę
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Zoom In (+)
-            Surface(
-                modifier = Modifier
-                    .size(38.dp)
-                    .shadow(3.dp, CircleShape),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
-            ) {
-                IconButton(
-                    onClick = {
-                        userInteracted = true
-                        zoomLevel = (zoomLevel + 1.0f).coerceAtMost(18.0f)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Przybliż",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Zoom Out (-)
-            Surface(
-                modifier = Modifier
-                    .size(38.dp)
-                    .shadow(3.dp, CircleShape),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
-            ) {
-                IconButton(
-                    onClick = {
-                        userInteracted = true
-                        zoomLevel = (zoomLevel - 1.0f).coerceAtLeast(3.0f)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Remove,
-                        contentDescription = "Oddal",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Centruj / Dopasuj widok
-            Surface(
-                modifier = Modifier
-                    .size(38.dp)
-                    .shadow(3.dp, CircleShape),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                tonalElevation = 3.dp
-            ) {
-                IconButton(
-                    onClick = { centerOnRouteOrCurrent() },
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = if (isTrackingActive) Icons.Default.MyLocation else Icons.Default.CenterFocusStrong,
-                        contentDescription = "Centruj trasę / pozycję",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        // Znaczek statusu w lewym górnym rogu z informacją o dopasowaniu do ulic
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            shadowElevation = 2.dp,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                // Pod rzędem przycisków, żeby nie zasłaniał licznika postojów
-                .padding(start = 10.dp, top = 52.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.5.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isTrackingActive) MapColors.live
-                            else if (snapToRoads) MapColors.route
-                            else MapColors.live
-                        )
-                )
-                Text(
-                    text = if (snapToRoads) "Dopasowanie ulic" else "Wierna trasa GPS 📍",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
 
         // Dymek / karta klikniętego postoju (w szczególności > 15 min) lub punktu POI
         AnimatedVisibility(
@@ -953,7 +827,8 @@ fun TrackingMap(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 12.dp, end = 60.dp)
+                .padding(bottom = contentPadding.calculateBottomPadding())
+                .padding(start = 12.dp, bottom = 26.dp, end = 66.dp)
         ) {
             val stopPin = selectedStopPin
             if (stopPin != null) {
@@ -992,7 +867,7 @@ fun TrackingMap(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = if (stopPin.isOver15Min) "POSTÓJ > 15 MIN (${stopPin.durationMinutes} MIN)" else "PUNKT TRASY",
+                                        text = if (stopPin.isOver15Min) "Postój dłuższy niż 15 min (${stopPin.durationMinutes} min)" else "Punkt trasy",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 10.sp,
@@ -1164,7 +1039,8 @@ fun TrackingMap(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 12.dp, end = 60.dp)
+                .padding(bottom = contentPadding.calculateBottomPadding())
+                .padding(start = 12.dp, bottom = 26.dp, end = 66.dp)
         ) {
             selectedHazard?.let { h ->
                 Card(
@@ -1346,9 +1222,10 @@ internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modif
     Text(
         text = text,
         fontSize = 9.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MapColors.scaleBar,
+        // Mapa jest zawsze jasna, więc podpis też
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
             .clickable {
                 try {
                     context.startActivity(
@@ -1365,24 +1242,48 @@ internal fun MapAttribution(mapTheme: MapVisualTheme, modifier: Modifier = Modif
 }
 
 /**
- * Rysuje dynamiczną podziałkę skali w metrach / kilometrach.
+ * Podziałka z okrągłą odległością (np. 200 m), najdłuższą, jaka mieści się w ok. 70 dp.
  */
-private fun DrawScope.drawDynamicScaleBar(widthPx: Float, heightPx: Float, zoom: Double, centerLat: Double) {
-    val barWidthPx = 60.dp.toPx()
-    val startX = 14.dp.toPx()
-    val y = heightPx - 14.dp.toPx()
-
+private fun DrawScope.drawDynamicScaleBar(bottomPx: Float, zoom: Double, centerLat: Double) {
     val metersPerPixel = (156543.03392 * cos(Math.toRadians(centerLat))) / 2.0.pow(zoom)
-    val scaleMeters = metersPerPixel * barWidthPx
-
-    val stroke = 2.5f.dp.toPx()
+    val meters = roundScaleMeters(metersPerPixel * 70.dp.toPx())
+    val widthPx = (meters / metersPerPixel).toFloat()
+    val startX = 14.dp.toPx()
+    val y = bottomPx - 11.dp.toPx()
+    val stroke = 2.dp.toPx()
+    val tick = 3.5.dp.toPx()
     val barColor = MapColors.scaleBar
 
-    // Podkład linii
-    drawLine(Color.White.copy(alpha = 0.8f), Offset(startX, y), Offset(startX + barWidthPx, y), strokeWidth = stroke + 2.dp.toPx())
-    drawLine(barColor, Offset(startX, y), Offset(startX + barWidthPx, y), strokeWidth = stroke)
-    drawLine(barColor, Offset(startX, y - 4.dp.toPx()), Offset(startX, y + 4.dp.toPx()), strokeWidth = stroke)
-    drawLine(barColor, Offset(startX + barWidthPx, y - 4.dp.toPx()), Offset(startX + barWidthPx, y + 4.dp.toPx()), strokeWidth = stroke)
+    drawLine(Color.White.copy(alpha = 0.8f), Offset(startX, y), Offset(startX + widthPx, y), strokeWidth = stroke + 2.dp.toPx())
+    drawLine(barColor, Offset(startX, y), Offset(startX + widthPx, y), strokeWidth = stroke)
+    drawLine(barColor, Offset(startX, y - tick), Offset(startX, y + tick), strokeWidth = stroke)
+    drawLine(barColor, Offset(startX + widthPx, y - tick), Offset(startX + widthPx, y + tick), strokeWidth = stroke)
+
+    val label = if (meters >= 1000) "${(meters / 1000).toInt()} km" else "${meters.toInt()} m"
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        textSize = 10.dp.toPx()
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    val textX = startX + widthPx + 6.dp.toPx()
+    val textY = y + 3.5.dp.toPx()
+    paint.style = android.graphics.Paint.Style.STROKE
+    paint.strokeWidth = 3.dp.toPx()
+    paint.color = android.graphics.Color.WHITE
+    drawContext.canvas.nativeCanvas.drawText(label, textX, textY, paint)
+    paint.style = android.graphics.Paint.Style.FILL
+    paint.color = barColor.toArgb()
+    drawContext.canvas.nativeCanvas.drawText(label, textX, textY, paint)
+}
+
+/** Największa z wartości 1, 2, 5 × 10ⁿ nie większa od [maxMeters]. */
+internal fun roundScaleMeters(maxMeters: Double): Double {
+    val power = 10.0.pow(kotlin.math.floor(kotlin.math.log10(maxMeters)))
+    return power * when {
+        maxMeters >= 5 * power -> 5
+        maxMeters >= 2 * power -> 2
+        else -> 1
+    }
 }
 
 /**

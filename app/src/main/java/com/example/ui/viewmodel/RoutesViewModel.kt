@@ -62,7 +62,10 @@ data class RouteTodayState(
     /** Ile z punktów to adresy wklejone tylko na dziś. */
     val pasted: Int = 0,
     /** Czas dojazdu z ruchem na żywo do najbliższego punktu. */
-    val trafficEta: TrafficEta? = null
+    val trafficEta: TrafficEta? = null,
+    val nextStopId: Long? = null,
+    /** Punkty oznaczone „dziś go nie było”. */
+    val missedStopIds: Set<Long> = emptySet()
 ) {
     /** Dolicza wklejone adresy: trasa z zakładki Trasy i wklejone adresy to jedna dzisiejsza trasa. */
     fun withPasted(progress: PastedProgress) =
@@ -143,7 +146,9 @@ class RoutesViewModel(application: Application) : AndroidViewModel(application) 
                 TripAndPlaceDetector.calculateDistance(lat, lon, next.latitude!!, next.longitude!!)
             } else null,
             lastVisitName = lastVisit?.let { v -> groupStops.firstOrNull { it.id == v.stopId }?.name },
-            lastVisitTime = lastVisit?.timestamp
+            lastVisitTime = lastVisit?.timestamp,
+            nextStopId = next?.id,
+            missedStopIds = handledIds - visitedIds
         )
     }, trafficWatch.eta) { state, eta -> state?.copy(trafficEta = eta) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

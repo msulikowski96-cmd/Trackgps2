@@ -27,10 +27,10 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Speed
 import com.example.androidauto.AutoCarDataBridge
 import com.example.androidauto.AutoDesign
-import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Navy750
 import com.example.ui.theme.Green600
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Brand600
 import com.example.androidauto.AutoNavTarget
 import com.example.data.model.DaySessionEntity
 import com.example.data.model.PlaceEntity
@@ -170,7 +170,7 @@ class AutoGroupScreen(
                 .setImage(
                     AutoDesign.badge(
                         if (snap.groupSharingEnabled) Icons.Default.LocationOn else Icons.Default.LocationOff,
-                        background = if (snap.groupSharingEnabled) Green600 else Graphite750
+                        background = if (snap.groupSharingEnabled) Green600 else Navy750
                     )
                 )
                 .addText("Kod grupy ${group.info.joinCode} · dotknij, aby przełączyć")
@@ -187,7 +187,7 @@ class AutoGroupScreen(
             }
             val rowBuilder = Row.Builder()
                 .setTitle(if (m.isMe) "${m.name} (Ty)" else m.name)
-                .setImage(AutoDesign.badge(Icons.Default.Person, background = if (m.sos) Red600 else Graphite750))
+                .setImage(AutoDesign.badge(Icons.Default.Person, background = if (m.sos) Red600 else Navy750))
                 .addText(desc)
             if (m.hasLocation && !m.isMe) {
                 rowBuilder.setOnClickListener {
@@ -412,7 +412,7 @@ class AutoDriversScreen(
                 list.addItem(
                     Row.Builder()
                         .setTitle(entry.plate)
-                        .setImage(AutoDesign.stopBadge(carContext, if (idx < 3) Signal600 else Graphite750, number = idx + 1))
+                        .setImage(AutoDesign.stopBadge(carContext, if (idx < 3) Brand600 else Navy750, number = idx + 1))
                         .addText(
                             String.format(
                                 Locale.getDefault(),

@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="app_background">#FFF4F3EF</color>
-    <color name="brand_primary">#FFD24B12</color>
+    <color name="app_background">#FFF1F5F7</color>
+    <color name="brand_primary">#FF00835F</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <!-- Widget na ekranie głównym – kolory z palety motywu (ui/theme/Color.kt) -->
-    <color name="widget_bg_start">#FF1E1E20</color>       <!-- Graphite850 -->
-    <color name="widget_bg_center">#FF18181A</color>      <!-- Graphite900 -->
-    <color name="widget_bg_end">#FF151516</color>         <!-- Graphite900/950 -->
-    <color name="widget_text">#FFF4F3EF</color>           <!-- Paper -->
-    <color name="widget_text_muted">#FF9C988F</color>     <!-- Stone400 -->
+    <color name="widget_bg_start">#FF132B3D</color>       <!-- Navy850 -->
+    <color name="widget_bg_center">#FF0D2233</color>      <!-- Navy900 -->
+    <color name="widget_bg_end">#FF0D2233</color>         <!-- Navy900 -->
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_text_muted">#FF9FB2BE</color>     <!-- Slate400 -->
     <color name="widget_glass">#14FFFFFF</color>
     <color name="widget_glass_stroke">#26FFFFFF</color>
-    <color name="widget_success">#FF6FCB97</color>        <!-- Green300 -->
-    <color name="widget_start">#FFF25C1E</color>          <!-- Signal500 -->
-    <color name="widget_stop">#FFBF342A</color>           <!-- Red600 -->
-    <color name="widget_paused">#FFE9B455</color>         <!-- Amber300 -->
-    <color name="widget_idle">#FF9C988F</color>           <!-- Stone400 -->
+    <color name="widget_success">#FF19D3A2</color>        <!-- Brand400 -->
+    <color name="widget_start">#FF00835F</color>          <!-- Brand600 -->
+    <color name="widget_stop">#FFC9252D</color>           <!-- Red600 -->
+    <color name="widget_paused">#FFFFC45E</color>         <!-- Amber300 -->
+    <color name="widget_idle">#FF9FB2BE</color>           <!-- Slate400 -->
     <!-- Drugi kolor przycisków w Android Auto -->
-    <color name="car_secondary">#FF3C3B38</color>         <!-- Graphite700 -->
+    <color name="car_secondary">#FF2F4F65</color>         <!-- Navy700 -->
 </resources>

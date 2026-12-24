@@ -33,13 +33,13 @@ import com.example.data.traffic.TrafficSettings
 import com.example.data.traffic.TrafficTiles
 import coil.request.CachePolicy
 import androidx.compose.ui.graphics.toArgb
-import com.example.ui.theme.Graphite900
-import com.example.ui.theme.Graphite950
+import com.example.ui.theme.Navy900
+import com.example.ui.theme.Navy950
 import com.example.ui.theme.HazardColors
 import com.example.ui.theme.MapColors
 import com.example.ui.theme.Plum600
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Stone600
+import com.example.ui.theme.Slate600
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -306,7 +306,7 @@ class AutoMapSurfaceRenderer(
         }
         if (traffic.value.layerVisible) drawTraffic(canvas, width, height, centerPxX, centerPxY, driverLat + panLatOffset, driverLon + panLonOffset)
         // Mapa zostaje jasna także nocą (odwrócone kafelki były nieczytelne) – tylko ją przygaszamy, żeby nie raziła
-        if (dark) canvas.drawColor(Graphite950.copy(alpha = 0.32f).toArgb())
+        if (dark) canvas.drawColor(Navy950.copy(alpha = 0.32f).toArgb())
 
         fun toScreen(lat: Double, lon: Double): Pair<Float, Float> {
             val sx = (lonToWorldPixelX(lon, intZoom.toDouble()) - centerWorldX) * scaleFactor + centerPxX
@@ -364,7 +364,7 @@ class AutoMapSurfaceRenderer(
                 strokePaint.color = color
                 strokePaint.strokeWidth = 3.5f * scale
                 canvas.drawCircle(x, y, 12f * scale, strokePaint)
-                number(canvas, (hazard.speedLimit ?: 50).toString(), x, y, 12f, Graphite900.toArgb(), scale)
+                number(canvas, (hazard.speedLimit ?: 50).toString(), x, y, 12f, Navy900.toArgb(), scale)
             } else {
                 disc(canvas, x, y, 14f, color, scale)
                 fillPaint.color = Color.WHITE
@@ -478,7 +478,7 @@ class AutoMapSurfaceRenderer(
 
     /** Kółko z białą obwódką i lekkim cieniem. */
     private fun disc(canvas: Canvas, x: Float, y: Float, radiusDp: Float, color: Int, scale: Float) {
-        fillPaint.color = Graphite950.copy(alpha = 0.22f).toArgb()
+        fillPaint.color = Navy950.copy(alpha = 0.22f).toArgb()
         canvas.drawCircle(x, y + 1.5f * scale, (radiusDp + 2.5f) * scale, fillPaint)
         fillPaint.color = Color.WHITE
         canvas.drawCircle(x, y, (radiusDp + 2f) * scale, fillPaint)
@@ -515,7 +515,7 @@ class AutoMapSurfaceRenderer(
         val label = (TomTomMap.source(traffic.value)?.attribution ?: MapProvider.attribution(MapProvider.Style.STREETS)) + if (traffic.value.layerVisible) " · ${TrafficTiles.ATTRIBUTION}" else ""
         attributionPaint.typeface = AutoDesign.text(carContext)
         attributionPaint.textSize = 9f * scale
-        attributionPaint.color = Stone600.toArgb()
+        attributionPaint.color = Slate600.toArgb()
         val x = visible.left + 14f * scale
         val y = visible.top + 20f * scale
         fillPaint.color = ComposeColor.White.copy(alpha = 0.78f).toArgb()

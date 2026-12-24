@@ -243,7 +243,7 @@ fun GroupScreenContent(
                 HeroSurface {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("KOD GRUPY", style = MaterialTheme.typography.labelSmall, color = appColors.heroContentMuted)
+                            Text("Kod grupy", style = MaterialTheme.typography.labelSmall, color = appColors.heroContentMuted)
                             Text(
                                 text = group.joinCode,
                                 style = MaterialTheme.typography.displaySmall.copy(letterSpacing = 4.sp),

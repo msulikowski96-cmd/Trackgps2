@@ -132,7 +132,7 @@ fun DayMovementSummaryCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryHighlightTile(
                     modifier = Modifier.weight(1f),
-                    title = "DYSTANS",
+                    title = "Dystans",
                     value = String.format(pl, "%.2f km", totalDistanceKm),
                     subtitle = session?.odometerDistanceKm?.let { String.format(pl, "Licznik: %.1f km", it) }
                         ?: "$tripsCount ${tripsWord(tripsCount)}",
@@ -141,7 +141,7 @@ fun DayMovementSummaryCard(
                 )
                 SummaryHighlightTile(
                     modifier = Modifier.weight(1f),
-                    title = "W RUCHU",
+                    title = "W ruchu",
                     value = durationText(transitDurationMillis),
                     subtitle = if (totalTrackingDurationMillis > 0) "z ${durationText(totalTrackingDurationMillis)} dnia" else "Czas jazdy i marszu",
                     icon = Icons.Default.DirectionsCar,
@@ -151,7 +151,7 @@ fun DayMovementSummaryCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryHighlightTile(
                     modifier = Modifier.weight(1f),
-                    title = "POSTOJE",
+                    title = "Postoje",
                     value = durationText(stationaryDurationMillis),
                     subtitle = "$placesCount ${placesWord(placesCount)}",
                     icon = Icons.Default.PauseCircle,
@@ -159,7 +159,7 @@ fun DayMovementSummaryCard(
                 )
                 SummaryHighlightTile(
                     modifier = Modifier.weight(1f),
-                    title = "ŚREDNIA W RUCHU",
+                    title = "Średnia w ruchu",
                     value = String.format(pl, "%.0f km/h", avgSpeedKmh),
                     subtitle = String.format(pl, "Maks. %.0f km/h", maxSpeedKmh),
                     icon = Icons.Default.Speed,

@@ -23,16 +23,16 @@ import com.example.androidauto.AutoCarDataBridge
 import com.example.androidauto.AutoCarSnapshot
 import com.example.androidauto.AutoDashboardPainter
 import com.example.androidauto.AutoDesign
-import com.example.ui.theme.Graphite750
+import com.example.ui.theme.Navy750
 import com.example.ui.theme.Red600
-import com.example.ui.theme.Signal600
+import com.example.ui.theme.Brand600
 
 /** Kafelek menu: ikona jak w dolnym pasku telefonu, nazwa i bieżący stan. */
 private class MenuTile(
     val title: String,
     val text: String,
     val icon: ImageVector,
-    val background: Color = Graphite750,
+    val background: Color = Navy750,
     val screen: () -> Screen
 )
 
@@ -103,7 +103,7 @@ class AutoDashboardMenuScreen(
                     else -> "Dzień nie rozpoczęty"
                 },
                 Icons.Default.MyLocation,
-                if (live.isTrackingActive) Signal600 else Graphite750
+                if (live.isTrackingActive) Brand600 else Navy750
             ) { AutoTrackingStatsScreen(carContext, bridge) },
             MenuTile(
                 "Trasy",
@@ -114,7 +114,7 @@ class AutoDashboardMenuScreen(
                 "Radar",
                 snap.activeCameraAlert?.let { "Uwaga: " + formatCarDistance(it.distanceMeters) } ?: "Zgłoś zdarzenie",
                 Icons.Default.AddAlert,
-                if (snap.activeCameraAlert != null) Red600 else Graphite750
+                if (snap.activeCameraAlert != null) Red600 else Navy750
             ) { AutoRadarScreen(carContext, bridge) },
             MenuTile(
                 "Parking",
@@ -128,7 +128,7 @@ class AutoDashboardMenuScreen(
                     else -> snap.groupSnapshot?.info?.name ?: "Połącz na telefonie"
                 },
                 Icons.Default.Groups,
-                if (snap.groupSosActive) Red600 else Graphite750
+                if (snap.groupSosActive) Red600 else Navy750
             ) { AutoGroupScreen(carContext, bridge) },
             MenuTile("Historia", "Zapisane dni: ${snap.allSessions.size}", Icons.Default.History) { AutoHistoryScreen(carContext, bridge) },
             MenuTile("Garaż", snap.defaultVehicle?.name ?: "Brak pojazdu", Icons.Default.DirectionsCar) { AutoGarageScreen(carContext, bridge) },
