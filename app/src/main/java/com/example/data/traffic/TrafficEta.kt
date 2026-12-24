@@ -30,7 +30,9 @@ data class TrafficEta(
     val secondsToEnd: Int?,
     val delayToEnd: Int,
     /** Chwila, od której liczone są czasy. */
-    val at: Long
+    val at: Long,
+    /** Przebieg trasy drogami i ograniczenia prędkości. */
+    val path: RoadPath? = null
 ) {
     val arrivalAt: Long get() = at + secondsToNext * 1000L
     fun minutesToNext(now: Long = System.currentTimeMillis()): Int = minutes(arrivalAt - now)
@@ -60,6 +62,9 @@ object TrafficTravelTimes {
     private const val STANDING_MS = 10 * 60_000L
     private const val STANDING_METERS = 150.0
     private const val GAP_MS = 10_000L
+    /** Po zjechaniu z wyznaczonej drogi liczymy nową, ale nie częściej niż co [OFF_ROUTE_MS]. */
+    private const val OFF_ROUTE_MS = 45_000L
+    private const val OFF_ROUTE_METERS = 100.0
     /** Przerwa po braku internetu i po odmowie (zły klucz albo wyczerpany limit). */
     private const val RETRY_MS = 2 * 60_000L
     private const val REFUSED_MS = 30 * 60_000L
@@ -84,7 +89,9 @@ object TrafficTravelTimes {
         key: String,
         position: Pair<Double, Double>,
         stops: List<Pair<Double, Double>>,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        /** Kierunek jazdy w stopniach, żeby trasa nie zaczynała się od zawracania. */
+        heading: Int? = null
     ): TrafficEta? {
         if (key.isBlank() || stops.isEmpty()) return null
         lock.lock()
@@ -93,12 +100,12 @@ object TrafficTravelTimes {
             val known = entries.firstOrNull { it.stops == stops }
             if (known != null) {
                 val age = now - known.eta.at
-                if (age < FRESH_MS) return known.eta
+                if (age < FRESH_MS && !(age >= OFF_ROUTE_MS && leftTheRoad(known, position))) return known.eta
                 if (age < STANDING_MS && meters(known.position, position) < STANDING_METERS) return known.eta.copy(at = now)
             }
             if (now >= nextRequestAt) {
                 nextRequestAt = now + GAP_MS
-                val eta = withContext(Dispatchers.IO) { request(key, position, stops, now) }
+                val eta = withContext(Dispatchers.IO) { request(key, position, stops, now, heading) }
                 if (eta != null) {
                     if (known != null) entries.remove(known)
                     entries.addFirst(Entry(stops, position, eta))
@@ -119,8 +126,14 @@ object TrafficTravelTimes {
         nextRequestAt = 0L
     }
 
-    private fun request(key: String, position: Pair<Double, Double>, stops: List<Pair<Double, Double>>, now: Long): TrafficEta? = try {
-        val reply = fetch(routeUrl(key, listOf(position) + stops.take(MAX_STOPS)))
+    /** Auto odjechało od wyznaczonej drogi (samo stanie na podwórku obok niej się nie liczy). */
+    private fun leftTheRoad(known: Entry, position: Pair<Double, Double>): Boolean {
+        val match = known.eta.path?.match(position.first, position.second) ?: return false
+        return match.offMeters > OFF_ROUTE_METERS && meters(known.position, position) > STANDING_METERS
+    }
+
+    private fun request(key: String, position: Pair<Double, Double>, stops: List<Pair<Double, Double>>, now: Long, heading: Int?): TrafficEta? = try {
+        val reply = fetch(routeUrl(key, listOf(position) + stops.take(MAX_STOPS), heading))
         if (reply.code == 200) {
             parse(reply.body, whole = stops.size in 2..MAX_STOPS, now = now)
         } else {
@@ -138,10 +151,11 @@ object TrafficTravelTimes {
         null
     }
 
-    private fun routeUrl(key: String, points: List<Pair<Double, Double>>): String {
+    private fun routeUrl(key: String, points: List<Pair<Double, Double>>, heading: Int? = null): String {
         val path = points.joinToString(":") { String.format(Locale.US, "%.5f,%.5f", it.first, it.second) }
         return "https://api.tomtom.com/routing/1/calculateRoute/$path/json" +
-            "?key=$key&traffic=true&travelMode=car&routeRepresentation=summaryOnly&computeTravelTimeFor=all"
+            "?key=$key&traffic=true&travelMode=car&computeTravelTimeFor=all&sectionType=speedLimit" +
+            if (heading != null) "&vehicleHeading=$heading" else ""
     }
 
     private fun parse(body: String, whole: Boolean, now: Long): TrafficEta {
@@ -153,8 +167,31 @@ object TrafficTravelTimes {
             delayToNext = delay(next),
             secondsToEnd = if (whole) total.getInt("travelTimeInSeconds") else null,
             delayToEnd = if (whole) delay(total) else 0,
-            at = now
+            at = now,
+            path = path(route)
         )
+    }
+
+    /** Punkty wszystkich odcinków w jednej liście; numery w `sections` liczą się od początku całej trasy. */
+    private fun path(route: JSONObject): RoadPath? {
+        val legs = route.getJSONArray("legs")
+        val points = ArrayList<Pair<Double, Double>>()
+        var nextStop = 0
+        for (i in 0 until legs.length()) {
+            val leg = legs.getJSONObject(i).optJSONArray("points") ?: return null
+            for (j in 0 until leg.length()) leg.getJSONObject(j).let { points += it.getDouble("latitude") to it.getDouble("longitude") }
+            if (i == 0) nextStop = points.lastIndex
+        }
+        if (nextStop < 1) return null
+        val sections = route.optJSONArray("sections")
+        val limits = (0 until (sections?.length() ?: 0)).mapNotNull { i ->
+            val s = sections!!.getJSONObject(i)
+            // Bez liczby (brak danych albo brak ograniczenia) nie pokazujemy znaku
+            val kmh = s.optDouble("maxSpeedLimitInKmh")
+            if (s.optString("sectionType") != "SPEED_LIMIT" || kmh.isNaN() || kmh !in 5.0..200.0) null
+            else SpeedLimitSection(s.optInt("startPointIndex"), s.optInt("endPointIndex"), kmh.roundToInt())
+        }
+        return RoadPath(points, nextStop, limits)
     }
 
     /**
@@ -215,11 +252,15 @@ class TrafficWatch(context: Context, private val scope: CoroutineScope) {
         wanted = next
         if (next.isEmpty()) return
         scope.launch {
-            val result = TrafficTravelTimes.estimate(key, lat!! to lon!!, next)
+            val result = TrafficTravelTimes.estimate(key, lat!! to lon!!, next, heading = heading(live))
             if (wanted == next) _eta.value = result
         }
     }
 }
+
+/** Kierunek jest wiarygodny dopiero w ruchu. */
+private fun heading(live: LiveTrackingState): Int? =
+    if (live.currentSpeedKmh > 10 && live.currentBearing != 0f) Math.floorMod(live.currentBearing.roundToInt(), 360) else null
 
 /** Ta sama kolejność, ale zaczynając od [first]; pominięte wcześniej punkty trafiają na koniec. */
 fun <T> List<T>.startingFrom(first: T): List<T> {

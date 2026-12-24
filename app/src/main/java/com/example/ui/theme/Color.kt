@@ -193,6 +193,9 @@ object MapColors {
     /** Zaplanowana trasa (linia przerywana) i kierunek do celu. */
     val planned = Brand500
     val toTarget = Brand300
+    /** Droga przed nami wyznaczona ulicami; inna niż zielony ślad już przejechanej trasy. */
+    val roadAhead = Navy700
+    val roadLater = Navy700.copy(alpha = 0.45f)
     val start = Green600
     val end = Red600
     val location = Blue500
@@ -249,6 +252,15 @@ object HazardColors {
     val accident = Orange500
     val trafficJam = Amber600
     val roadDanger = Plum600
+    val roadClosed = Red600
+    val roadWorks = Orange600
+
+    fun forIncident(kind: com.example.data.traffic.RoadIncident.Kind): Color = when (kind) {
+        com.example.data.traffic.RoadIncident.Kind.ACCIDENT -> accident
+        com.example.data.traffic.RoadIncident.Kind.ROAD_CLOSED -> roadClosed
+        com.example.data.traffic.RoadIncident.Kind.LANE_CLOSED, com.example.data.traffic.RoadIncident.Kind.ROAD_WORKS -> roadWorks
+        else -> roadDanger
+    }
 
     /** Tło alarmu na ekranie głównym i w trybie jazdy. Zawsze ciemne, bo tekst na nim jest jasny. */
     val alertNormal = Navy850

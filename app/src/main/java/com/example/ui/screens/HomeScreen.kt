@@ -173,6 +173,10 @@ fun HomeScreen(
     showDebugTools: Boolean = com.example.BuildConfig.DEBUG,
     activeCameraAlert: com.example.data.safety.ActiveCameraAlert? = null,
     allHazards: List<com.example.data.model.RoadHazardEntity> = emptyList(),
+    /** Zdarzenia na drodze w okolicy i najbliższe na naszej trasie (TomTom). */
+    incidents: List<com.example.data.traffic.RoadIncident> = emptyList(),
+    incidentAhead: com.example.data.traffic.IncidentAhead? = null,
+    onDismissIncident: (String) -> Unit = {},
     defaultVehicle: com.example.data.model.VehicleEntity? = null,
     allVehicles: List<com.example.data.model.VehicleEntity> = emptyList(),
     onReportHazard: (type: String, speedLimit: Int?, description: String) -> Unit = { _, _, _ -> },
@@ -251,6 +255,10 @@ fun HomeScreen(
         onRoute -> routePlaces.filter { it.arrivalTimestamp > 0L && it.id !in missedIds }.map { it.id }.toSet()
         else -> emptySet()
     }
+    val road = target?.traffic?.path
+    val speedLimit = remember(road, liveState.currentLatitude, liveState.currentLongitude) {
+        road?.speedLimitAt(liveState.currentLatitude, liveState.currentLongitude)
+    }
     StatusBarIcons(dark = false)
 
     MapSheetLayout(
@@ -270,6 +278,12 @@ fun HomeScreen(
                         onReportClick = { showReportHazardDialog = true },
                         onOpenRadarMap = sheet.collapse
                     )
+                } else if (incidentAhead != null) {
+                    com.example.ui.components.IncidentAheadCard(
+                        ahead = incidentAhead,
+                        modifier = Modifier.overlayBelow().padding(horizontal = 12.dp, vertical = 10.dp),
+                        onDismiss = { onDismissIncident(incidentAhead.incident.id) }
+                    )
                 }
             }
         },
@@ -286,6 +300,8 @@ fun HomeScreen(
                 activeTargetPlaceId = navigationState.currentTargetPlace?.id ?: target?.id,
                 onUpdatePlaceName = onUpdatePlaceName,
                 hazards = allHazards,
+                roadPath = road,
+                incidents = incidents,
                 liveTraffic = true,
                 contentPadding = padding,
                 donePlaceIds = doneIds,
@@ -300,7 +316,7 @@ fun HomeScreen(
                     )
                 },
                 speedBubble = if (liveState.isTrackingActive) {
-                    { SpeedBubble(liveState.currentSpeedKmh, tooFast = activeCameraAlert?.isSpeeding == true) }
+                    { com.example.ui.components.SpeedWithLimit(liveState.currentSpeedKmh, speedLimit, tooFast = activeCameraAlert?.isSpeeding == true) }
                 } else null,
                 endBar = if (onRoute) {
                     { barModifier ->

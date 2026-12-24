@@ -252,7 +252,7 @@ internal fun TrafficKeyForm(savedKey: String, onSaved: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (savedKey.isNotBlank()) TomTomSwitches()
         Text(
-            "Włącza mapy TomTom, korki na żywo i czas dojazdu z ruchem. Potrzebny jest Twój darmowy klucz API:",
+            "Włącza mapy TomTom, korki, trasę po drogach z ograniczeniami prędkości oraz ostrzeżenia o wypadkach i zamkniętych drogach. Potrzebny jest Twój darmowy klucz API:",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
@@ -320,6 +320,7 @@ private fun TomTomSwitches() {
         )
     }
     SwitchLine("Korki na mapie", config.showOnMap, "traffic_switch") { TrafficSettings.setShowOnMap(context, it) }
+    SwitchLine("Wypadki, roboty i zamknięte drogi", config.showIncidents, "incidents_switch") { TrafficSettings.setShowIncidents(context, it) }
 }
 
 @Composable

@@ -80,7 +80,9 @@ fun DriveModeScreen(
     onResume: () -> Unit,
     onCheckpoint: () -> Unit,
     activeAlert: com.example.data.safety.ActiveCameraAlert? = null,
-    onReportHazard: () -> Unit = {}
+    onReportHazard: () -> Unit = {},
+    speedLimit: Int? = null,
+    incidentAhead: com.example.data.traffic.IncidentAhead? = null
 ) {
     // Ekran nie gaśnie, dopóki tryb jazdy jest otwarty
     val view = LocalView.current
@@ -114,13 +116,16 @@ fun DriveModeScreen(
                     if (activeAlert != null) {
                         Spacer(Modifier.height(8.dp))
                         DriveModeRadarAlert(activeAlert = activeAlert)
+                    } else if (incidentAhead != null) {
+                        Spacer(Modifier.height(8.dp))
+                        com.example.ui.components.IncidentAheadCard(incidentAhead)
                     }
 
                     val mirrored = Modifier.graphicsLayer { scaleX = if (mirror) -1f else 1f }
                     if (landscape) {
                         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).fillMaxHeight().then(mirrored), contentAlignment = Alignment.Center) {
-                                Speedometer(liveState, fitHeight = true)
+                                Speedometer(liveState, speedLimit, fitHeight = true)
                             }
                             Column(Modifier.weight(1f).then(mirrored), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 DriveStats(liveState)
@@ -129,7 +134,7 @@ fun DriveModeScreen(
                         }
                     } else {
                         Box(Modifier.weight(1f).fillMaxWidth().then(mirrored), contentAlignment = Alignment.Center) {
-                            Speedometer(liveState, fitHeight = false)
+                            Speedometer(liveState, speedLimit, fitHeight = false)
                         }
                         Box(mirrored) { DriveStats(liveState) }
                         Spacer(Modifier.height(16.dp))
@@ -231,12 +236,13 @@ private fun TopBar(
 
 /** Łuk prędkościomierza 240° z podziałką, kolor zależny od prędkości. */
 @Composable
-private fun Speedometer(state: LiveTrackingState, fitHeight: Boolean) {
+private fun Speedometer(state: LiveTrackingState, limit: Int?, fitHeight: Boolean) {
     val speed = state.currentSpeedKmh.coerceAtLeast(0.0)
+    val tooFast = com.example.data.traffic.RoadPath.isTooFast(speed, limit)
     val maxScale = if (speed > 150) 220.0 else 160.0
     val appColors = MaterialTheme.appColors
     val arcColor = when {
-        speed > DrivingScoreCalculator.VERY_HIGH_SPEED_KMH -> appColors.danger
+        tooFast || speed > DrivingScoreCalculator.VERY_HIGH_SPEED_KMH -> appColors.danger
         speed > 120 -> appColors.warning
         else -> MaterialTheme.colorScheme.primary
     }
@@ -279,10 +285,11 @@ private fun Speedometer(state: LiveTrackingState, fitHeight: Boolean) {
                 String.format(pl, "%.0f", speed),
                 fontSize = 96.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (speed > DrivingScoreCalculator.VERY_HIGH_SPEED_KMH) appColors.danger else MaterialTheme.colorScheme.onSurface,
+                color = if (tooFast || speed > DrivingScoreCalculator.VERY_HIGH_SPEED_KMH) appColors.danger else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("drive_speed")
             )
             Text("km/h", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (limit != null) com.example.ui.components.SpeedLimitSign(limit, 60, Modifier.padding(top = 10.dp))
         }
     }
 }

@@ -130,6 +130,40 @@ class MapLayoutTest {
         save("home_open_dark")
     }
 
+    /** Droga ulicami do punktu 4 i dalej, z ograniczeniem 50 i wypadkiem przed nami. */
+    @Test fun roadAheadLimitAndIncident() {
+        val bend = listOf(52.052 to 16.70, 52.0535 to 16.703, 52.0515 to 16.706, 52.0495 to 16.7095, 52.0485 to 16.71,
+            52.0465 to 16.708, 52.0455 to 16.703, 52.044 to 16.698, 52.041 to 16.694, 52.0395 to 16.686, 52.037 to 16.695, 52.035 to 16.71)
+        val road = com.example.data.traffic.RoadPath(bend, 4, listOf(com.example.data.traffic.SpeedLimitSection(0, 4, 50)))
+        val crash = com.example.data.traffic.RoadIncident("1", com.example.data.traffic.RoadIncident.Kind.ACCIDENT,
+            listOf(52.0515 to 16.706, 52.0505 to 16.708), "Zderzenie", "Racot", "Kościan", 300)
+        val works = com.example.data.traffic.RoadIncident("2", com.example.data.traffic.RoadIncident.Kind.ROAD_WORKS, listOf(52.0455 to 16.703))
+        var hidden = ""
+        show {
+            HomeScreen(
+                liveState = live.copy(currentSpeedKmh = 61.0), recentPoints = track, onStartClick = {}, onStopClick = {}, onSimulateClick = {},
+                routeToday = route.copy(trafficEta = route.trafficEta!!.copy(path = road)), routePlaces = stops, incidents = listOf(crash, works),
+                incidentAhead = com.example.data.traffic.IncidentAhead(crash, 640.0), onDismissIncident = { hidden = it }
+            )
+        }
+        save("road_ahead")
+        rule.onNodeWithTag("speed_limit_sign").assertIsDisplayed()
+        rule.onNodeWithText("Wypadek za 650 m").assertIsDisplayed()
+        rule.onNodeWithTag("incident_dismiss").performClick()
+        org.junit.Assert.assertEquals("1", hidden)
+    }
+
+    @Test fun driveModeShowsLimit() {
+        val crash = com.example.data.traffic.RoadIncident("1", com.example.data.traffic.RoadIncident.Kind.ROAD_CLOSED, listOf(52.05 to 16.7), from = "Racot", to = "Kościan")
+        show {
+            com.example.ui.screens.DriveModeScreen(live.copy(currentSpeedKmh = 97.0), {}, {}, {}, {}, {}, speedLimit = 90,
+                incidentAhead = com.example.data.traffic.IncidentAhead(crash, 1400.0))
+        }
+        save("drive_limit")
+        rule.onNodeWithTag("speed_limit_sign").assertIsDisplayed()
+        rule.onNodeWithTag("incident_ahead_card").assertIsDisplayed()
+    }
+
     @Test fun idleDay() {
         show { Home(LiveTrackingState(), route = null) }
         save("home_idle")

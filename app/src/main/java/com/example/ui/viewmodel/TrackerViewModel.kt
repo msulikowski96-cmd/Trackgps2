@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -148,6 +149,20 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _activeCameraAlert = MutableStateFlow<com.example.data.safety.ActiveCameraAlert?>(null)
     val activeCameraAlert: StateFlow<com.example.data.safety.ActiveCameraAlert?> = _activeCameraAlert.asStateFlow()
 
+    private val incidentWatch = com.example.data.traffic.IncidentWatch(application, viewModelScope)
+    /** Wypadki, roboty i zamknięte drogi w okolicy. */
+    val incidents: StateFlow<List<com.example.data.traffic.RoadIncident>> = incidentWatch.incidents
+    private val hiddenIncidents = MutableStateFlow<Set<String>>(emptySet())
+    /** Najbliższe zdarzenie na naszej trasie, chyba że użytkownik ukrył ostrzeżenie. */
+    val incidentAhead: StateFlow<com.example.data.traffic.IncidentAhead?> =
+        combine(incidentWatch.ahead, hiddenIncidents) { ahead, hidden -> ahead?.takeIf { it.incident.id !in hidden } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun hideIncident(id: String) { hiddenIncidents.value += id }
+
+    /** [path]: droga przed nami, z trasy na dziś albo z prowadzenia po wklejonych adresach. */
+    fun updateIncidents(live: LiveTrackingState, path: com.example.data.traffic.RoadPath?) = incidentWatch.update(live, path)
+
     private val shownSessionId = combine(repository.activeSessionFlow, repository.latestSessionFlow) { active, latest ->
         (active ?: latest)?.id
     }.distinctUntilChanged()
@@ -184,6 +199,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     radarAudioAlerter.playWarningBeep(alert.alertLevel == com.example.data.safety.AlertLevel.CRITICAL)
                 }
             }
+        }
+
+        // Jeden sygnał na zdarzenie na trasie
+        viewModelScope.launch {
+            incidentAhead.map { it?.incident }.distinctUntilChanged { a, b -> a?.id == b?.id }
+                .collect { if (it != null) radarAudioAlerter.playWarningBeep(false) }
         }
 
         // Prowadzenie po wklejonych adresach: dystans, kierunek i automatyczne zaliczenie po dojeździe

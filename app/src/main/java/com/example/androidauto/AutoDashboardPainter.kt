@@ -60,11 +60,37 @@ class AutoDashboardPainter(private val context: Context) {
             drawIdle(canvas, RectF(contentLeft, panel.top, panel.right, panel.bottom), colors, scale)
         }
 
-        val alert = snap.activeCameraAlert ?: return panel
+        val limit = speedLimit(snap)
+        val alert = snap.activeCameraAlert
+        val incident = snap.incidentAhead
+        if (alert == null && incident == null) {
+            if (limit != null) drawLimit(canvas, panel, panel.top, area, limit, scale)
+            return panel
+        }
         val alertCard = RectF(panel.left, panel.top - 8f * scale - 60f * scale, panel.right, panel.top - 8f * scale)
         if (alertCard.top < area.top) return panel
-        drawAlert(canvas, alertCard, alert, colors, scale)
+        if (alert != null) drawAlert(canvas, alertCard, alert, colors, scale) else if (incident != null) drawIncident(canvas, alertCard, incident, colors, scale)
+        // Przy fotoradarze limit jest już na znaku w ostrzeżeniu
+        if (limit != null && alert?.hazard?.isSpeedCamera != true) drawLimit(canvas, panel, alertCard.top, area, limit, scale)
         return RectF(panel.left, alertCard.top, panel.right, panel.bottom)
+    }
+
+    private fun speedLimit(snap: AutoCarSnapshot): Int? =
+        if (!snap.live.isTrackingActive) null else snap.trafficEta?.path?.speedLimitAt(snap.live.currentLatitude, snap.live.currentLongitude)
+
+    /** Znak ograniczenia prędkości nad licznikiem. */
+    private fun drawLimit(canvas: Canvas, panel: RectF, bottom: Float, area: RectF, limit: Int, scale: Float) {
+        val r = 24f * scale
+        val x = panel.left + r + 4f * scale
+        val y = bottom - r - 8f * scale
+        if (y - r < area.top) return
+        fill.color = android.graphics.Color.WHITE
+        canvas.drawCircle(x, y, r + 2f * scale, fill)
+        line.color = HazardColors.speedCamera.toArgb()
+        line.strokeWidth = 6f * scale
+        canvas.drawCircle(x, y, r - 3f * scale, line)
+        numbers((if (limit > 99) 17f else 21f) * scale, Navy900.toArgb(), Paint.Align.CENTER)
+        canvas.drawText(limit.toString(), x, y - (text.ascent() + text.descent()) / 2f, text)
     }
 
     private fun drawPanel(canvas: Canvas, rect: RectF, colors: AppColors, scale: Float) {
@@ -80,7 +106,8 @@ class AutoDashboardPainter(private val context: Context) {
 
     private fun drawSpeed(canvas: Canvas, panel: RectF, snap: AutoCarSnapshot, colors: AppColors, scale: Float) {
         val alert = snap.activeCameraAlert
-        val tooFast = alert != null && alert.hazard.isSpeedCamera && alert.isSpeeding
+        val tooFast = (alert != null && alert.hazard.isSpeedCamera && alert.isSpeeding) ||
+            com.example.data.traffic.RoadPath.isTooFast(snap.live.currentSpeedKmh, speedLimit(snap))
         val cx = panel.left + SPEED_WIDTH * scale / 2f
         numbers(44f * scale, (if (tooFast) colors.heroDanger else colors.heroContent).toArgb(), Paint.Align.CENTER)
         canvas.drawText(snap.live.currentSpeedKmh.roundToInt().toString(), cx, panel.top + 43f * scale, text)
@@ -153,20 +180,20 @@ class AutoDashboardPainter(private val context: Context) {
     }
 
     private fun drawAlert(canvas: Canvas, rect: RectF, alert: ActiveCameraAlert, colors: AppColors, scale: Float) {
-        val r = 16f * scale
-        fill.color = when (alert.alertLevel) {
+        val hazard = alert.hazard
+        val hint = when {
+            hazard.isSpeedCamera && alert.isSpeeding -> "Zwolnij do ${alert.speedLimit} km/h"
+            hazard.isSpeedCamera -> "Limit ${alert.speedLimit} km/h"
+            else -> hazard.description
+        }
+        val background = when (alert.alertLevel) {
             AlertLevel.CRITICAL -> Red600
             AlertLevel.WARNING -> Orange600
             AlertLevel.INFO -> Navy850
-        }.toArgb()
-        canvas.drawRoundRect(rect, r, r, fill)
-
+        }
         // Znak: ograniczenie prędkości albo ikona zdarzenia
         val signR = 21f * scale
-        val signX = rect.left + 12f * scale + signR
-        fill.color = android.graphics.Color.WHITE
-        canvas.drawCircle(signX, rect.centerY(), signR, fill)
-        val hazard = alert.hazard
+        val signX = drawWarning(canvas, rect, background, hazard.displayLabel, hint, formatDistance(alert.distanceMeters), colors, scale)
         if (hazard.isSpeedCamera) {
             line.color = HazardColors.speedCamera.toArgb()
             line.strokeWidth = 5f * scale
@@ -177,26 +204,43 @@ class AutoDashboardPainter(private val context: Context) {
             fill.color = HazardColors.forType(hazard.type).toArgb()
             AutoDesign.drawIcon(canvas, hazardIcon(hazard.type), signX, rect.centerY(), 26f * scale, fill)
         }
+    }
+
+    private fun drawIncident(canvas: Canvas, rect: RectF, ahead: com.example.data.traffic.IncidentAhead, colors: AppColors, scale: Float) {
+        val kind = ahead.incident.kind
+        val distance = if (ahead.meters < 25) "teraz" else formatDistance(ahead.meters)
+        val signX = drawWarning(canvas, rect, if (kind.major) Red600 else Navy850, kind.label, ahead.incident.details, distance, colors, scale)
+        fill.color = HazardColors.forIncident(kind).toArgb()
+        AutoDesign.drawIcon(canvas, com.example.ui.components.incidentIcon(kind), signX, rect.centerY(), 26f * scale, fill)
+    }
+
+    /** Tło, białe kółko na znak, dwa wiersze i odległość; zwraca środek kółka. */
+    private fun drawWarning(
+        canvas: Canvas, rect: RectF, background: androidx.compose.ui.graphics.Color, title: String, hint: String, distance: String,
+        colors: AppColors, scale: Float
+    ): Float {
+        val r = 16f * scale
+        fill.color = background.toArgb()
+        canvas.drawRoundRect(rect, r, r, fill)
+        val signR = 21f * scale
+        val signX = rect.left + 12f * scale + signR
+        fill.color = android.graphics.Color.WHITE
+        canvas.drawCircle(signX, rect.centerY(), signR, fill)
 
         // Odległość po prawej
         val white = android.graphics.Color.WHITE
         numbers(26f * scale, white, Paint.Align.RIGHT)
-        val distance = formatDistance(alert.distanceMeters)
         canvas.drawText(distance, rect.right - 16f * scale, rect.centerY() - (text.ascent() + text.descent()) / 2f, text)
         val distanceWidth = text.measureText(distance)
 
         val x = signX + signR + 12f * scale
         val width = rect.right - 16f * scale - distanceWidth - 10f * scale - x
-        if (width < 40f * scale) return
+        if (width < 40f * scale) return signX
         label(15f * scale, white)
-        canvas.drawText(ellipsize(hazard.displayLabel, width), x, rect.centerY() - 3f * scale, text)
+        canvas.drawText(ellipsize(title, width), x, rect.centerY() - 3f * scale, text)
         label(12f * scale, colors.heroContent.copy(alpha = 0.88f).toArgb())
-        val hint = when {
-            hazard.isSpeedCamera && alert.isSpeeding -> "Zwolnij do ${alert.speedLimit} km/h"
-            hazard.isSpeedCamera -> "Limit ${alert.speedLimit} km/h"
-            else -> hazard.description
-        }
         canvas.drawText(ellipsize(hint, width), x, rect.centerY() + 16f * scale, text)
+        return signX
     }
 
     private fun numbers(size: Float, color: Int, align: Paint.Align = Paint.Align.LEFT) {
