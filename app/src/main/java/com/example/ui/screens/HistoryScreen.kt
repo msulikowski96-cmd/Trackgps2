@@ -964,7 +964,10 @@ fun PhotoToRouteDialog(
                                     isSaving = true
                                     coroutineScope.launch {
                                         val route = com.example.data.navigation.RouteOptimizer
-                                            .optimize(listed.filter { it.located }, null, null) { it.latitude to it.longitude }
+                                            .optimize(
+                                                listed.filter { it.located }, null, null,
+                                                com.example.data.traffic.TrafficSettings.config(context).value.key
+                                            ) { it.latitude to it.longitude }
                                         isSaving = false
                                         // Lista zmieniona w czasie liczenia zostaje taka, jak ją zostawiono
                                         if (photosList == listed) {

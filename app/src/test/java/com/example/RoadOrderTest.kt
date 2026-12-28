@@ -4,6 +4,7 @@ import com.example.data.navigation.OptimizedRoute
 import com.example.data.navigation.RoadTravelTimes
 import com.example.data.navigation.RouteOptimizer
 import com.example.data.routes.RouteClustering
+import com.example.data.traffic.TrafficTravelTimes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,7 +24,23 @@ class RoadOrderTest {
 
     private val asked = mutableListOf<String>()
 
-    @After fun offline() { RoadTravelTimes.fetch = { null } }
+    @After fun offline() {
+        RoadTravelTimes.fetch = { null }
+        TrafficTravelTimes.fetch = { throw IOException("offline") }
+    }
+
+    /** Odpowiada jak TomTom: [seconds] to czas odcinka z ruchem, [free] bez ruchu. */
+    private fun traffic(free: (Pair<Double, Double>, Pair<Double, Double>) -> Double, seconds: (Pair<Double, Double>, Pair<Double, Double>) -> Double): (String) -> TrafficTravelTimes.Reply = { url ->
+        asked += url
+        val points = url.substringAfter("/calculateRoute/").substringBefore("/json").split(":").map { p -> p.split(",").let { it[0].toDouble() to it[1].toDouble() } }
+        val legs = points.zipWithNext { a, b ->
+            """{"summary":{"travelTimeInSeconds":${seconds(a, b).toInt()},"trafficDelayInSeconds":0,"noTrafficTravelTimeInSeconds":${free(a, b).toInt()}}}"""
+        }
+        TrafficTravelTimes.Reply(200, """{"routes":[{"summary":{},"legs":[${legs.joinToString(",")}]}]}""")
+    }
+
+    private fun optimizeWithTraffic(points: List<Pair<Double, Double>>, start: Pair<Double, Double>?, end: Pair<Double, Double>? = null) =
+        runBlocking { RouteOptimizer.optimize(points, start, end, "klucz") { it } }
 
     /** Odpowiada jak OSRM: [seconds] daje czas między współrzędnymi (szerokość, długość); null = brak dojazdu. */
     private fun server(seconds: (Pair<Double, Double>, Pair<Double, Double>) -> Double?): (String) -> String? = { url ->
@@ -116,5 +133,59 @@ class RoadOrderTest {
         assertEquals(line(points[119], points[0]), times[119][0], 0.5)
         assertNull(RoadTravelTimes.between(List(201) { 50.0 to 19.0 + it * 0.001 }))
         assertEquals(2, asked.size)
+    }
+
+    /** Korki na losowych odcinkach: 40 tras kontra kolejność bez ruchu i najlepsza możliwa, liczone prawdziwym czasem z ruchem. */
+    @Test fun trafficChangesTheOrder() {
+        val random = Random(5)
+        var without = 0.0
+        var with = 0.0
+        var best = 0.0
+        var most = 0
+        repeat(40) { round ->
+            fun point() = (50.0 + random.nextInt(1000) / 10_000.0) to (19.0 + random.nextInt(1000) / 10_000.0)
+            val points = List(6) { point() }.distinct()
+            val start = 50.05 to 19.2
+            val end = (49.95 to 19.05).takeIf { round % 2 == 0 }
+            val jams = HashMap<Pair<Pair<Double, Double>, Pair<Double, Double>>, Double>()
+            // TomTom liczy ogólnie o 30% wolniej niż OSRM, a co czwarty odcinek stoi w korku
+            fun live(a: Pair<Double, Double>, b: Pair<Double, Double>) =
+                line(a, b) * 1.3 + jams.getOrPut(a to b) { if (random.nextInt(4) == 0) 900.0 else 0.0 }
+            fun cost(order: List<Pair<Double, Double>>) = (listOf(start) + order + listOfNotNull(end)).zipWithNext(::live).sum()
+
+            RoadTravelTimes.fetch = server(::line)
+            TrafficTravelTimes.fetch = traffic({ a, b -> line(a, b) * 1.3 }, ::live)
+            without += cost(optimize(points, start, end).ordered)
+            asked.clear()
+            val route = optimizeWithTraffic(points, start, end)
+            most = maxOf(most, asked.count { "tomtom" in it })
+            assertEquals(points.toSet(), route.ordered.toSet())
+            assertEquals(cost(route.ordered), route.drivingSeconds!!, 8.0)
+            with += cost(route.ordered)
+            best += permutations(points.indices.toList()).minOf { order -> cost(order.map { points[it] }) }
+        }
+        println("Korki: bez ruchu ${without / best}, z ruchem ${with / best}, najwięcej zapytań $most")
+        assertTrue("bez ruchu ${without / best}, z ruchem ${with / best}", with < without && with <= best * 1.1)
+        assertTrue("zapytań: $most", most <= 6)
+    }
+
+    @Test fun trafficTextAndLackOfAnswer() {
+        RoadTravelTimes.fetch = server { _, _ -> 600.0 }
+        TrafficTravelTimes.fetch = traffic({ _, _ -> 600.0 }) { _, _ -> 900.0 }
+        val points = listOf(50.0 to 19.0, 50.1 to 19.0)
+        val route = optimizeWithTraffic(points, 49.9 to 19.0)
+        assertEquals(600, route.trafficDelaySeconds)
+        assertEquals("Z uwzględnieniem ruchu w tej chwili: ok. 30 min jazdy, w tym 10 min przez ruch.", route.basis)
+        assertTrue(asked.last().endsWith("&routeRepresentation=summaryOnly"))
+
+        // Klucz odrzucony: zostaje kolejność bez korków, i tak też jest opisana
+        TrafficTravelTimes.fetch = { TrafficTravelTimes.Reply(403, "") }
+        assertTrue(optimizeWithTraffic(points, 49.9 to 19.0).basis.contains("bez korków"))
+        // Nie działa OSRM, ale TomTom odpowiada
+        RoadTravelTimes.fetch = { null }
+        TrafficTravelTimes.fetch = traffic(::line, ::line)
+        assertEquals(0, optimizeWithTraffic(points, 49.9 to 19.0).trafficDelaySeconds)
+        TrafficTravelTimes.fetch = { throw IOException("brak sieci") }
+        assertNull(optimizeWithTraffic(points, 49.9 to 19.0).drivingSeconds)
     }
 }

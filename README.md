@@ -35,7 +35,8 @@ Serwer: Supabase (schemat w `supabase/migrations/`).
   kolejności zaczyna wtedy od adresu początkowego (bez niego: od pozycji GPS) i kończy blisko końcowego (`RouteClustering.orderWithEndpoints`,
   najbliższy sąsiad plus poprawki 2-opt). Adresy zapisują się w telefonie (`RoutePlanStore`). Tak samo układane są trasy
   ze zdjęć, z wklejonej listy i ze skanu AI. Na mapie tras początek to znacznik **S**, a koniec **K**.
-- Kolejność liczy się według czasu przejazdu po drogach (`RouteOptimizer`, `RoadTravelTimes`: OSRM Table, bez korków, do 200 punktów).
+- Kolejność liczy się według czasu przejazdu po drogach (`RouteOptimizer`, `RoadTravelTimes`: OSRM Table, do 200 punktów). Z kluczem TomTom kolejność jest poprawiana według ruchu w tej chwili (do 150 punktów).
+- Adres, którego OpenStreetMap nie zna co do budynku, sprawdza jeszcze TomTom (`TomTomGeocoder`), gdy użytkownik wkleił klucz.
 - Mapa TomTom (`TomTomMap`) i korki na żywo (`data/traffic`): ikona świateł na mapie ekranu głównego → wklejenie darmowego klucza TomTom. Potem mapy TomTom z korkami (telefon i Android Auto), droga do punktów prawdziwymi ulicami z ominięciem korków, znak ograniczenia prędkości przy liczniku, wypadki, roboty i zamknięte drogi z ostrzeżeniem 2 km wcześniej oraz czas dojazdu z ruchem.
   Bez internetu albo gdy serwer nie odpowiada, liczona jest odległość w linii prostej, a komunikat o tym mówi.
 - Karta „Prowadzenie punkt po punkcie” na ekranie głównym pojawia się po wklejeniu adresów (Historia → Wklej adresy) i prowadzi

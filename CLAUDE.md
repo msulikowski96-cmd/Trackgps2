@@ -81,9 +81,11 @@
 - Zdarzenia na drodze: `RoadIncidents` (wspólna pamięć telefonu i Android Auto), limit tylko 2,5 tys. zapytań miesięcznie: co 5 min w ruchu, 20 min na postoju.
   Ostrzegamy wyłącznie o zdarzeniach na naszej trasie i w naszym kierunku (`onPath`), 2 km wcześniej. Fotoradarów TomTom nie podaje.
 - Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.
-- Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`).
+- Nominatim: maks. 1 zapytanie/s (limiter w `ReverseGeocoder`). TomTom (`TomTomGeocoder`) pytamy o adres tylko, gdy OSM nie trafił w budynek;
+  wynik musi mieć ten sam numer domu i miejscowość. W testach podmieniaj `TomTomGeocoder.fetch`.
 - Kolejność tras: zawsze przez `RouteOptimizer.optimize` – czasy przejazdu z OSRM Table (`RoadTravelTimes`, do 100 punktów na zapytanie, maks. 1/s),
-  a bez internetu linia prosta. W testach podmieniaj `RoadTravelTimes.fetch`, żeby nie łączyły się z siecią.
+  a bez internetu linia prosta. Z kluczem TomTom (`trafficKey`) kolejność poprawia ruch na żywo: pytamy tylko o czasy na ułożonej trasie
+  (`TrafficTravelTimes.legs`, do 6 zapytań z limitu 20 tys.). Nie używaj Matrix Routing – darmowy limit to 2,5 tys. i ok. 14 punktów naraz. W testach podmieniaj `RoadTravelTimes.fetch`, żeby nie łączyły się z siecią.
 
 ## Wygląd
 - Kolory i style z motywu (`ui/theme`, `MaterialTheme.appColors`) i elementy z `ui/components/DesignKit.kt` – bez nowych kolorów wpisanych na sztywno.

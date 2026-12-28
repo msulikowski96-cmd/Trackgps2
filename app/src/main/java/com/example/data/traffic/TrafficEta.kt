@@ -120,6 +120,33 @@ object TrafficTravelTimes {
         }
     }
 
+    /** Czasy kolejnych odcinków trasy z bieżącym ruchem. */
+    class LegTimes(val seconds: List<Int>, val delaySeconds: Int) {
+        val total: Int get() = seconds.sum()
+    }
+
+    /** Czasy przejazdu przez [points] w podanej kolejności (jedno zapytanie) albo null. Służy do układania trasy. */
+    suspend fun legs(key: String, points: List<Pair<Double, Double>>): LegTimes? = withContext(Dispatchers.IO) {
+        if (key.isBlank() || points.size !in 2..MAX_STOPS + 1) return@withContext null
+        try {
+            val reply = fetch(legsUrl(key, points))
+            if (reply.code != 200) {
+                Log.w(TAG, "TomTom odpowiedział ${reply.code}")
+                return@withContext null
+            }
+            val legs = JSONObject(reply.body).getJSONArray("routes").getJSONObject(0).getJSONArray("legs")
+            if (legs.length() != points.size - 1) return@withContext null
+            val summaries = List(legs.length()) { legs.getJSONObject(it).getJSONObject("summary") }
+            LegTimes(summaries.map { it.getInt("travelTimeInSeconds") }, summaries.sumOf(::delay))
+        } catch (e: IOException) {
+            Log.d(TAG, "Brak czasów odcinków: ${e.javaClass.simpleName}")
+            null
+        } catch (e: JSONException) {
+            Log.w(TAG, "Nieczytelna odpowiedź TomTom")
+            null
+        }
+    }
+
     internal fun reset(key: String = "") {
         lastKey = key
         entries.clear()
@@ -151,11 +178,15 @@ object TrafficTravelTimes {
         null
     }
 
-    private fun routeUrl(key: String, points: List<Pair<Double, Double>>, heading: Int? = null): String {
+    private fun routeUrl(key: String, points: List<Pair<Double, Double>>, heading: Int? = null): String =
+        baseUrl(key, points) + "&sectionType=speedLimit" + if (heading != null) "&vehicleHeading=$heading" else ""
+
+    /** Same czasy, bez przebiegu drogi. */
+    private fun legsUrl(key: String, points: List<Pair<Double, Double>>) = baseUrl(key, points) + "&routeRepresentation=summaryOnly"
+
+    private fun baseUrl(key: String, points: List<Pair<Double, Double>>): String {
         val path = points.joinToString(":") { String.format(Locale.US, "%.5f,%.5f", it.first, it.second) }
-        return "https://api.tomtom.com/routing/1/calculateRoute/$path/json" +
-            "?key=$key&traffic=true&travelMode=car&computeTravelTimeFor=all&sectionType=speedLimit" +
-            if (heading != null) "&vehicleHeading=$heading" else ""
+        return "https://api.tomtom.com/routing/1/calculateRoute/$path/json?key=$key&traffic=true&travelMode=car&computeTravelTimeFor=all"
     }
 
     private fun parse(body: String, whole: Boolean, now: Long): TrafficEta {
