@@ -228,7 +228,8 @@ class RouteRepository(context: Context) {
     ): OptimizedRoute<RouteStopEntity> = withContext(Dispatchers.IO) {
         fun point(lat: Double?, lon: Double?) = if (lat != null && lon != null) lat to lon else null
         val route = RouteOptimizer.optimize(
-            dao.getStops(groupId).filter { it.hasPosition }, point(startLat, startLon), point(endLat, endLon)
+            dao.getStops(groupId).filter { it.hasPosition }, point(startLat, startLon), point(endLat, endLon),
+            trafficKey = com.example.data.traffic.TrafficSettings.config(appContext).value.key
         ) { it.latitude!! to it.longitude!! }
         // Lista czytana od nowa: w czasie pobierania dróg ktoś mógł poprawić, dodać albo usunąć punkt
         val rank = route.ordered.withIndex().associate { (i, s) -> s.id to i }

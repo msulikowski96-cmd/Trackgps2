@@ -603,8 +603,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Klucz TomTom użytkownika albo pusty tekst: wtedy kolejność nie uwzględnia korków. */
+    private fun trafficKey() = com.example.data.traffic.TrafficSettings.config(getApplication()).value.key
+
     private suspend fun fastestRoute(stops: List<PlaceEntity>, from: Pair<Double, Double>?, end: RouteEndpoint?) =
-        RouteOptimizer.optimize(stops, from, end?.let { it.latitude to it.longitude }) { it.latitude to it.longitude }
+        RouteOptimizer.optimize(stops, from, end?.let { it.latitude to it.longitude }, trafficKey()) { it.latitude to it.longitude }
 
     /** Zapisuje wklejone adresy jako nową trasę w zakładce Trasy (do użycia także w inne dni). */
     fun saveToRoutes(name: String, points: List<com.example.data.repository.PhotoLocationData>, order: PasteOrder) {
@@ -630,7 +633,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (!order.optimize) return points
         val from = startPosition(order.start)
         val end = order.end?.let { it.latitude to it.longitude }
-        val route = RouteOptimizer.optimize(points, from, end) { it.latitude to it.longitude }
+        val route = RouteOptimizer.optimize(points, from, end, trafficKey()) { it.latitude to it.longitude }
         if (points.size > 1) toast(route.basis)
         return route.ordered
     }

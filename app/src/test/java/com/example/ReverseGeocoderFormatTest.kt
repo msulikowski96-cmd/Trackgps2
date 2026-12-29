@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.location.formatMapTilerFeature
 import com.example.data.location.formatReverseResult
-import com.example.data.location.parseMapTilerCenter
+import com.example.data.location.parseMapTilerSearch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -78,7 +78,7 @@ class ReverseGeocoderFormatTest {
   @Test
   fun `MapTiler search center is lon-lat`() {
     val body = """{"type":"FeatureCollection","features":[{"center":[21.0122,52.2297]}]}"""
-    assertEquals(Pair(52.2297, 21.0122), parseMapTilerCenter(body))
-    assertEquals(null, parseMapTilerCenter("""{"features":[]}"""))
+    assertEquals(Pair(52.2297, 21.0122), parseMapTilerSearch(body)?.position)
+    assertEquals(null, parseMapTilerSearch("""{"features":[]}"""))
   }
 }

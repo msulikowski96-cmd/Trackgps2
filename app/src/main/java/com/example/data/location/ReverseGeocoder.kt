@@ -3,6 +3,7 @@ package com.example.data.location
 import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.traffic.TrafficSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -24,8 +25,10 @@ import java.util.concurrent.TimeUnit
  * - najwyżej 1 zapytanie na sekundę (wspólny limiter dla całej aplikacji),
  * - identyfikujący nagłówek User-Agent,
  * - pamięć podręczna wyników, żeby nie pytać o to samo miejsce kilka razy.
+ *
+ * Gdy użytkownik wkleił klucz TomTom, adresy bez trafienia w budynek sprawdza jeszcze [TomTomGeocoder].
  */
-class ReverseGeocoder(@Suppress("unused") private val context: Context) {
+class ReverseGeocoder(private val context: Context) {
 
     companion object {
         private const val TAG = "ReverseGeocoder"
@@ -76,38 +79,34 @@ class ReverseGeocoder(@Suppress("unused") private val context: Context) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return@withContext null
 
+        val key = TrafficSettings.config(context).value.key
         val cacheKey = cleanQuery.lowercase(Locale.ROOT)
         searchCache[cacheKey]?.let { return@withContext it }
 
-        if (MapProvider.usesMapTiler) {
-            val body = fetch(MapProvider.searchUrl(cleanQuery), MAPTILER_INTERVAL_MS) ?: return@withContext null
-            val center = parseMapTilerCenter(body) ?: return@withContext null
-            searchCache[cacheKey] = center
-            return@withContext center
+        val known = searchOsm(cleanQuery)
+        val wanted = TomTomGeocoder.houseNumber(cleanQuery)
+        // Budynek znaleziony, albo w adresie nie było numeru domu
+        if (known != null && (wanted == null || TomTomGeocoder.sameNumber(wanted, known.houseNumber))) {
+            searchCache[cacheKey] = known.position
+            return@withContext known.position
         }
+        val second = TomTomGeocoder.find(key, cleanQuery, known?.position)
+        val position = second.position ?: known?.position
+        // Samej ulicy bez odpowiedzi TomTom nie pamiętamy: następnym razem może uda się trafić w budynek
+        if (position != null && (second.answered || key.isBlank())) searchCache[cacheKey] = position
+        position
+    }
 
+    private suspend fun searchOsm(query: String): FoundAddress? {
+        if (MapProvider.usesMapTiler) return fetch(MapProvider.searchUrl(query), MAPTILER_INTERVAL_MS)?.let(::parseMapTilerSearch)
         val url = "$NOMINATIM_BASE/search".toHttpUrl().newBuilder()
             .addQueryParameter("format", "jsonv2")
-            .addQueryParameter("q", cleanQuery)
+            .addQueryParameter("q", query)
             .addQueryParameter("limit", "1")
+            .addQueryParameter("addressdetails", "1")
             .addQueryParameter("accept-language", "pl")
             .build()
-
-        val body = fetch(url.toString()) ?: return@withContext null
-        try {
-            val array = JSONArray(body)
-            if (array.length() == 0) return@withContext null
-            val obj = array.getJSONObject(0)
-            val lat = obj.optString("lat").toDoubleOrNull()
-            val lon = obj.optString("lon").toDoubleOrNull()
-            if (lat == null || lon == null) return@withContext null
-            val result = Pair(lat, lon)
-            searchCache[cacheKey] = result
-            result
-        } catch (e: Exception) {
-            Log.w(TAG, "Nominatim search parse failed: ${e.message}")
-            null
-        }
+        return fetch(url.toString())?.let(::parseNominatimSearch)
     }
 
     private suspend fun reverseMapTiler(latitude: Double, longitude: Double): String? {
@@ -222,11 +221,23 @@ internal fun formatMapTilerFeature(feature: JSONObject): String? {
     return placeName.takeIf { it.isNotBlank() }?.split(",")?.take(3)?.joinToString(", ") { it.trim() }
 }
 
-/** Współrzędne (lat, lon) pierwszego wyniku wyszukiwania MapTiler. */
-internal fun parseMapTilerCenter(body: String): Pair<Double, Double>? = try {
+/** Pierwszy wynik wyszukiwania MapTiler. */
+internal fun parseMapTilerSearch(body: String): FoundAddress? = try {
     val f = JSONObject(body).optJSONArray("features")?.optJSONObject(0)
     val c = f?.optJSONArray("center")
-    if (c == null || c.length() < 2) null else Pair(c.getDouble(1), c.getDouble(0))
+    if (c == null || c.length() < 2) null
+    else FoundAddress(c.getDouble(1) to c.getDouble(0), f.optString("address").takeIf { it.isNotBlank() })
+} catch (_: Exception) {
+    null
+}
+
+/** Pierwszy wynik wyszukiwania Nominatim. */
+internal fun parseNominatimSearch(body: String): FoundAddress? = try {
+    val f = JSONArray(body).optJSONObject(0)
+    val lat = f?.optString("lat")?.toDoubleOrNull()
+    val lon = f?.optString("lon")?.toDoubleOrNull()
+    if (lat == null || lon == null) null
+    else FoundAddress(lat to lon, f.optJSONObject("address")?.optString("house_number")?.takeIf { it.isNotBlank() })
 } catch (_: Exception) {
     null
 }

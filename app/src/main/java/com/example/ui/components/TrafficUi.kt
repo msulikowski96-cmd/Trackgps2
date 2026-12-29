@@ -252,7 +252,7 @@ internal fun TrafficKeyForm(savedKey: String, onSaved: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (savedKey.isNotBlank()) TomTomSwitches()
         Text(
-            "Włącza mapy TomTom, korki, trasę po drogach z ograniczeniami prędkości oraz ostrzeżenia o wypadkach i zamkniętych drogach. Potrzebny jest Twój darmowy klucz API:",
+            "Włącza mapy TomTom, korki, trasę po drogach z ograniczeniami prędkości oraz ostrzeżenia o wypadkach i zamkniętych drogach. Pomaga też znaleźć adresy, których nie zna OpenStreetMap, i układa kolejność punktów z uwzględnieniem korków. Potrzebny jest Twój darmowy klucz API:",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
@@ -299,7 +299,7 @@ internal fun TrafficKeyForm(savedKey: String, onSaved: () -> Unit) {
             modifier = Modifier.testTag("traffic_save")
         ) { Text(if (checking) "Sprawdzam klucz…" else "Sprawdź i zapisz") }
         Text(
-            "Do TomTom trafia oglądany obszar mapy, Twoja pozycja i współrzędne punktów trasy, bez nazw i adresów. Klucz zostaje w telefonie.",
+            "Do TomTom trafia oglądany obszar mapy, Twoja pozycja i współrzędne punktów trasy. Treść adresu wysyłamy tylko wtedy, gdy OpenStreetMap nie znajdzie budynku. Klucz zostaje w telefonie.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
