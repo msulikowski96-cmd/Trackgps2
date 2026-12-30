@@ -92,8 +92,8 @@ class ReverseGeocoder(private val context: Context) {
         }
         val second = TomTomGeocoder.find(key, cleanQuery, known?.position)
         val position = second.position ?: known?.position
-        // Samej ulicy bez odpowiedzi TomTom nie pamiętamy: następnym razem może uda się trafić w budynek
-        if (position != null && (second.answered || key.isBlank())) searchCache[cacheKey] = position
+        // Samej ulicy bez odpowiedzi TomTom nie pamiętamy: następnym razem (np. po wklejeniu klucza) może uda się trafić w budynek
+        if (position != null && second.answered) searchCache[cacheKey] = position
         position
     }
 

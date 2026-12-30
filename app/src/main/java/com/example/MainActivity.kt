@@ -100,6 +100,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // Zamknięta aplikacja (nie sam obrót ekranu) nie prowadzi dalej i nie używa GPS
+        if (isFinishing) com.example.data.navigation.InAppNavigation.close()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -418,6 +424,22 @@ fun MainAppContent(
         )
     }
 
+    // Nawigacja do jednego celu, otwierana przyciskiem „Nawiguj” z dowolnego miejsca
+    val guiding by com.example.data.navigation.InAppNavigation.session.collectAsStateWithLifecycle()
+    guiding?.let { session ->
+        com.example.ui.screens.NavigationScreen(
+            session = session,
+            onClose = { com.example.data.navigation.InAppNavigation.close() },
+            onOpenOtherApp = { target ->
+                com.example.data.navigation.InAppNavigation.close()
+                com.example.ui.components.openNavigationInExternalApp(context, target.lat, target.lon, target.label, target.walking)
+            },
+            cameraAlert = activeCameraAlert,
+            incidentAhead = incidentAhead
+        )
+        return
+    }
+
     // Tryb jazdy zajmuje cały ekran
     if (showDriveMode) {
         com.example.ui.screens.DriveModeScreen(
@@ -622,7 +644,7 @@ fun MainAppContent(
                             onStopRouteGuidance = { viewModel.stopRouteGuidance() },
                             onReoptimizeRoute = { viewModel.reoptimizeRemainingStops() },
                             onOpenExternalMap = { lat, lon, label ->
-                                com.example.ui.components.openNavigationInExternalApp(context, lat, lon, label)
+                                com.example.ui.components.openNavigation(context, lat, lon, label)
                             },
                             routeToday = routeToday?.withPasted(pastedProgress),
                             routeChoices = routeChoices,

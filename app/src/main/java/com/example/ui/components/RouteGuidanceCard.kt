@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PlaceEntity
+import com.example.data.navigation.InAppNavigation
+import com.example.data.navigation.NavTarget
 import java.util.Locale
 
 /** Aplikacje nawigacyjne oparte na OpenStreetMap, w kolejności preferencji. */
@@ -84,11 +86,19 @@ private val OSM_NAVIGATION_PACKAGES = listOf(
 )
 
 /**
+ * Przycisk „Nawiguj”: z kluczem TomTom prowadzi w naszej aplikacji ([InAppNavigation]), bez klucza otwiera
+ * inną aplikację z mapami.
+ */
+fun openNavigation(context: Context, lat: Double, lon: Double, label: String, walking: Boolean = false) {
+    if (!InAppNavigation.open(context, NavTarget(lat, lon, label, walking))) openNavigationInExternalApp(context, lat, lon, label, walking)
+}
+
+/**
  * Otwiera punkt docelowy w aplikacji nawigacyjnej opartej na OpenStreetMap
  * (OsmAnd, Organic Maps, CoMaps). Gdy żadna nie jest zainstalowana,
  * otwiera wyznaczanie trasy na openstreetmap.org w przeglądarce.
  */
-fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String) {
+fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String, walking: Boolean = false) {
     val coords = String.format(Locale.US, "%.6f,%.6f", lat, lon)
     val geoUri = Uri.parse("geo:$coords?q=$coords(${Uri.encode(label)})")
     val newTaskFlag = if (context is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK
@@ -108,13 +118,13 @@ fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, labe
 
     try {
         val webUri = Uri.parse(
-            "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B" +
+            "https://www.openstreetmap.org/directions?engine=fossgis_osrm_${if (walking) "foot" else "car"}&route=%3B" +
                 Uri.encode(coords) + "#map=16/${coords.replace(',', '/')}"
         )
         context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(newTaskFlag))
         Toast.makeText(
             context,
-            "Zainstaluj OsmAnd lub Organic Maps, aby nawigować głosowo.",
+            "Aby nawigować głosowo w aplikacji, wklej klucz TomTom (ikona świateł na mapie).",
             Toast.LENGTH_LONG
         ).show()
     } catch (_: Exception) {
@@ -352,7 +362,7 @@ fun RouteGuidanceCard(
                 // Otwórz w aplikacji nawigacyjnej OSM (OsmAnd / Organic Maps)
                 Button(
                     onClick = {
-                        openNavigationInExternalApp(
+                        openNavigation(
                             context = context,
                             lat = targetPlace.latitude,
                             lon = targetPlace.longitude,

@@ -102,7 +102,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import com.example.ui.components.RouteStopsMap
 import com.example.ui.components.RouteTodayCard
 import com.example.ui.components.SectionTitle
-import com.example.ui.components.openNavigationInExternalApp
+import com.example.ui.components.openNavigation
 import com.example.ui.components.stopsLabel
 import com.example.ui.theme.MapColors
 import com.example.ui.theme.MemberColors
@@ -874,7 +874,7 @@ private fun RouteGroupDetail(
             onSetHere = { viewModel.setStopToCurrentLocation(editStop.id); editStopId = null },
             onMove = { gid -> viewModel.moveStop(editStop.id, gid); editStopId = null },
             onNavigate = {
-                openNavigationInExternalApp(context, editStop.latitude!!, editStop.longitude!!, editStop.name)
+                openNavigation(context, editStop.latitude!!, editStop.longitude!!, editStop.name)
             },
             onDelete = { viewModel.deleteStop(editStop.id); editStopId = null }
         )
