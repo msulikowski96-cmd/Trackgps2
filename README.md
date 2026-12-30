@@ -13,7 +13,7 @@ Aplikacja nie korzysta z Google Maps ani z żadnego klucza Google Maps API.
 | Adres z pozycji i wyszukiwanie adresu | MapTiler Geocoding albo Nominatim (OSM, maks. 1 zapytanie/s) |
 | Mapa TomTom, korki i czas dojazdu z ruchem (opcjonalnie) | TomTom, klucz wklejany przez użytkownika w aplikacji |
 | Dopasowanie trasy do dróg, czasy przejazdu do układania kolejności | OSRM (dane OSM) |
-| Nawigacja głosowa | OsmAnd, Organic Maps lub CoMaps; bez nich openstreetmap.org |
+| Nawigacja głosowa | w aplikacji, z kluczem TomTom (skręty, korki, polski głos); bez klucza OsmAnd, Organic Maps, CoMaps albo openstreetmap.org |
 
 Dane mapy © [współtwórcy OpenStreetMap](https://www.openstreetmap.org/copyright), licencja ODbL.
 

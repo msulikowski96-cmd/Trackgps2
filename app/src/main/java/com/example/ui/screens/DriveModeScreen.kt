@@ -147,7 +147,7 @@ fun DriveModeScreen(
 }
 
 @Composable
-private fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCameraAlert) {
+internal fun DriveModeRadarAlert(activeAlert: com.example.data.safety.ActiveCameraAlert) {
     val isSpeeding = activeAlert.isSpeeding
     val bg = if (isSpeeding) HazardColors.alertSpeeding else HazardColors.alertNormal
     val border = if (isSpeeding) HazardColors.alertSpeedingBorder else HazardColors.alertNormalBorder

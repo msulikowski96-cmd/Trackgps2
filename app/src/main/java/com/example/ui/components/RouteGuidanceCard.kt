@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PlaceEntity
+import com.example.data.navigation.InAppNavigation
+import com.example.data.navigation.NavTarget
 import java.util.Locale
 
 /** Aplikacje nawigacyjne oparte na OpenStreetMap, w kolejności preferencji. */
@@ -82,6 +84,14 @@ private val OSM_NAVIGATION_PACKAGES = listOf(
     "app.comaps",           // CoMaps
     "com.mapswithme.maps.pro" // MAPS.ME
 )
+
+/**
+ * Przycisk „Nawiguj”: z kluczem TomTom prowadzi w naszej aplikacji ([InAppNavigation]), bez klucza otwiera
+ * inną aplikację z mapami.
+ */
+fun openNavigation(context: Context, lat: Double, lon: Double, label: String, walking: Boolean = false) {
+    if (!InAppNavigation.open(context, NavTarget(lat, lon, label, walking))) openNavigationInExternalApp(context, lat, lon, label)
+}
 
 /**
  * Otwiera punkt docelowy w aplikacji nawigacyjnej opartej na OpenStreetMap
@@ -114,7 +124,7 @@ fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, labe
         context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(newTaskFlag))
         Toast.makeText(
             context,
-            "Zainstaluj OsmAnd lub Organic Maps, aby nawigować głosowo.",
+            "Aby nawigować głosowo w aplikacji, wklej klucz TomTom (ikona świateł na mapie).",
             Toast.LENGTH_LONG
         ).show()
     } catch (_: Exception) {
@@ -352,7 +362,7 @@ fun RouteGuidanceCard(
                 // Otwórz w aplikacji nawigacyjnej OSM (OsmAnd / Organic Maps)
                 Button(
                     onClick = {
-                        openNavigationInExternalApp(
+                        openNavigation(
                             context = context,
                             lat = targetPlace.latitude,
                             lon = targetPlace.longitude,

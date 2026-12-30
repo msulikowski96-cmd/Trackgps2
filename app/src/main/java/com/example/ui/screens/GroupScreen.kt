@@ -233,7 +233,7 @@ fun GroupScreenContent(
                         onShow = { focusId = m.deviceId },
                         onNavigate = {
                             if (m.latitude != null && m.longitude != null) {
-                                com.example.ui.components.openNavigationInExternalApp(context, m.latitude, m.longitude, m.name)
+                                com.example.ui.components.openNavigation(context, m.latitude, m.longitude, m.name)
                             }
                         }
                     )

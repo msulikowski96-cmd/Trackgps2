@@ -40,6 +40,19 @@ class RoadPath(
     fun match(lat: Double, lon: Double): RoadMatch? =
         nearest(lat, lon, 0, nextStopIndex)?.takeIf { it.offMeters <= ON_ROAD_METERS } ?: nearest(lat, lon, 0, points.lastIndex)
 
+    /** Szuka tylko w pobliżu [aroundMeters], bo trasa może biec tą samą ulicą dwa razy. */
+    fun matchNear(lat: Double, lon: Double, aroundMeters: Double, back: Double = 60.0, ahead: Double = 600.0): RoadMatch? {
+        val first = (segmentAt(aroundMeters - back)).coerceAtLeast(0)
+        val last = (segmentAt(aroundMeters + ahead) + 1).coerceAtMost(points.lastIndex)
+        return nearest(lat, lon, first, last)
+    }
+
+    /** Odcinek, na którym leży miejsce oddalone o [meters] od początku trasy. */
+    private fun segmentAt(meters: Double): Int {
+        val found = along.binarySearch(meters)
+        return (if (found >= 0) found else -found - 2).coerceIn(0, points.size - 2)
+    }
+
     /** Ograniczenie prędkości w tym miejscu albo null, gdy auto nie jedzie trasą lub TomTom go nie zna. */
     fun limitAt(match: RoadMatch?): Int? {
         if (match == null || match.offMeters > ON_ROAD_METERS) return null

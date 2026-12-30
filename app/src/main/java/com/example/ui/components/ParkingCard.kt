@@ -114,7 +114,7 @@ fun ParkingCard(
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    onClick = { openNavigationInExternalApp(context, car.latitude, car.longitude, "Twoje auto") },
+                    onClick = { openNavigation(context, car.latitude, car.longitude, "Twoje auto", walking = true) },
                     modifier = Modifier.weight(1f).testTag("parking_navigate")
                 ) {
                     Icon(Icons.Default.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))

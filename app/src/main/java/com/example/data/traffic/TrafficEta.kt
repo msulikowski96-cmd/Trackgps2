@@ -204,7 +204,7 @@ object TrafficTravelTimes {
     }
 
     /** Punkty wszystkich odcinków w jednej liście; numery w `sections` liczą się od początku całej trasy. */
-    private fun path(route: JSONObject): RoadPath? {
+    internal fun path(route: JSONObject): RoadPath? {
         val legs = route.getJSONArray("legs")
         val points = ArrayList<Pair<Double, Double>>()
         var nextStop = 0
@@ -229,7 +229,7 @@ object TrafficTravelTimes {
      * O ile ruch wydłuża przejazd względem pustej drogi. Samo `trafficDelayInSeconds` liczy tylko zgłoszone
      * zatory i bywa zerem mimo wolniejszej jazdy.
      */
-    private fun delay(summary: JSONObject): Int {
+    internal fun delay(summary: JSONObject): Int {
         val free = summary.optInt("noTrafficTravelTimeInSeconds")
         return if (free > 0) (summary.getInt("travelTimeInSeconds") - free).coerceAtLeast(0) else summary.optInt("trafficDelayInSeconds")
     }

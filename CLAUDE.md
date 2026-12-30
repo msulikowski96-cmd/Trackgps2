@@ -78,6 +78,10 @@
   Opóźnienie licz z `noTrafficTravelTimeInSeconds`, bo `trafficDelayInSeconds` bywa zerem mimo korków. W testach podmieniaj `TrafficTravelTimes.fetch`.
 - Droga po ulicach i ograniczenia prędkości (`RoadPath`) przychodzą w tym samym zapytaniu co czas dojazdu (`TrafficEta.path`) – nie dodawaj osobnego.
   Znak limitu jest tylko, gdy auto jedzie tą drogą (`limitAt`). Bez klucza zostają proste przerywane kreski.
+- Przycisk „Nawiguj” (`openNavigation`, decyzja użytkownika): z kluczem TomTom prowadzi w aplikacji (`InAppNavigation`, `TurnByTurnGuide`, `NavigationScreen`),
+  bez klucza otwiera inną aplikację (`openNavigationInExternalApp`). Trasa, wskazówki `pl-PL`, korki i limity to jedno zapytanie `calculateRoute`;
+  nowe tylko po zjechaniu z trasy (auto musi się ruszyć) i co 5 min w ruchu. Głos: systemowy TTS (`NavigationVoice`). Do auta na parkingu trasa piesza.
+  Nawigacja nie zapisuje nic w Historii. W testach podmieniaj `TrafficTravelTimes.fetch` i `InAppNavigation.fixes`.
 - Zdarzenia na drodze: `RoadIncidents` (wspólna pamięć telefonu i Android Auto), limit tylko 2,5 tys. zapytań miesięcznie: co 5 min w ruchu, 20 min na postoju.
   Ostrzegamy wyłącznie o zdarzeniach na naszej trasie i w naszym kierunku (`onPath`), 2 km wcześniej. Fotoradarów TomTom nie podaje.
 - Mapy są zawsze jasne, także w trybie ciemnym aplikacji (odwrócone kafelki były nieczytelne). Style: Szczegółowa, Spokojna, Teren. CARTO wymaga klucza API – nie używać.
