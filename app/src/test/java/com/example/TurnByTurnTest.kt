@@ -27,10 +27,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -254,7 +255,9 @@ class TurnByTurnTest {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         openNavigation(app, 52.0, 16.6, "Sklep")
         assertNull(InAppNavigation.session.value)
-        assertNotNull(shadowOf(app).nextStartedActivity)
+        assertTrue(shadowOf(app).nextStartedActivity.dataString!!.contains("osrm_car"))
+        openNavigation(app, 52.0, 16.6, "Twoje auto", walking = true)
+        assertTrue(shadowOf(app).nextStartedActivity.dataString!!.contains("osrm_foot"))
         TrafficSettings.setKey(app, key)
         openNavigation(app, 52.0, 16.6, "Sklep")
         assertEquals("Sklep", InAppNavigation.session.value!!.guide.state.value.target.label)
@@ -262,6 +265,23 @@ class TurnByTurnTest {
         shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         openNavigation(app, 52.0, 16.6, "Sklep")
         assertEquals(NavState.Phase.FAILED, InAppNavigation.session.value!!.guide.state.value.phase)
+    }
+
+    @Test fun retryStartsGpsAfterPermissionOrFailure() {
+        answering()
+        TrafficSettings.setKey(app, key)
+        InAppNavigation.fixes = { flow { throw SecurityException("brak zgody") } }
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        openNavigation(app, 52.0, 16.6, "Sklep")
+        val state = InAppNavigation.session.value!!.guide.state
+        assertEquals(NavState.Phase.FAILED, state.value.phase)
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        InAppNavigation.retry(app)
+        assertTrue(state.value.problem!!.startsWith("Telefon nie podaje"))
+        InAppNavigation.fixes = { flowOf(NavFix(52.0, 16.7)) }
+        InAppNavigation.retry(app)
+        assertEquals(52.0, state.value.fix!!.lat, 0.0)
+        assertFalse(state.value.phase == NavState.Phase.FAILED)
     }
 
     private fun show(state: NavState, name: String, onRetry: () -> Unit = {}) {

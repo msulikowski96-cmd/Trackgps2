@@ -90,7 +90,7 @@ private val OSM_NAVIGATION_PACKAGES = listOf(
  * inną aplikację z mapami.
  */
 fun openNavigation(context: Context, lat: Double, lon: Double, label: String, walking: Boolean = false) {
-    if (!InAppNavigation.open(context, NavTarget(lat, lon, label, walking))) openNavigationInExternalApp(context, lat, lon, label)
+    if (!InAppNavigation.open(context, NavTarget(lat, lon, label, walking))) openNavigationInExternalApp(context, lat, lon, label, walking)
 }
 
 /**
@@ -98,7 +98,7 @@ fun openNavigation(context: Context, lat: Double, lon: Double, label: String, wa
  * (OsmAnd, Organic Maps, CoMaps). Gdy żadna nie jest zainstalowana,
  * otwiera wyznaczanie trasy na openstreetmap.org w przeglądarce.
  */
-fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String) {
+fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, label: String, walking: Boolean = false) {
     val coords = String.format(Locale.US, "%.6f,%.6f", lat, lon)
     val geoUri = Uri.parse("geo:$coords?q=$coords(${Uri.encode(label)})")
     val newTaskFlag = if (context is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK
@@ -118,7 +118,7 @@ fun openNavigationInExternalApp(context: Context, lat: Double, lon: Double, labe
 
     try {
         val webUri = Uri.parse(
-            "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B" +
+            "https://www.openstreetmap.org/directions?engine=fossgis_osrm_${if (walking) "foot" else "car"}&route=%3B" +
                 Uri.encode(coords) + "#map=16/${coords.replace(',', '/')}"
         )
         context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(newTaskFlag))

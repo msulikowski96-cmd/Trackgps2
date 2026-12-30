@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,11 +90,12 @@ fun NavigationScreen(
     incidentAhead: IncidentAhead? = null
 ) {
     val state by session.guide.state.collectAsState()
+    val context = LocalContext.current
     val muted by session.voice.muted.collectAsState()
     val voice by session.voice.status.collectAsState()
     NavigationContent(
         state = state, muted = muted, noVoice = voice == NavigationVoice.Status.NO_POLISH,
-        onMute = { session.voice.setMuted(!muted) }, onRetry = session.guide::retry,
+        onMute = { session.voice.setMuted(!muted) }, onRetry = { InAppNavigation.retry(context) },
         onClose = onClose, onOpenOtherApp = { onOpenOtherApp(state.target) },
         cameraAlert = cameraAlert, incidentAhead = incidentAhead
     )

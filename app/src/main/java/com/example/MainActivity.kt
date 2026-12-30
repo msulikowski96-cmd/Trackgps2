@@ -432,7 +432,7 @@ fun MainAppContent(
             onClose = { com.example.data.navigation.InAppNavigation.close() },
             onOpenOtherApp = { target ->
                 com.example.data.navigation.InAppNavigation.close()
-                com.example.ui.components.openNavigationInExternalApp(context, target.lat, target.lon, target.label)
+                com.example.ui.components.openNavigationInExternalApp(context, target.lat, target.lon, target.label, target.walking)
             },
             cameraAlert = activeCameraAlert,
             incidentAhead = incidentAhead

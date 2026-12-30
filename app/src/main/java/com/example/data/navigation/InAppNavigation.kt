@@ -14,6 +14,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
@@ -30,7 +32,9 @@ import kotlinx.coroutines.launch
  */
 object InAppNavigation {
 
-    class Session(val guide: TurnByTurnGuide, val voice: NavigationVoice, internal val scope: CoroutineScope)
+    class Session(val guide: TurnByTurnGuide, val voice: NavigationVoice, internal val scope: CoroutineScope) {
+        internal var gps: Job? = null
+    }
 
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
@@ -48,9 +52,28 @@ object InAppNavigation {
         val voice = NavigationVoice(app)
         val guide = TurnByTurnGuide(target, key, scope, voice::say)
         _session.value = Session(guide, voice, scope)
-        if (hasPermission(app)) scope.launch { fixes(app).collect(guide::onFix) }
-        else guide.fail("Aplikacja nie ma dostępu do dokładnej lokalizacji. Włącz go w ustawieniach telefonu.")
+        listen(app)
         return true
+    }
+
+    /** „Spróbuj ponownie”: także wtedy, gdy użytkownik dopiero teraz włączył dostęp do lokalizacji. */
+    fun retry(context: Context) {
+        val session = _session.value ?: return
+        session.guide.retry()
+        if (session.gps?.isActive != true) listen(context.applicationContext)
+    }
+
+    private fun listen(app: Context) {
+        val session = _session.value ?: return
+        if (!hasPermission(app)) {
+            session.guide.fail("Aplikacja nie ma dostępu do dokładnej lokalizacji. Włącz go w ustawieniach telefonu i spróbuj ponownie.")
+            return
+        }
+        session.gps = session.scope.launch {
+            fixes(app)
+                .catch { session.guide.fail("Telefon nie podaje lokalizacji. Sprawdź, czy jest włączona, i spróbuj ponownie.") }
+                .collect(session.guide::onFix)
+        }
     }
 
     fun close() {
